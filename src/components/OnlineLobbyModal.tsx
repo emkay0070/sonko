@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Check, Copy, Globe, KeyRound, Link2, Loader2, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Globe, KeyRound, Link2, Loader2, Sparkles } from 'lucide-react';
+import { getCourtSizeLabel } from '../game/matchLabels';
 import { OnlineRoomState } from '../game/onlineClient';
 import { COURT_VENUES, getVenueSpec } from '../game/progression';
 import { CourtSize, CourtVenueId } from '../game/types';
+import { ModalHeader, ModalShell, UI_BORDER, UI_CONTROL, UI_SURFACE, UI_TEXT } from './ui';
 
 interface OnlineLobbyModalProps {
   playerName: string;
@@ -56,30 +58,18 @@ export function OnlineLobbyModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Online 1v1 Courtyard"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4"
+    <ModalShell
+      ariaLabel="Online 1v1 Courtyard"
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
     >
-      <div className="w-full max-w-lg flex flex-col bg-[#24120C] border border-[#FAF3E8]/20 rounded-xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#FAF3E8]/12">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-[#FAF3E8]">Online 1v1 Courtyard</h2>
-            <p className="text-xs text-[#E5D3BE]/75 mt-0.5">
-              Play live head-to-head with your unlocked stone, Kitenge outfit, and House stencil
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Online Lobby"
-            className="w-10 h-10 flex items-center justify-center rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-[#FAF3E8] transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+      {/* Header */}
+      <ModalHeader
+        title="Online 1v1 Courtyard"
+        subtitle="Play live head-to-head with your unlocked stone, Kitenge outfit, and House stencil"
+        onClose={onClose}
+        closeAriaLabel="Close Online Lobby"
+      />
 
         <div className="p-6 flex flex-col gap-5">
           {/* Player Name Input */}
@@ -98,7 +88,7 @@ export function OnlineLobbyModal({
               onChange={(e) => onPlayerNameChange(e.target.value)}
               placeholder="e.g. Nakato"
               disabled={Boolean(activeRoom)}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-[#1A0B07] border border-[#FAF3E8]/20 text-sm text-[#FAF3E8] placeholder:text-[#E5D3BE]/35 focus:outline-2 focus:outline-amber-400 disabled:opacity-65"
+              className={`w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm text-[#FAF3E8] placeholder:text-[#E5D3BE]/35 focus:outline-2 focus:outline-amber-400 disabled:opacity-65`}
             />
           </div>
 
@@ -110,7 +100,7 @@ export function OnlineLobbyModal({
 
           {/* Waiting Room View OR Create/Join View */}
           {activeRoom && activeRoom.status === 'WAITING' ? (
-            <div className="bg-[#1A0B07]/90 border border-amber-400/35 rounded-xl p-5 flex flex-col gap-4">
+            <div className={`${UI_SURFACE.modalHeader}/90 border border-amber-400/35 rounded-xl p-5 flex flex-col gap-4`}>
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs text-[#E5D3BE]/75">
@@ -122,8 +112,8 @@ export function OnlineLobbyModal({
                 </div>
                 <div className="text-right text-xs text-[#E5D3BE]/80">
                   <div className="font-semibold text-[#FAF3E8]">{venueSpec.name}</div>
-                  <div className="font-mono-num">
-                    {activeRoom.courtSize === 10 ? 'Classic 10' : 'Quick 5'} · Slot{' '}
+                  <div className={UI_TEXT.monoNum}>
+                    {getCourtSizeLabel(activeRoom.courtSize, 'full')} · Slot{' '}
                     {(yourSlot ?? 0) + 1}/2
                   </div>
                 </div>
@@ -133,7 +123,7 @@ export function OnlineLobbyModal({
                 <button
                   type="button"
                   onClick={() => handleCopy('code')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#341A11] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-xs font-medium text-[#FAF3E8] transition-colors cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium ${UI_CONTROL.secondaryButton}`}
                 >
                   {copiedType === 'code' ? (
                     <>
@@ -151,7 +141,7 @@ export function OnlineLobbyModal({
                 <button
                   type="button"
                   onClick={() => handleCopy('link')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#341A11] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-xs font-medium text-[#FAF3E8] transition-colors cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium ${UI_CONTROL.secondaryButton}`}
                 >
                   {copiedType === 'link' ? (
                     <>
@@ -184,12 +174,12 @@ export function OnlineLobbyModal({
           ) : (
             <div className="flex flex-col gap-4">
               {/* Match Settings Preview */}
-              <div className="flex items-center justify-between text-xs text-[#E5D3BE]/80 px-3 py-2 rounded-lg bg-[#1A0B07]/70 border border-[#FAF3E8]/10">
+              <div className={`flex items-center justify-between text-xs text-[#E5D3BE]/80 px-3 py-2 rounded-lg ${UI_SURFACE.recessedSoft} border ${UI_BORDER.subtle}`}>
                 <span>
                   Hosting on <strong className="text-[#FAF3E8]">{getVenueSpec(selectedVenue).name}</strong>{' '}
-                  ({selectedCourtSize === 10 ? 'Classic 10' : 'Quick 5'})
+                  ({getCourtSizeLabel(selectedCourtSize, 'full')})
                 </span>
-                <span className="font-mono-num text-amber-300">
+                <span className={`${UI_TEXT.monoNum} text-amber-300`}>
                   {COURT_VENUES.find((v) => v.id === selectedVenue)?.cowrieMultiplier ?? 1}x Cowries
                 </span>
               </div>
@@ -199,7 +189,7 @@ export function OnlineLobbyModal({
                 <button
                   type="button"
                   onClick={() => onCreateRoom(true)}
-                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] font-display font-bold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                  className={`flex items-center justify-center gap-2 py-3 px-4 rounded-lg font-display font-bold text-sm whitespace-nowrap ${UI_CONTROL.amberAction}`}
                 >
                   <Globe className="w-4 h-4" />
                   <span>Quick Match</span>
@@ -208,7 +198,7 @@ export function OnlineLobbyModal({
                 <button
                   type="button"
                   onClick={() => onCreateRoom(false)}
-                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-amber-400/35 text-amber-200 font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                  className={`flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-amber-200 border-amber-400/35 font-semibold text-sm whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                 >
                   <Sparkles className="w-4 h-4 text-amber-300" />
                   <span>Create Invite Room</span>
@@ -233,14 +223,14 @@ export function OnlineLobbyModal({
                       value={joinCode}
                       onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                       placeholder="ENTER CODE"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#1A0B07] border border-[#FAF3E8]/20 text-sm font-mono-num uppercase tracking-widest text-[#FAF3E8] placeholder:text-[#E5D3BE]/35 focus:outline-2 focus:outline-amber-400"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm font-mono-num uppercase tracking-widest text-[#FAF3E8] placeholder:text-[#E5D3BE]/35 focus:outline-2 focus:outline-amber-400"
                     />
                   </div>
                   <button
                     type="button"
                     disabled={joinCode.trim().length < 4}
                     onClick={() => onJoinRoom(joinCode)}
-                    className="px-5 py-2.5 rounded-lg bg-[#FAF3E8] hover:bg-white disabled:bg-[#2C1810] disabled:text-[#E5D3BE]/40 text-[#1A0B07] font-semibold text-sm transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+                    className="px-5 py-2.5 rounded-xl bg-[#FAF3E8] hover:bg-white disabled:bg-white/[0.06] disabled:text-[#E5D3BE]/40 text-[#140B06] font-semibold text-sm transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
                   >
                     Join Match
                   </button>
@@ -257,7 +247,6 @@ export function OnlineLobbyModal({
             <span>Real-time turn sync</span>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

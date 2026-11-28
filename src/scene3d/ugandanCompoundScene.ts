@@ -63,6 +63,7 @@ export type CompoundCameraPreset =
   | 'lobby_play'
   | 'lobby_compete'
   | 'play'
+  | 'eye_view'
   | 'aim_target'
   | 'top_aim'
   | 'courtyard'
@@ -119,8 +120,12 @@ const CAMERA_PRESETS: Record<CompoundCameraPreset, CameraWaypoint> = {
     pos: [0.32, 3.05, 6.25],
     lookAt: [0.25, 0.35, 0.25],
   },
+  eye_view: {
+    pos: [0.25, 1.24, 2.25],
+    lookAt: [0.25, 0.06, 0.45],
+  },
   aim_target: {
-    pos: [0.25, 2.15, 5.25],
+    pos: [0.8, 1.98, 4.35],
     lookAt: [0.25, 0.08, 0.25],
   },
   top_aim: {
@@ -427,6 +432,7 @@ export function mountUgandanCompoundScene(
   const calloutNodes = new Map<number, HTMLDivElement>();
   const speechNodes = new Map<ChildStyle, HTMLDivElement>();
   const _headWorldPos = new THREE.Vector3();
+  const _eyeWorldPos = new THREE.Vector3();
 
   const scene = new THREE.Scene();
 
@@ -1028,9 +1034,10 @@ export function mountUgandanCompoundScene(
       }
     }
 
-    // Per-character 3D speech bubbles (driven directly by sonkoVoice without React state churn)
+    // Per-character 3D speech bubbles (when Dialog Text mode is set to 'bubbles')
     const nowMs = performance.now();
-    const showSubtitles = sonkoVoice.areSubtitlesEnabled();
+    const showSubtitles =
+      sonkoVoice.areSubtitlesEnabled() && sonkoVoice.getSubtitleMode() === 'bubbles';
     for (const spec of CHARACTER_SLOTS) {
       const bubble = showSubtitles ? sonkoVoice.getActiveSpeech(spec.id, nowMs) : null;
       let sNode = speechNodes.get(spec.id);
@@ -1251,10 +1258,18 @@ export function mountUgandanCompoundScene(
       dustMotes.rotation.y = elapsed * 0.02;
     }
 
-    // 5. Camera preset glide, Car Arrival Sequence, Aim/Top-Down framing, & Cinematic Stone-Toss Choreography
+    // 5. Camera preset glide, Car Arrival Sequence, Eye-View / Aim / Top-Down framing, & Cinematic Stone-Toss Choreography
     desiredFov = 45;
     fovLambda = 3.2;
     const arrivalCam = worldEnvs.getArrivalCameraTarget();
+    const isEyeViewActive =
+      curScreen === 'PLAYING' &&
+      activePreset === 'eye_view' &&
+      !userManualOrbit &&
+      !(arrivalCam && arrivalCam.active);
+    glbChars.setFirstPersonHiddenSlot(isEyeViewActive ? camFocus.activeSlotId : null);
+    controls.minDistance = isEyeViewActive ? 0.35 : 0.85;
+
     if (arrivalCam && arrivalCam.active) {
       desiredFov = arrivalCam.fov;
       fovLambda = 4.2;
@@ -1264,6 +1279,62 @@ export function mountUgandanCompoundScene(
       controls.target.x = THREE.MathUtils.damp(controls.target.x, arrivalCam.lookAt.x, 8.2, dt);
       controls.target.y = THREE.MathUtils.damp(controls.target.y, arrivalCam.lookAt.y, 8.2, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, arrivalCam.lookAt.z, 8.2, dt);
+    } else if (isEyeViewActive) {
+      if (!glbChars.getSlotEyeWorldPos(camFocus.activeSlotId, _eyeWorldPos)) {
+        _eyeWorldPos.set(
+          camFocus.playerWorldX,
+          groundHeightAt(camFocus.playerWorldX, camFocus.playerWorldZ) + 1.22 + camFocus.playerWorldY,
+          camFocus.playerWorldZ
+        );
+      }
+      const crouchDip =
+        (camFocus.phase === 'TOSS_AIM' || camFocus.phase === 'CLAIM_AIM') && camFocus.isCharging
+          ? camFocus.aimPower * 0.065
+          : 0;
+      const eyeX = _eyeWorldPos.x;
+      const eyeY = _eyeWorldPos.y - crouchDip;
+      const eyeZ = _eyeWorldPos.z;
+
+      let lookX = camFocus.targetSquareWorldX;
+      let lookY = 0.06;
+      let lookZ = Math.min(eyeZ - 0.9, camFocus.targetSquareWorldZ);
+
+      if (camFocus.phase === 'TOSS_AIM') {
+        lookX = camFocus.targetSquareWorldX + camFocus.aimAngleOffset * 1.15;
+        lookY = 0.06;
+        lookZ = Math.min(eyeZ - 0.9, camFocus.targetSquareWorldZ);
+        desiredFov = camFocus.isCharging ? 56 : 60;
+      } else if (camFocus.phase === 'CLAIM_AIM') {
+        lookX = 0.25 + camFocus.aimAngleOffset * 0.85;
+        lookY = Math.min(eyeY - 0.2, 0.16);
+        lookZ = 0.15;
+        desiredFov = camFocus.isCharging ? 54 : 58;
+      } else if (camFocus.phase === 'STONE_FLIGHT' || camFocus.phase === 'CLAIM_FLIGHT') {
+        lookX = camFocus.stoneWorldX * 0.72 + camFocus.targetSquareWorldX * 0.28;
+        lookY = Math.min(eyeY - 0.14, Math.max(0.06, camFocus.stoneWorldY * 0.55));
+        lookZ = camFocus.stoneWorldZ * 0.72 + camFocus.targetSquareWorldZ * 0.28;
+        desiredFov = 56;
+      } else if (camFocus.phase === 'PLAYER_SWITCH') {
+        lookX = 0.25;
+        lookY = Math.min(eyeY - 0.22, 0.14);
+        lookZ = 0.55;
+        desiredFov = 58;
+      } else {
+        const yaw = camFocus.playerFacingYaw;
+        lookX = eyeX + Math.sin(yaw) * 1.7;
+        lookY = Math.min(eyeY - 0.25, 0.08);
+        lookZ = eyeZ + Math.cos(yaw) * 1.7;
+        desiredFov = 60;
+      }
+
+      fovLambda = 4.8;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, eyeX, 12, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, eyeY, 12, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, eyeZ, 12, dt);
+      controls.target.x = THREE.MathUtils.damp(controls.target.x, lookX, 11, dt);
+      controls.target.y = THREE.MathUtils.damp(controls.target.y, lookY, 11, dt);
+      controls.target.z = THREE.MathUtils.damp(controls.target.z, lookZ, 11, dt);
+      transitioningCamera = false;
     } else if (curScreen === 'PLAYING' && activePreset === 'play' && !transitioningCamera && !userManualOrbit) {
       let targetCamX = 0.28 + (camFocus.playerWorldX - 0.25) * 0.25;
       let targetCamY = 3.05;
@@ -1398,14 +1469,14 @@ export function mountUgandanCompoundScene(
       controls.target.y = THREE.MathUtils.damp(controls.target.y, targetLookY, lookLambda, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, targetLookZ, lookLambda, dt);
     } else if (curScreen === 'PLAYING' && activePreset === 'aim_target' && !userManualOrbit) {
-      // Dedicated close-up Aim View pointing cleanly into the active target square
-      const targetCamX = camFocus.playerWorldX - camFocus.aimAngleOffset * 0.55;
-      const targetCamY = 2.15;
-      const targetCamZ = Math.max(4.65, camFocus.playerWorldZ + 1.92);
+      // Dedicated close-up Aim View slightly offset right of the player so Square 1 & 2 stay unobstructed
+      const targetCamX = camFocus.playerWorldX + 0.56 - camFocus.aimAngleOffset * 0.45;
+      const targetCamY = 1.98;
+      const targetCamZ = Math.max(4.15, camFocus.playerWorldZ + 1.35);
       const lookX = camFocus.targetSquareWorldX;
       const lookY = 0.08;
       const lookZ = camFocus.targetSquareWorldZ;
-      desiredFov = 40;
+      desiredFov = 42;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, targetCamX, 5.2, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 5.2, dt);
       camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 5.2, dt);

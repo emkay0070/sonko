@@ -3,27 +3,26 @@ import {
   Camera,
   Check,
   Compass,
+  Crosshair,
   Pause,
   PlayCircle,
   RotateCcw,
   Settings,
+  Smartphone,
   Volume2,
   VolumeX,
-  ArrowLeft,
-  ArrowRight,
   Footprints,
+  Home,
   ShoppingBag,
   Wind,
   Globe,
   Target,
   Trophy,
-  CloudRain,
-  CloudDrizzle,
-  CloudFog,
-  Sun,
 } from 'lucide-react';
 import { AchievementsModal, AchievementGlyph } from './AchievementsModal';
 import { AchievementToast } from './AchievementToast';
+import { GameplayToasts } from './hud/GameplayToasts';
+import { VirtualGameController } from './hud/VirtualGameController';
 import { AdSimulatorModal } from './AdSimulatorModal';
 import { CharacterCustomizerModal } from './CharacterCustomizerModal';
 import { ConsentBanner } from './ConsentBanner';
@@ -41,6 +40,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { QuickMatchModal } from './QuickMatchModal';
 import { SettingsModal } from './SettingsModal';
 import { TourModal } from './TourModal';
+import { PlayerHudAvatar, UI_BORDER, UI_CONTROL, UI_SURFACE } from './ui';
 import {
   CharacterViewportPose,
   CompoundCameraPreset,
@@ -48,6 +48,7 @@ import {
   UgandanCompoundHandle,
   UgandanCompoundViewport,
 } from './UgandanCompoundViewport';
+import { useDeviceTilt } from '../hooks/useDeviceTilt';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { adService, applyAdConsentPreference } from '../game/adService';
 import { sonkoAudio } from '../game/audio';
@@ -169,6 +170,9 @@ const INITIAL_HUD: HudSnapshot = {
   teamTargets: [1, 1],
   phase: 'TOSS_AIM',
   balance: 100,
+  balanceSway: 0,
+  isBalancingOneFoot: false,
+  hopNextStepLabel: null,
   aimPower: 0.14,
   isCharging: false,
   statusBanner: 'Hold Click or Space — Release inside Square 1',
@@ -187,6 +191,7 @@ const ALL_INSPECT_CAMERAS: Array<{ id: CompoundCameraPreset; label: string }> = 
   { id: 'characters', label: 'Cast Lineup' },
   { id: 'courtyard', label: 'Courtyard' },
   { id: 'play', label: 'Dynamic' },
+  { id: 'eye_view', label: 'Eye View' },
   { id: 'aim_target', label: 'Aim Focus' },
   { id: 'top_aim', label: 'Top-Down' },
   { id: 'ground_low', label: 'Ground Low' },
@@ -296,18 +301,46 @@ export function SonkoGameExperience() {
     setSettings(DEFAULT_SETTINGS);
   }, []);
 
+  const [lastUserActivityAt, setLastUserActivityAt] = useState<number>(() => Date.now());
+  const markUserActivity = useCallback(() => {
+    setLastUserActivityAt(Date.now());
+  }, []);
+
+  const tilt = useDeviceTilt({
+    enabled: settings.tiltEnabled && hud.screen === 'PLAYING',
+    sensitivity: settings.tiltSensitivity,
+    smoothing: settings.tiltSmoothing,
+    invert: settings.tiltInvert,
+    onAxisChange: useCallback((axis: number) => {
+      compoundRef.current?.setTiltAxis(axis);
+    }, []),
+    onUnavailableOrDenied: useCallback(() => {
+      updateSettings({ tiltEnabled: false });
+    }, [updateSettings]),
+  });
+
+  const handleToggleTilt = useCallback(() => {
+    if (settingsRef.current.tiltEnabled) {
+      updateSettings({ tiltEnabled: false });
+    } else {
+      void tilt.requestAndEnable().then((ok) => {
+        updateSettings({ tiltEnabled: ok });
+      });
+    }
+  }, [tilt, updateSettings]);
+
   // Sync Audio, Voice, Subtitle & Ad Consent preferences whenever settings or mute state change
   useEffect(() => {
     sonkoAudio.setVolume(settings.sfxVolume);
     sonkoVoice.setVolume(settings.voiceVolume);
-    sonkoVoice.setSubtitlesEnabled(settings.subtitlesEnabled);
+    sonkoVoice.setSubtitleMode(settings.dialogToastMode);
     sonkoAudio.setMuted(muted);
     sonkoVoice.setMuted(muted);
     applyAdConsentPreference(settings.adPersonalizationConsent);
   }, [
     settings.sfxVolume,
     settings.voiceVolume,
-    settings.subtitlesEnabled,
+    settings.dialogToastMode,
     settings.adPersonalizationConsent,
     muted,
   ]);
@@ -1079,7 +1112,7 @@ export function SonkoGameExperience() {
   // Quick Match Camera Cycle shortcut ('C') during PLAYING
   useEffect(() => {
     if (hud.screen !== 'PLAYING') return;
-    const quickPresets: CompoundCameraPreset[] = ['play', 'aim_target', 'top_aim', 'courtyard'];
+    const quickPresets: CompoundCameraPreset[] = ['play', 'eye_view', 'aim_target', 'top_aim', 'courtyard'];
     const onCamKey = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
@@ -1099,6 +1132,18 @@ export function SonkoGameExperience() {
     };
     window.addEventListener('keydown', onCamKey);
     return () => window.removeEventListener('keydown', onCamKey);
+  }, [hud.screen]);
+
+  // Reset idle instruction timer whenever phase/turn changes or player interacts via keyboard/pointer
+  useEffect(() => {
+    setLastUserActivityAt(Date.now());
+  }, [hud.screen, hud.turnCount, hud.activePlayerIndex, hud.phase]);
+
+  useEffect(() => {
+    if (hud.screen !== 'PLAYING') return;
+    const onPlayActivity = () => setLastUserActivityAt(Date.now());
+    window.addEventListener('keydown', onPlayActivity, { passive: true });
+    return () => window.removeEventListener('keydown', onPlayActivity);
   }, [hud.screen]);
 
   const activePlayer = hud.players[hud.activePlayerIndex] ?? hud.players[0];
@@ -1168,7 +1213,7 @@ export function SonkoGameExperience() {
   );
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#1A0D08] text-[#FAF3E8]">
+    <main className="relative w-screen h-screen overflow-hidden bg-[#0B0908] text-[#FAF3E8]">
       <h1 className="sr-only">Play Sonko — 3D Ugandan Courtyard Hopscotch</h1>
       {/* Unified Full-Viewport 3D Ugandan Compound & Game Engine */}
       <UgandanCompoundViewport
@@ -1238,6 +1283,9 @@ export function SonkoGameExperience() {
             }}
             onOpenSettings={() => setSettingsOpen(true)}
             onToggleViewControls={() => compoundRef.current?.toggleViewDock()}
+            tiltEnabled={settings.tiltEnabled}
+            tiltSupported={tilt.supported}
+            onToggleTilt={handleToggleTilt}
           />
 
           {titlePeekMode ? (
@@ -1246,9 +1294,9 @@ export function SonkoGameExperience() {
               <div
                 role="group"
                 aria-label="Inspect 3D world places"
-                className="pointer-events-auto bg-[#1B100C]/92 border border-[#FAF3E8]/18 rounded-xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-3xl shadow-xl"
+                className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-3xl shadow-xl`}
               >
-                <span className="inline-flex items-center gap-1.5 px-2 text-xs font-medium text-amber-300">
+                <span className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-amber-300">
                   <Compass className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Worlds</span>
                 </span>
@@ -1257,10 +1305,10 @@ export function SonkoGameExperience() {
                     key={pl.id}
                     type="button"
                     onClick={() => handleSelectPlace(pl.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       selectedPlace === pl.id
-                        ? 'bg-[#D97706] text-[#1A0B07] font-semibold'
-                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/5'
+                        ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
+                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     {pl.shortName}
@@ -1271,9 +1319,9 @@ export function SonkoGameExperience() {
               <div
                 role="group"
                 aria-label="Inspect 3D courtyard cameras"
-                className="pointer-events-auto bg-[#1B100C]/92 border border-[#FAF3E8]/18 rounded-xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-3xl shadow-xl"
+                className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-3xl shadow-xl`}
               >
-                <span className="inline-flex items-center gap-1.5 px-2 text-xs font-medium text-amber-300">
+                <span className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-amber-300">
                   <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Cameras</span>
                 </span>
@@ -1285,10 +1333,10 @@ export function SonkoGameExperience() {
                       setMatchCamera(cam.id);
                       compoundRef.current?.setCameraPreset(cam.id);
                     }}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       matchCamera === cam.id
-                        ? 'bg-[#D97706] text-[#1A0B07] font-semibold'
-                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/5'
+                        ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
+                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     {cam.label}
@@ -1393,101 +1441,121 @@ export function SonkoGameExperience() {
         </section>
       )}
 
-      {/* ACTIVE PLAYING HUD (Low-occlusion, pointer-events-none wrapper, no backdrop-filter) */}
+      {/* ACTIVE PLAYING HUD (Premium minimal player avatar + count top bar) */}
       {hud.screen === 'PLAYING' && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
           {/* Top Perimeter Clusters */}
-          <div className="flex items-start justify-between gap-4">
-            {/* Top-Left: Player / Team Status & Score */}
-            <div className="bg-[#1F100B]/90 border border-[#FAF3E8]/15 rounded-lg px-3.5 py-2.5 flex flex-col gap-1.5">
+          <div className="flex items-start justify-between gap-3">
+            {/* Top-Left: Minimal Player / Team Avatar + Score Capsules */}
+            <div className="flex flex-wrap items-center gap-2">
               {hud.mode === 'TEAM_2V2' ? (
                 ([0, 1] as const).map((teamId) => {
                   const isTeamTurn = activePlayer?.teamId === teamId;
                   const teamHouses = Object.values(hud.houses).filter((o) => o === teamId).length;
-                  const teamLabel =
-                    teamId === 0 ? 'Team Cranes (You & Kato)' : 'Team Waves (Amina & Mugisha)';
+                  const rep =
+                    (isTeamTurn ? activePlayer : hud.players.find((pl) => pl.teamId === teamId)) ??
+                    hud.players[0];
+                  const teamName =
+                    teamId === 0 ? 'Cranes' : 'Waves';
                   return (
                     <div
                       key={teamId}
-                      className={`flex items-center gap-2.5 text-xs sm:text-sm ${
-                        isTeamTurn ? 'text-[#FAF3E8] font-semibold' : 'text-[#E5D3BE]/65'
+                      className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl border transition-all ${UI_SURFACE.hudGlass} ${
+                        isTeamTurn
+                          ? 'border-amber-400/80 shadow-[0_0_20px_-6px_rgba(245,158,11,0.45)]'
+                          : 'border-white/12 opacity-80'
                       }`}
                     >
-                      <span
-                        className={`inline-block w-2.5 h-2.5 rounded-sm shrink-0 ${
-                          teamId === 0 ? 'bg-emerald-500' : 'bg-red-500'
-                        }`}
-                        aria-hidden="true"
+                      <PlayerHudAvatar
+                        hairStyle={rep.hairStyle}
+                        skinTone={rep.skinTone}
+                        primaryColor={rep.primaryColor}
+                        accentColor={rep.accentColor}
+                        active={isTeamTurn}
+                        teamTone={teamId === 0 ? 'emerald' : 'crimson'}
+                        sizeClass="w-8 h-8 sm:w-9 sm:h-9"
                       />
-                      <span className="truncate max-w-[180px]">
-                        {isTeamTurn ? `${activePlayer.name}` : teamLabel}
-                      </span>
-                      {isTeamTurn && (
-                        <span className="text-[11px] font-mono-num text-amber-300">TURN</span>
-                      )}
-                      <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                        ·
-                      </span>
-                      <span className="font-mono-num">
-                        Sq {hud.teamTargets[teamId]}/{hud.courtSize}
-                      </span>
-                      <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                        ·
-                      </span>
-                      <span className="font-mono-num">Houses {teamHouses}</span>
-                      <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                        ·
-                      </span>
-                      <span className="font-mono-num text-amber-200">
-                        {hud.teamScores[teamId]} pts
-                      </span>
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[11px] sm:text-xs font-semibold text-[#FAF3E8] truncate max-w-[92px]">
+                          {isTeamTurn ? rep.name.replace(' (Bot)', '') : teamName}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px] font-mono-num text-[#E5D3BE]/70">
+                          <span>
+                            Sq {hud.teamTargets[teamId]}/{hud.courtSize}
+                          </span>
+                          {teamHouses > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-amber-300">
+                              <Home className="w-2.5 h-2.5" aria-hidden="true" />
+                              <span>{teamHouses}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div
+                        className={`pl-1.5 font-display font-extrabold font-mono-num tabular-nums text-base sm:text-lg leading-none ${
+                          isTeamTurn ? 'text-amber-300' : 'text-[#FAF3E8]'
+                        }`}
+                      >
+                        {hud.teamScores[teamId]}
+                      </div>
                     </div>
                   );
                 })
               ) : (
                 hud.players.map((p, idx) => {
                   const isTurn = hud.activePlayerIndex === idx;
+                  const shortName = p.name.replace(' (Bot)', '');
                   return (
                     <div
                       key={p.id}
-                      className={`flex items-center gap-2.5 text-xs sm:text-sm ${
-                        isTurn ? 'text-[#FAF3E8] font-semibold' : 'text-[#E5D3BE]/65'
+                      className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl border transition-all ${UI_SURFACE.hudGlass} ${
+                        isTurn
+                          ? 'border-amber-400/80 shadow-[0_0_20px_-6px_rgba(245,158,11,0.45)]'
+                          : 'border-white/12 opacity-80'
                       }`}
                     >
-                      <span
-                        className={`inline-block w-2.5 h-2.5 rounded-sm shrink-0 ${
-                          p.teamId === 0 ? 'bg-emerald-500' : 'bg-red-500'
-                        }`}
-                        aria-hidden="true"
+                      <PlayerHudAvatar
+                        hairStyle={p.hairStyle}
+                        skinTone={p.skinTone}
+                        primaryColor={p.primaryColor}
+                        accentColor={p.accentColor}
+                        active={isTurn}
+                        teamTone={p.teamId === 0 ? 'emerald' : 'crimson'}
+                        sizeClass="w-8 h-8 sm:w-9 sm:h-9"
                       />
-                      <span className="truncate max-w-[110px]">{p.name}</span>
-                      {isTurn && (
-                        <span className="text-[11px] font-mono-num text-amber-300">TURN</span>
-                      )}
-                      <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                        ·
-                      </span>
-                      <span className="font-mono-num">
-                        Sq {p.targetSquare}/{hud.courtSize}
-                      </span>
-                      <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                        ·
-                      </span>
-                      <span className="font-mono-num">Houses {p.housesOwned.length}</span>
-                      <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                        ·
-                      </span>
-                      <span className="font-mono-num text-amber-200">{p.score} pts</span>
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[11px] sm:text-xs font-semibold text-[#FAF3E8] truncate max-w-[92px]">
+                          {shortName}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10px] font-mono-num text-[#E5D3BE]/70">
+                          <span>
+                            Sq {p.targetSquare}/{hud.courtSize}
+                          </span>
+                          {p.housesOwned.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-amber-300">
+                              <Home className="w-2.5 h-2.5" aria-hidden="true" />
+                              <span>{p.housesOwned.length}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div
+                        className={`pl-1.5 font-display font-extrabold font-mono-num tabular-nums text-base sm:text-lg leading-none ${
+                          isTurn ? 'text-amber-300' : 'text-[#FAF3E8]'
+                        }`}
+                      >
+                        {p.score}
+                      </div>
                     </div>
                   );
                 })
               )}
             </div>
 
-            {/* Top-Right: Online Room Code, Venue Condition, Balance Readout + Controls */}
+            {/* Top-Right: Minimal Action Controls (+ critical alert only when needed) */}
             <div className="flex items-center gap-2 pointer-events-auto">
               {hud.mode === 'ONLINE_1V1' && hud.onlineRoomCode && (
-                <div className="hidden sm:flex items-center gap-2 bg-[#1F100B]/90 border border-amber-400/30 rounded-lg px-3 py-2.5 text-xs">
+                <div className={`hidden sm:flex items-center gap-1.5 ${UI_SURFACE.hudGlass} border border-amber-400/35 rounded-xl px-3 py-2 text-xs`}>
                   <Globe className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                   <span className="font-mono-num font-semibold text-amber-200">
                     {hud.onlineRoomCode}
@@ -1498,62 +1566,67 @@ export function SonkoGameExperience() {
                 </div>
               )}
 
-              <div className="hidden md:flex items-center gap-2 bg-[#1F100B]/90 border border-[#FAF3E8]/15 rounded-lg px-3 py-2.5 text-xs">
-                <span className="font-semibold text-[#FAF3E8]">{activeVenueSpec.shortName}</span>
-                <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1 text-amber-200 font-medium">
-                  {hud.weatherCondition === 'storm_shower' ? (
-                    <CloudRain className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
-                  ) : hud.weatherCondition === 'light_rain' ? (
-                    <CloudDrizzle className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
-                  ) : hud.weatherCondition === 'misty_dew' ? (
-                    <CloudFog className="w-3.5 h-3.5 text-slate-300" aria-hidden="true" />
-                  ) : hud.weatherCondition === 'breezy' ? (
-                    <Wind className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
-                  ) : (
-                    <Sun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  )}
-                  <span>{hud.weatherLabel}</span>
-                </span>
-                {Math.abs(hud.windX) > 0.008 && (
-                  <>
-                    <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                      ·
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-sky-300 font-mono-num">
-                      <Wind className="w-3 h-3" aria-hidden="true" />
-                      <span>
-                        {hud.windX >= 0 ? '→' : '←'} {Math.round(Math.abs(hud.windX) * 100)}
-                      </span>
-                    </span>
-                  </>
-                )}
-                {hud.puddleSquares.length > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-[#FAF3E8]/30">
-                      ·
-                    </span>
-                    <span className="text-sky-200 font-mono-num">
-                      {hud.puddleSquares.length} Puddles
-                    </span>
-                  </>
-                )}
-              </div>
+              {Math.abs(hud.windX) > 0.008 && (
+                <div
+                  title={`Courtyard Wind (${activeVenueSpec.shortName})`}
+                  className={`hidden md:flex items-center gap-1.5 ${UI_SURFACE.hudGlass} border border-white/12 rounded-xl px-2.5 py-2 text-xs text-sky-300 font-mono-num`}
+                >
+                  <Wind className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {hud.windX >= 0 ? '→' : '←'} {Math.round(Math.abs(hud.windX) * 100)}
+                  </span>
+                </div>
+              )}
 
-              <div className="hidden sm:flex items-center gap-2.5 bg-[#1F100B]/90 border border-[#FAF3E8]/15 rounded-lg px-3.5 py-2.5 text-xs sm:text-sm">
-                <Footprints className="w-4 h-4 text-amber-300" aria-hidden="true" />
-                <span className="text-[#E5D3BE]/80">Balance</span>
-                <span className={`font-mono-num font-semibold ${balanceTextColor}`}>
-                  {hud.balance}% · {balanceStateLabel}
-                </span>
-              </div>
+              {hud.balance < 65 && (
+                <div className={`hidden sm:flex items-center gap-1.5 ${UI_SURFACE.hudGlass} border border-amber-400/40 rounded-xl px-3 py-2 text-xs`}>
+                  <Footprints className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                  <span className={`font-mono-num font-semibold ${balanceTextColor}`}>
+                    {hud.balance}% · {balanceStateLabel}
+                  </span>
+                </div>
+              )}
+
+              {(tilt.supported || settings.tiltEnabled) && (
+                <div className="lg:hidden flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleToggleTilt}
+                    aria-pressed={settings.tiltEnabled}
+                    aria-label={
+                      settings.tiltEnabled
+                        ? 'Disable device tilt steering'
+                        : 'Enable device tilt steering'
+                    }
+                    title={settings.tiltEnabled ? 'Tilt Steering On' : 'Enable Tilt Steering'}
+                    className={`min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                      settings.tiltEnabled
+                        ? tilt.status === 'active'
+                          ? 'bg-amber-500/28 border-amber-400/75 text-amber-200'
+                          : 'bg-amber-900/50 border-amber-400/45 text-amber-200'
+                        : `${UI_SURFACE.hudGlass} hover:bg-white/[0.14] border-white/14 text-[#FAF3E8]`
+                    }`}
+                  >
+                    <Smartphone className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  {settings.tiltEnabled && tilt.status === 'active' && (
+                    <button
+                      type="button"
+                      onClick={tilt.calibrate}
+                      aria-label="Calibrate neutral tilt center"
+                      title="Recenter tilt"
+                      className={`min-w-[38px] min-h-[42px] flex items-center justify-center rounded-xl ${UI_SURFACE.hudGlass} hover:bg-white/[0.14] border border-amber-400/35 text-amber-200 transition-colors cursor-pointer`}
+                    >
+                      <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
 
               <button
                 type="button"
                 onClick={() => {
-                  const quickPresets: CompoundCameraPreset[] = ['play', 'aim_target', 'top_aim', 'courtyard'];
+                  const quickPresets: CompoundCameraPreset[] = ['play', 'eye_view', 'aim_target', 'top_aim', 'courtyard'];
                   setMatchCamera((prev) => {
                     const idx = quickPresets.indexOf(prev);
                     const next = quickPresets[(idx + 1) % quickPresets.length];
@@ -1562,7 +1635,7 @@ export function SonkoGameExperience() {
                   });
                 }}
                 aria-label="Switch match camera angle"
-                className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg bg-[#1F100B]/90 hover:bg-[#331B13] border border-[#FAF3E8]/15 text-[#FAF3E8] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
+                className={`lg:hidden min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl ${UI_SURFACE.hudGlass} hover:bg-white/[0.14] border border-white/14 text-[#FAF3E8] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400`}
               >
                 <Camera className="w-4 h-4 text-amber-300" aria-hidden="true" />
               </button>
@@ -1571,7 +1644,7 @@ export function SonkoGameExperience() {
                 type="button"
                 onClick={toggleMute}
                 aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg bg-[#1F100B]/90 hover:bg-[#331B13] border border-[#FAF3E8]/15 text-[#FAF3E8] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
+                className={`min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl ${UI_SURFACE.hudGlass} hover:bg-white/[0.14] border border-white/14 text-[#FAF3E8] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400`}
               >
                 {muted ? (
                   <VolumeX className="w-4 h-4 text-amber-300" aria-hidden="true" />
@@ -1584,7 +1657,7 @@ export function SonkoGameExperience() {
                 type="button"
                 onClick={() => compoundRef.current?.pauseGame()}
                 aria-label="Pause game"
-                className="min-w-[44px] min-h-[44px] px-3 flex items-center gap-1.5 rounded-lg bg-[#1F100B]/90 hover:bg-[#331B13] border border-[#FAF3E8]/15 text-xs sm:text-sm font-medium text-[#FAF3E8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
+                className={`min-w-[42px] min-h-[42px] px-3 flex items-center gap-1.5 rounded-xl ${UI_SURFACE.hudGlass} hover:bg-white/[0.14] border border-white/14 text-xs font-medium text-[#FAF3E8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400`}
               >
                 <Pause className="w-4 h-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Pause</span>
@@ -1592,14 +1665,52 @@ export function SonkoGameExperience() {
             </div>
           </div>
 
-          {/* Bottom Perimeter Prompt, Power Gauge & Mobile Touch Controls */}
-          <div className="flex flex-col items-center gap-2">
-            {isAimPhase && isLocalTurn && (
-              <div className="bg-[#1F100B]/90 border border-[#FAF3E8]/15 rounded-lg px-3.5 py-2 flex items-center gap-3 w-64">
+          {/* Desktop Slim Camera Switcher & Toss Power Bar (hidden on small screens where virtual controller handles power/aim) */}
+          <div className="hidden lg:flex items-end justify-between gap-4">
+            {settings.touchControlsMode === 'always' && isLocalTurn && !arrivalPlaying ? (
+              <div className="w-36" aria-hidden="true" />
+            ) : (
+              <div
+                role="group"
+                aria-label="Quick match camera angle"
+                className={`pointer-events-auto flex items-center gap-1 p-1 ${UI_SURFACE.hudGlass} border border-white/14 rounded-xl`}
+              >
+              <Camera className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5" aria-hidden="true" />
+              {(
+                [
+                  { id: 'play', label: 'Dynamic' },
+                  { id: 'eye_view', label: 'Eye View' },
+                  { id: 'aim_target', label: 'Aim' },
+                  { id: 'top_aim', label: 'Top' },
+                  { id: 'courtyard', label: 'Side' },
+                ] as const
+              ).map((cam) => (
+                <button
+                  key={cam.id}
+                  type="button"
+                  onClick={() => {
+                    setMatchCamera(cam.id);
+                    compoundRef.current?.setCameraPreset(cam.id);
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                    matchCamera === cam.id
+                      ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
+                      : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {cam.label}
+                </button>
+              ))}
+              <span className="text-[10px] text-[#E5D3BE]/55 px-1.5 font-mono-num">C</span>
+              </div>
+            )}
+
+            {isAimPhase && isLocalTurn && !arrivalPlaying && (
+              <div className={`${UI_SURFACE.hudGlass} border border-white/14 rounded-2xl px-4 py-2 flex items-center gap-3 w-64`}>
                 <span className="text-[11px] font-semibold text-amber-200 whitespace-nowrap">
                   TOSS POWER
                 </span>
-                <div className="flex-1 h-2.5 bg-[#120805] rounded-full overflow-hidden border border-[#FAF3E8]/15">
+                <div className="flex-1 h-2.5 bg-black/55 rounded-full overflow-hidden border border-white/15">
                   <div
                     className="h-full transition-[width] duration-75"
                     style={{
@@ -1614,130 +1725,43 @@ export function SonkoGameExperience() {
               </div>
             )}
 
-            <div className="w-full flex items-end justify-between gap-2.5 sm:gap-3">
-              <div className="flex items-end gap-2">
-                {isAimPhase && isLocalTurn && (
-                  <div className="pointer-events-auto lg:hidden flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => compoundRef.current?.nudgeAim(-1)}
-                      aria-label="Aim stone left"
-                      className="min-w-[46px] min-h-[46px] flex items-center justify-center rounded-xl bg-[#1F100B]/92 border border-[#FAF3E8]/20 text-[#FAF3E8] active:scale-95 cursor-pointer"
-                    >
-                      <ArrowLeft className="w-5 h-5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => compoundRef.current?.nudgeAim(1)}
-                      aria-label="Aim stone right"
-                      className="min-w-[46px] min-h-[46px] flex items-center justify-center rounded-xl bg-[#1F100B]/92 border border-[#FAF3E8]/20 text-[#FAF3E8] active:scale-95 cursor-pointer"
-                    >
-                      <ArrowRight className="w-5 h-5" />
-                    </button>
-                  </div>
-                )}
-
-                {isHopPhase && isLocalTurn && (
-                  <button
-                    type="button"
-                    onClick={() => compoundRef.current?.nudgeBalance(-1)}
-                    aria-label="Lean left to balance"
-                    className="pointer-events-auto lg:hidden min-w-[48px] min-h-[48px] flex items-center justify-center rounded-xl bg-[#1F100B]/92 border border-[#FAF3E8]/20 text-[#FAF3E8] active:scale-95 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-5 h-5" />
-                  </button>
-                )}
-
-                {/* Quick In-Match Camera Switcher to see exact throw targets cleanly */}
-                <div
-                  role="group"
-                  aria-label="Quick match camera angle"
-                  className="pointer-events-auto hidden lg:flex items-center gap-1 p-1 bg-[#1F100B]/92 border border-[#FAF3E8]/15 rounded-lg"
-                >
-                  <Camera className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5" aria-hidden="true" />
-                  {(
-                    [
-                      { id: 'play', label: 'Dynamic' },
-                      { id: 'aim_target', label: 'Aim' },
-                      { id: 'top_aim', label: 'Top' },
-                      { id: 'courtyard', label: 'Side' },
-                    ] as const
-                  ).map((cam) => (
-                    <button
-                      key={cam.id}
-                      type="button"
-                      onClick={() => {
-                        setMatchCamera(cam.id);
-                        compoundRef.current?.setCameraPreset(cam.id);
-                      }}
-                      className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                        matchCamera === cam.id
-                          ? 'bg-[#D97706] text-[#1A0B07] font-semibold'
-                          : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      {cam.label}
-                    </button>
-                  ))}
-                  <span className="text-[10px] text-[#E5D3BE]/55 px-1 font-mono-num">C</span>
-                </div>
-              </div>
-
-              {!arrivalPlaying && (
-                <div className="mx-auto bg-[#1F100B]/90 border border-[#FAF3E8]/15 rounded-lg px-3.5 sm:px-4 py-2 text-xs sm:text-sm text-center text-[#FAF3E8] max-w-xl">
-                  <span className={hud.foulReason ? 'text-red-300 font-medium' : 'text-[#FAF3E8]'}>
-                    {hud.statusBanner}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex items-end gap-2">
-                {isAimPhase && isLocalTurn ? (
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      compoundRef.current?.startTossCharge();
-                    }}
-                    onPointerUp={() => compoundRef.current?.releaseTossCharge()}
-                    onPointerCancel={() => compoundRef.current?.releaseTossCharge()}
-                    onPointerLeave={() => {
-                      if (hud.isCharging) {
-                        compoundRef.current?.releaseTossCharge();
-                      }
-                    }}
-                    className={`pointer-events-auto lg:hidden px-4 min-h-[48px] rounded-xl font-display font-extrabold text-xs tracking-wide select-none touch-none transition-transform active:scale-95 cursor-pointer whitespace-nowrap border ${
-                      hud.isCharging
-                        ? 'bg-[#FBBF24] border-amber-200 text-[#1A0B07]'
-                        : 'bg-[#D97706] border-[#FBBF24] text-[#1A0B07]'
-                    }`}
-                  >
-                    {hud.isCharging ? 'Release!' : 'Hold Toss'}
-                  </button>
-                ) : isHopPhase && isLocalTurn ? (
-                  <div className="pointer-events-auto lg:hidden flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => compoundRef.current?.triggerAction()}
-                      className="px-4 min-h-[48px] rounded-xl bg-[#D97706] border border-[#FBBF24] text-[#1A0B07] font-display font-extrabold text-xs active:scale-95 cursor-pointer whitespace-nowrap"
-                    >
-                      {hud.phase === 'PICKUP_STONE' ? 'Scoop' : 'Hop'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => compoundRef.current?.nudgeBalance(1)}
-                      aria-label="Lean right to balance"
-                      className="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-xl bg-[#1F100B]/92 border border-[#FAF3E8]/20 text-[#FAF3E8] active:scale-95 cursor-pointer"
-                    >
-                      <ArrowRight className="w-5 h-5" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="hidden lg:block w-36" />
-                )}
-              </div>
-            </div>
+            <div className="w-36" aria-hidden="true" />
           </div>
+
+          {/* Football-2026 Translucent Virtual Game Controller (Hidden on desktop by default, visible on small screens by default) */}
+          {isLocalTurn && !arrivalPlaying && (
+            <VirtualGameController
+              touchControlsMode={settings.touchControlsMode}
+              controllerLayout={settings.touchControllerLayout}
+              phase={hud.phase}
+              aimPower={hud.aimPower}
+              isCharging={hud.isCharging}
+              hopNextStepLabel={hud.hopNextStepLabel}
+              aimFocused={matchCamera === 'eye_view'}
+              onAxisChange={(x) => compoundRef.current?.setTouchAxis(x)}
+              onStartAimCharge={() => compoundRef.current?.startTossCharge()}
+              onReleaseAimCharge={() => compoundRef.current?.releaseTossCharge()}
+              onCancelAimCharge={() => compoundRef.current?.cancelTossCharge()}
+              onTriggerAction={() => compoundRef.current?.triggerAction()}
+              onToggleAimCamera={() => {
+                const nextCam: CompoundCameraPreset =
+                  matchCamera === 'eye_view' ? 'play' : 'eye_view';
+                setMatchCamera(nextCam);
+                compoundRef.current?.setCameraPreset(nextCam);
+              }}
+              onUserActivity={markUserActivity}
+            />
+          )}
+
+          {/* Animated Instruction Toast (once after 30s idle) & Character Dialog Toasts */}
+          <GameplayToasts
+            hud={hud}
+            isLocalTurn={isLocalTurn}
+            arrivalPlaying={arrivalPlaying}
+            instructionToastMode={settings.instructionToastMode}
+            dialogToastMode={settings.dialogToastMode}
+            lastUserActivityAt={lastUserActivityAt}
+          />
         </div>
       )}
 
@@ -1747,9 +1771,9 @@ export function SonkoGameExperience() {
           role="dialog"
           aria-modal="true"
           aria-label="Game Paused"
-          className="absolute inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
         >
-          <div className="w-full max-w-sm bg-[#24120C] border border-[#FAF3E8]/20 rounded-xl p-6 flex flex-col gap-5">
+          <div className={`w-full max-w-sm ${UI_SURFACE.modal} border ${UI_BORDER.modal} rounded-2xl p-6 flex flex-col gap-5`}>
             <div>
               <h2 className="font-display text-2xl font-bold text-[#FAF3E8]">Game Paused</h2>
               <p className="text-sm text-[#E5D3BE]/75 mt-1">
@@ -1770,7 +1794,7 @@ export function SonkoGameExperience() {
               <button
                 type="button"
                 onClick={() => compoundRef.current?.resumeGame()}
-                className="w-full py-3 px-4 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                className={`w-full py-3 px-4 rounded-xl text-sm whitespace-nowrap ${UI_CONTROL.amberAction}`}
               >
                 Resume
               </button>
@@ -1778,7 +1802,7 @@ export function SonkoGameExperience() {
                 <button
                   type="button"
                   onClick={() => compoundRef.current?.restartGame()}
-                  className="w-full py-3 px-4 rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-[#FAF3E8] font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+                  className={`w-full py-3 px-4 rounded-xl font-medium text-sm whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                 >
                   Restart Match
                 </button>
@@ -1786,7 +1810,7 @@ export function SonkoGameExperience() {
               <button
                 type="button"
                 onClick={() => setAchievementsOpen(true)}
-                className="w-full py-3 px-4 rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-[#FAF3E8] font-medium text-sm transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-2"
+                className={`w-full py-3 px-4 rounded-xl font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 ${UI_CONTROL.secondaryButton}`}
               >
                 <Trophy className="w-4 h-4 text-amber-300" aria-hidden="true" />
                 <span>
@@ -1796,7 +1820,7 @@ export function SonkoGameExperience() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="w-full py-3 px-4 rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-[#FAF3E8] font-medium text-sm transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-2"
+                className={`w-full py-3 px-4 rounded-xl font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 ${UI_CONTROL.secondaryButton}`}
               >
                 <Settings className="w-4 h-4 text-amber-300" aria-hidden="true" />
                 <span>Settings</span>
@@ -1809,7 +1833,7 @@ export function SonkoGameExperience() {
                   setOnlineSlot(null);
                   compoundRef.current?.returnToTitle();
                 }}
-                className="w-full py-3 px-4 rounded-lg bg-transparent hover:bg-white/5 border border-[#FAF3E8]/15 text-[#E5D3BE] font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full py-3 px-4 rounded-xl bg-transparent hover:bg-white/10 border border-white/14 text-[#E5D3BE] font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
               >
                 Main Menu
               </button>
@@ -1824,9 +1848,9 @@ export function SonkoGameExperience() {
           role="dialog"
           aria-modal="true"
           aria-label="Match Results"
-          className="pointer-events-none absolute inset-0 z-40 flex items-end md:items-center justify-center md:justify-start md:pl-10 lg:pl-14 bg-gradient-to-r from-[#120805]/80 via-[#120805]/35 to-transparent p-4"
+          className="pointer-events-none absolute inset-0 z-40 flex items-end md:items-center justify-center md:justify-start md:pl-10 lg:pl-14 bg-gradient-to-r from-black/70 via-black/25 to-transparent p-4"
         >
-          <div className="pointer-events-auto w-full max-w-md bg-[#24120C]/95 border border-[#FAF3E8]/20 rounded-xl p-7 flex flex-col gap-6 shadow-2xl">
+          <div className={`pointer-events-auto w-full max-w-md ${UI_SURFACE.modal} border ${UI_BORDER.modal} rounded-2xl p-7 flex flex-col gap-6 shadow-2xl`}>
             <div>
               <div className="text-xs font-medium text-amber-300">
                 {hud.mode === 'ONLINE_1V1'
@@ -1901,7 +1925,7 @@ export function SonkoGameExperience() {
             </div>
 
             {hud.lastMatchReward && (
-              <div className="bg-[#1A0B07]/80 border border-amber-400/25 rounded-lg p-4 flex flex-col gap-2.5">
+              <div className="bg-black/35 border border-amber-400/25 rounded-2xl p-4 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between text-sm font-semibold text-amber-200">
                   <span className="inline-flex items-center gap-2">
                     <CowrieIcon className="w-4 h-4" />
@@ -1925,9 +1949,9 @@ export function SonkoGameExperience() {
                 </div>
 
                 {hud.lastMatchReward.totalEarned > 0 && currentMatchId && (
-                  <div className="pt-1 border-t border-[#FAF3E8]/10 flex flex-col gap-1.5">
+                  <div className="pt-1 border-t border-white/10 flex flex-col gap-1.5">
                     {isDoubleMatchClaimed ? (
-                      <div className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-xs font-mono-num font-bold text-emerald-200">
+                      <div className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-mono-num font-bold text-emerald-200">
                         <Check className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>
                           2× Match Bonus Claimed (+
@@ -1939,7 +1963,7 @@ export function SonkoGameExperience() {
                         type="button"
                         onClick={handleDoubleMatchCowries}
                         disabled={doubleMatchLoading}
-                        className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#2D170F] hover:bg-[#3E2014] disabled:opacity-60 border border-amber-400/55 text-xs font-bold text-amber-200 transition-colors cursor-pointer disabled:cursor-wait"
+                        className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-60 border border-amber-400/50 text-xs font-bold text-amber-200 transition-colors cursor-pointer disabled:cursor-wait"
                       >
                         <PlayCircle className="w-4 h-4 text-amber-300" aria-hidden="true" />
                         <span>
@@ -1958,7 +1982,7 @@ export function SonkoGameExperience() {
             )}
 
             {lastMatchMission && (
-              <div className="bg-[#161B12] border border-emerald-400/50 rounded-lg p-3.5 flex items-center justify-between gap-3">
+              <div className="bg-emerald-950/35 border border-emerald-400/45 rounded-2xl p-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Target className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
                   <div className="min-w-0">
@@ -1978,7 +2002,7 @@ export function SonkoGameExperience() {
             )}
 
             {lastMatchBadges.length > 0 && (
-              <div className="bg-[#2D170F] border border-amber-400/45 rounded-lg p-3.5 flex flex-col gap-2">
+              <div className="bg-amber-500/12 border border-amber-400/45 rounded-2xl p-4 flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs font-semibold text-amber-300">
                   <span className="inline-flex items-center gap-1.5">
                     <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2019,7 +2043,7 @@ export function SonkoGameExperience() {
                     compoundRef.current?.restartGame();
                   })
                 }
-                className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] disabled:opacity-60 text-[#1A0B07] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                className={`flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl disabled:opacity-60 text-sm whitespace-nowrap ${UI_CONTROL.amberAction}`}
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 <span>
@@ -2033,7 +2057,7 @@ export function SonkoGameExperience() {
               <button
                 type="button"
                 onClick={() => setStallOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-amber-400/30 text-amber-200 font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+                className={`inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl border-amber-400/35 text-amber-200 font-medium text-sm whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
               >
                 <ShoppingBag className="w-4 h-4" aria-hidden="true" />
                 <span>Stall</span>
@@ -2048,7 +2072,7 @@ export function SonkoGameExperience() {
                     compoundRef.current?.returnToTitle();
                   })
                 }
-                className="py-3 px-4 rounded-lg bg-[#381E14] hover:bg-[#49281B] disabled:opacity-60 border border-[#FAF3E8]/15 text-[#FAF3E8] font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+                className={`py-3 px-4 rounded-xl disabled:opacity-60 font-medium text-sm whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
               >
                 Main Menu
               </button>
@@ -2126,6 +2150,10 @@ export function SonkoGameExperience() {
           onUpdateSettings={updateSettings}
           onResetDefaults={resetSettings}
           onClose={() => setSettingsOpen(false)}
+          tiltSupported={tilt.supported}
+          tiltStatus={tilt.status}
+          onRequestTiltEnable={tilt.requestAndEnable}
+          onCalibrateTilt={tilt.calibrate}
         />
       )}
 

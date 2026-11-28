@@ -1,7 +1,7 @@
 import React from 'react';
 import { AchievementSpec } from '../game/achievements';
 import { AchievementGlyph } from './AchievementsModal';
-import { CowrieIcon } from './CourtyardStallModal';
+import { RewardIndicator, UI_BORDER, UI_SURFACE, UI_TEXT } from './ui';
 
 interface AchievementToastProps {
   items: AchievementSpec[];
@@ -18,7 +18,7 @@ export function AchievementToast({ items }: AchievementToastProps) {
       {items.map((item) => (
         <div
           key={item.id}
-          className="w-full bg-[#1F100B]/95 border border-amber-400/65 rounded-xl px-4 py-3 shadow-2xl flex items-center gap-3"
+          className={`w-full ${UI_SURFACE.cardWarm}/95 border ${UI_BORDER.activeSoft} rounded-xl px-4 py-3 shadow-2xl flex items-center gap-3`}
         >
           <div className="w-9 h-9 rounded-lg bg-[#F59E0B]/20 border border-amber-400/50 text-amber-300 flex items-center justify-center shrink-0">
             <AchievementGlyph icon={item.icon} className="w-4 h-4" />
@@ -27,14 +27,16 @@ export function AchievementToast({ items }: AchievementToastProps) {
             <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
               Achievement Unlocked
             </div>
-            <div className="font-display font-bold text-sm text-[#FAF3E8] truncate">
+            <div className={`${UI_TEXT.heading} text-sm truncate`}>
               {item.title}
             </div>
           </div>
-          <div className="inline-flex items-center gap-1 text-xs font-mono-num font-bold text-amber-200 shrink-0">
-            <CowrieIcon className="w-4 h-4" />
-            <span>+{item.cowrieReward}</span>
-          </div>
+          <RewardIndicator
+            amount={item.cowrieReward}
+            variant="inline"
+            iconClassName="w-4 h-4"
+            className="text-xs font-bold text-amber-200"
+          />
         </div>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import {
   Camera,
   CloudRain,
@@ -10,18 +10,31 @@ import {
   ShieldCheck,
   Smartphone,
   Volume2,
-  X,
 } from 'lucide-react';
 import { TiltStatus } from '../hooks/useDeviceTilt';
 import { Link } from '../router';
 import {
   DEFAULT_SETTINGS,
   DefaultMatchCamera,
+  DialogToastMode,
   GraphicsQuality,
+  InstructionToastMode,
   QUALITY_PRESET_VALUES,
   SonkoSettings,
+  TouchControllerLayout,
   TouchControlsMode,
 } from '../game/settings';
+import {
+  ModalFooter,
+  ModalHeader,
+  ModalShell,
+  SectionHeader,
+  SegmentedControl,
+  SwitchControl,
+  UI_BORDER,
+  UI_CONTROL,
+  UI_TEXT,
+} from './ui';
 
 interface SettingsModalProps {
   settings: SonkoSettings;
@@ -34,23 +47,47 @@ interface SettingsModalProps {
   onCalibrateTilt?: () => void;
 }
 
-const PIXEL_DENSITY_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 0.75, label: '0.75x Saver' },
-  { value: 1, label: '1.0x Standard' },
-  { value: 1.25, label: '1.25x Crisp' },
-  { value: 2, label: '2.0x Ultra' },
+const PIXEL_DENSITY_OPTIONS: Array<{ id: number; label: string }> = [
+  { id: 0.75, label: '0.75x Saver' },
+  { id: 1, label: '1.0x Standard' },
+  { id: 1.25, label: '1.25x Crisp' },
+  { id: 2, label: '2.0x Ultra' },
+];
+
+const QUALITY_OPTIONS: Array<{ id: GraphicsQuality; label: string }> = [
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
 ];
 
 const CAMERA_OPTIONS: Array<{ id: DefaultMatchCamera; label: string; desc: string }> = [
   { id: 'play', label: 'Dynamic', desc: 'Follows hops & stone throws smoothly' },
-  { id: 'aim_target', label: 'Aim Focus', desc: 'Low angle aimed at target square' },
+  { id: 'eye_view', label: 'Eye View', desc: 'Real first-person eyes view from player model' },
+  { id: 'aim_target', label: 'Aim Focus', desc: 'Offset shoulder view at target square' },
   { id: 'top_aim', label: 'Top-Down', desc: 'Overhead court & chalk boundary view' },
 ];
 
 const TOUCH_MODE_OPTIONS: Array<{ id: TouchControlsMode; label: string; desc: string }> = [
-  { id: 'auto', label: 'Auto', desc: 'Shows on phones & tablets' },
-  { id: 'always', label: 'Always On', desc: 'Enable on touchscreen laptops too' },
+  { id: 'auto', label: 'Auto', desc: 'Visible on small screens, hidden on desktop' },
+  { id: 'always', label: 'Always On', desc: 'Show virtual controller on desktop too' },
   { id: 'off', label: 'Off', desc: 'Keyboard & mouse / direct tap only' },
+];
+
+const CONTROLLER_LAYOUT_OPTIONS: Array<{ id: TouchControllerLayout; label: string; desc: string }> = [
+  { id: 'analog', label: 'Analog Stick', desc: 'Football-style floating radial stick' },
+  { id: 'arrows', label: 'Arrow Buttons', desc: 'Translucent left & right arrow buttons' },
+];
+
+const INSTRUCTION_TOAST_OPTIONS: Array<{ id: InstructionToastMode; label: string; desc: string }> = [
+  { id: 'idle_30s', label: 'After 30s Idle', desc: 'Show hint toast once if idle 30s' },
+  { id: 'always', label: 'Every Turn', desc: 'Brief prompt toast on each step' },
+  { id: 'off', label: 'Off', desc: 'Hide turn instruction prompts' },
+];
+
+const DIALOG_TOAST_OPTIONS: Array<{ id: DialogToastMode; label: string; desc: string }> = [
+  { id: 'toast', label: 'Animated Toast', desc: 'Clean floating subtitle card' },
+  { id: 'bubbles', label: '3D Head Bubbles', desc: 'Floating bubbles above characters' },
+  { id: 'off', label: 'Off', desc: 'Hide spoken dialogue text' },
 ];
 
 export function SettingsModal({
@@ -63,17 +100,6 @@ export function SettingsModal({
   onRequestTiltEnable,
   onCalibrateTilt,
 }: SettingsModalProps) {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const handleQualityPreset = (quality: GraphicsQuality) => {
     const preset = QUALITY_PRESET_VALUES[quality];
     onUpdateSettings({
@@ -85,55 +111,44 @@ export function SettingsModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Game Settings"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+    <ModalShell
+      ariaLabel="Game Settings"
+      onClose={onClose}
+      zIndexClass="z-50"
     >
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-[#22110B] border border-[#FAF3E8]/20 rounded-xl overflow-hidden shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#FAF3E8]/12 bg-[#1A0B07]">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-[#FAF3E8]">Settings</h2>
-            <p className="text-xs text-[#E5D3BE]/75 mt-0.5">
-              Audio, 3D courtyard performance, camera behavior, and controls
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onResetDefaults}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-xs font-medium text-[#E5D3BE] hover:text-white transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-              <span>Reset</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Settings"
-              className="w-10 h-10 flex items-center justify-center rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-[#FAF3E8] transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      {/* Header */}
+      <ModalHeader
+        title="Settings"
+        subtitle="Audio, 3D courtyard performance, camera behavior, and controls"
+        rightSlot={
+          <button
+            type="button"
+            onClick={onResetDefaults}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5D3BE] hover:text-white ${UI_CONTROL.secondaryButton}`}
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        }
+        onClose={onClose}
+        closeAriaLabel="Close Settings"
+      />
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
           {/* 1. Audio & Voices */}
-          <section className="bg-[#190C08] border border-[#FAF3E8]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <Volume2 className="w-4 h-4 text-amber-300" aria-hidden="true" />
-              <h3 className="font-display font-bold text-base text-[#FAF3E8]">Audio &amp; Voices</h3>
-            </div>
+          <section className={`bg-white/[0.045] border ${UI_BORDER.subtle} rounded-2xl p-4 sm:p-5 flex flex-col gap-4`}>
+            <SectionHeader
+              variant="heading"
+              icon={<Volume2 className="w-4 h-4 text-amber-300" aria-hidden="true" />}
+              title="Audio & Voices"
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-[#E5D3BE]">Sound Effects Volume</span>
-                  <span className="font-mono-num text-amber-300 font-semibold">
+                  <span className={`${UI_TEXT.monoNum} text-amber-300 font-semibold`}>
                     {Math.round(settings.sfxVolume * 100)}%
                   </span>
                 </div>
@@ -167,100 +182,90 @@ export function SettingsModal({
               </label>
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-1 border-t border-[#FAF3E8]/10">
+            <div className="pt-2 border-t border-[#FAF3E8]/10 flex flex-col gap-2">
               <div>
-                <div className="text-sm font-medium text-[#FAF3E8]">Character Subtitles</div>
+                <div className="text-sm font-medium text-[#FAF3E8]">Character Dialog Text</div>
                 <div className="text-xs text-[#E5D3BE]/65">
-                  Display floating 3D speech bubbles above characters during matches
+                  Choose how character dialogue appears during matches
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.subtitlesEnabled}
-                onClick={() => onUpdateSettings({ subtitlesEnabled: !settings.subtitlesEnabled })}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                  settings.subtitlesEnabled
-                    ? 'bg-[#D97706] border-[#F59E0B] text-[#1A0B07]'
-                    : 'bg-[#26140D] border-[#FAF3E8]/15 text-[#E5D3BE]/75 hover:text-white'
-                }`}
-              >
-                {settings.subtitlesEnabled ? 'On' : 'Off'}
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {DIALOG_TOAST_OPTIONS.map((opt) => {
+                  const active = settings.dialogToastMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          dialogToastMode: opt.id,
+                          subtitlesEnabled: opt.id !== 'off',
+                        })
+                      }
+                      className={`text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-amber-500/18 border-amber-400 text-[#FAF3E8]'
+                          : 'bg-black/35 border-white/12 text-[#E5D3BE]/80 hover:border-white/30'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold text-[#FAF3E8]">{opt.label}</div>
+                      <div className="text-[11px] text-[#E5D3BE]/65 mt-0.5">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </section>
 
           {/* 2. Graphics & Performance */}
-          <section className="bg-[#190C08] border border-[#FAF3E8]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <Monitor className="w-4 h-4 text-amber-300" aria-hidden="true" />
-              <h3 className="font-display font-bold text-base text-[#FAF3E8]">
-                Graphics &amp; Performance
-              </h3>
-            </div>
+          <section className={`bg-white/[0.045] border ${UI_BORDER.subtle} rounded-2xl p-4 sm:p-5 flex flex-col gap-4`}>
+            <SectionHeader
+              variant="heading"
+              icon={<Monitor className="w-4 h-4 text-amber-300" aria-hidden="true" />}
+              title="Graphics & Performance"
+            />
 
             <div>
-              <div className="text-xs font-medium text-[#E5D3BE]/80 mb-2">Quality Preset</div>
-              <div className="grid grid-cols-3 gap-2 p-1 bg-[#120805] border border-[#FAF3E8]/12 rounded-lg">
-                {(['low', 'medium', 'high'] as const).map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => handleQualityPreset(q)}
-                    className={`py-2 px-3 rounded-md text-xs font-semibold capitalize transition-colors cursor-pointer ${
-                      settings.graphicsQuality === q
-                        ? 'bg-[#D97706] text-[#1A0B07]'
-                        : 'text-[#E5D3BE]/80 hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
+              <SectionHeader variant="label" title="Quality Preset" className="mb-2" />
+              <SegmentedControl
+                options={QUALITY_OPTIONS}
+                value={settings.graphicsQuality}
+                onChange={handleQualityPreset}
+                ariaLabel="Quality Preset"
+                variant="action"
+                containerClassName="grid-cols-3 gap-2 bg-[#120805]"
+                buttonClassName="px-3"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="flex items-center justify-between gap-3 bg-[#120805] border border-[#FAF3E8]/10 rounded-lg px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3 bg-black/35 border border-white/10 rounded-lg px-3.5 py-2.5">
                 <div>
                   <div className="text-xs font-semibold text-[#FAF3E8]">Sunlight Shadows</div>
                   <div className="text-[11px] text-[#E5D3BE]/60">Soft ground &amp; character shadows</div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.shadowsEnabled}
-                  onClick={() => onUpdateSettings({ shadowsEnabled: !settings.shadowsEnabled })}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold border cursor-pointer ${
-                    settings.shadowsEnabled
-                      ? 'bg-emerald-500/90 border-emerald-400 text-[#0B1910]'
-                      : 'bg-[#26140D] border-[#FAF3E8]/15 text-[#E5D3BE]/75'
-                  }`}
-                >
-                  {settings.shadowsEnabled ? 'On' : 'Off'}
-                </button>
+                <SwitchControl
+                  size="sm"
+                  checked={settings.shadowsEnabled}
+                  onToggle={() => onUpdateSettings({ shadowsEnabled: !settings.shadowsEnabled })}
+                  ariaLabel="Sunlight Shadows"
+                />
               </div>
 
-              <div className="flex items-center justify-between gap-3 bg-[#120805] border border-[#FAF3E8]/10 rounded-lg px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3 bg-black/35 border border-white/10 rounded-lg px-3.5 py-2.5">
                 <div>
                   <div className="text-xs font-semibold text-[#FAF3E8]">Courtyard Dust Motes</div>
                   <div className="text-[11px] text-[#E5D3BE]/60">Floating sun-lit dust particles</div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.dustEnabled}
-                  onClick={() => onUpdateSettings({ dustEnabled: !settings.dustEnabled })}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold border cursor-pointer ${
-                    settings.dustEnabled
-                      ? 'bg-emerald-500/90 border-emerald-400 text-[#0B1910]'
-                      : 'bg-[#26140D] border-[#FAF3E8]/15 text-[#E5D3BE]/75'
-                  }`}
-                >
-                  {settings.dustEnabled ? 'On' : 'Off'}
-                </button>
+                <SwitchControl
+                  size="sm"
+                  checked={settings.dustEnabled}
+                  onToggle={() => onUpdateSettings({ dustEnabled: !settings.dustEnabled })}
+                  ariaLabel="Courtyard Dust Motes"
+                />
               </div>
 
-              <div className="sm:col-span-2 flex items-center justify-between gap-3 bg-[#120805] border border-[#FAF3E8]/10 rounded-lg px-3.5 py-2.5">
+              <div className="sm:col-span-2 flex items-center justify-between gap-3 bg-black/35 border border-white/10 rounded-lg px-3.5 py-2.5">
                 <div className="flex items-start gap-2.5">
                   <CloudRain className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
@@ -270,59 +275,43 @@ export function SettingsModal({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.dynamicWeather}
-                  onClick={() => onUpdateSettings({ dynamicWeather: !settings.dynamicWeather })}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold border cursor-pointer shrink-0 ${
-                    settings.dynamicWeather
-                      ? 'bg-emerald-500/90 border-emerald-400 text-[#0B1910]'
-                      : 'bg-[#26140D] border-[#FAF3E8]/15 text-[#E5D3BE]/75'
-                  }`}
-                >
-                  {settings.dynamicWeather ? 'On' : 'Off'}
-                </button>
+                <SwitchControl
+                  size="sm"
+                  checked={settings.dynamicWeather}
+                  onToggle={() => onUpdateSettings({ dynamicWeather: !settings.dynamicWeather })}
+                  ariaLabel="Dynamic Weather"
+                />
               </div>
             </div>
 
             <div>
-              <div className="text-xs font-medium text-[#E5D3BE]/80 mb-2">
-                Pixel Density / Scaling
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-[#120805] border border-[#FAF3E8]/12 rounded-lg">
-                {PIXEL_DENSITY_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onUpdateSettings({ pixelRatioScale: opt.value })}
-                    className={`py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                      settings.pixelRatioScale === opt.value
-                        ? 'bg-[#FAF3E8] text-[#1A0B07] font-semibold'
-                        : 'text-[#E5D3BE]/80 hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <SectionHeader variant="label" title="Pixel Density / Scaling" className="mb-2" />
+              <SegmentedControl
+                options={PIXEL_DENSITY_OPTIONS}
+                value={settings.pixelRatioScale}
+                onChange={(val) => onUpdateSettings({ pixelRatioScale: val })}
+                ariaLabel="Pixel Density / Scaling"
+                variant="light"
+                size="sm"
+                containerClassName="grid-cols-2 sm:grid-cols-4 gap-1.5 bg-[#120805]"
+                buttonClassName="font-medium"
+              />
             </div>
           </section>
 
           {/* 3. Gameplay & Camera */}
-          <section className="bg-[#190C08] border border-[#FAF3E8]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <Camera className="w-4 h-4 text-amber-300" aria-hidden="true" />
-              <h3 className="font-display font-bold text-base text-[#FAF3E8]">
-                Gameplay &amp; Camera
-              </h3>
-            </div>
+          <section className={`bg-white/[0.045] border ${UI_BORDER.subtle} rounded-2xl p-4 sm:p-5 flex flex-col gap-4`}>
+            <SectionHeader
+              variant="heading"
+              icon={<Camera className="w-4 h-4 text-amber-300" aria-hidden="true" />}
+              title="Gameplay & Camera"
+            />
 
             <div>
               <div className="text-xs font-medium text-[#E5D3BE]/80 mb-2">
                 Default Match Camera
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {CAMERA_OPTIONS.map((cam) => {
                   const active = settings.defaultCamera === cam.id;
                   return (
@@ -332,8 +321,8 @@ export function SettingsModal({
                       onClick={() => onUpdateSettings({ defaultCamera: cam.id })}
                       className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#341A11] border-amber-400 text-[#FAF3E8]'
-                          : 'bg-[#120805] border-[#FAF3E8]/12 text-[#E5D3BE]/80 hover:border-[#FAF3E8]/30'
+                          ? 'bg-amber-500/18 border-amber-400 text-[#FAF3E8]'
+                          : 'bg-black/35 border-white/12 text-[#E5D3BE]/80 hover:border-white/30'
                       }`}
                     >
                       <div className="text-xs font-semibold text-[#FAF3E8]">{cam.label}</div>
@@ -351,19 +340,11 @@ export function SettingsModal({
                   Subtle impact jolt when stepping on a line or losing balance
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.cameraShake}
-                onClick={() => onUpdateSettings({ cameraShake: !settings.cameraShake })}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                  settings.cameraShake
-                    ? 'bg-[#D97706] border-[#F59E0B] text-[#1A0B07]'
-                    : 'bg-[#26140D] border-[#FAF3E8]/15 text-[#E5D3BE]/75 hover:text-white'
-                }`}
-              >
-                {settings.cameraShake ? 'On' : 'Off'}
-              </button>
+              <SwitchControl
+                checked={settings.cameraShake}
+                onToggle={() => onUpdateSettings({ cameraShake: !settings.cameraShake })}
+                ariaLabel="Camera Shake on Fouls"
+              />
             </div>
 
             {/* Touch & Motion Tilt Controls */}
@@ -375,7 +356,7 @@ export function SettingsModal({
 
               <div>
                 <div className="text-xs font-medium text-[#E5D3BE]/80 mb-2">
-                  Virtual Touch Controls
+                  On-Screen Game Controller
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {TOUCH_MODE_OPTIONS.map((opt) => {
@@ -385,10 +366,10 @@ export function SettingsModal({
                         key={opt.id}
                         type="button"
                         onClick={() => onUpdateSettings({ touchControlsMode: opt.id })}
-                        className={`text-left p-2.5 rounded-lg border transition-colors cursor-pointer ${
+                        className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#341A11] border-amber-400 text-[#FAF3E8]'
-                            : 'bg-[#120805] border-[#FAF3E8]/12 text-[#E5D3BE]/80 hover:border-[#FAF3E8]/30'
+                            ? 'bg-amber-500/18 border-amber-400 text-[#FAF3E8]'
+                            : 'bg-black/35 border-white/12 text-[#E5D3BE]/80 hover:border-white/30'
                         }`}
                       >
                         <div className="text-xs font-semibold text-[#FAF3E8]">{opt.label}</div>
@@ -399,7 +380,61 @@ export function SettingsModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-4 bg-[#120805] border border-[#FAF3E8]/10 rounded-lg px-3.5 py-3">
+              {settings.touchControlsMode !== 'off' && (
+                <div>
+                  <div className="text-xs font-medium text-[#E5D3BE]/80 mb-2">
+                    Directional Controller Style
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {CONTROLLER_LAYOUT_OPTIONS.map((opt) => {
+                      const active = settings.touchControllerLayout === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateSettings({ touchControllerLayout: opt.id })}
+                          className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-amber-500/18 border-amber-400 text-[#FAF3E8]'
+                              : 'bg-black/35 border-white/12 text-[#E5D3BE]/80 hover:border-white/30'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-[#FAF3E8]">{opt.label}</div>
+                          <div className="text-[11px] text-[#E5D3BE]/65 mt-0.5">{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="text-xs font-medium text-[#E5D3BE]/80 mb-2">
+                  Gameplay Instruction Prompts
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {INSTRUCTION_TOAST_OPTIONS.map((opt) => {
+                    const active = settings.instructionToastMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ instructionToastMode: opt.id })}
+                        className={`text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-amber-500/18 border-amber-400 text-[#FAF3E8]'
+                            : 'bg-black/35 border-white/12 text-[#E5D3BE]/80 hover:border-white/30'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold text-[#FAF3E8]">{opt.label}</div>
+                        <div className="text-[11px] text-[#E5D3BE]/65 mt-0.5">{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 bg-black/35 border border-white/10 rounded-lg px-3.5 py-3">
                 <div>
                   <div className="text-sm font-medium text-[#FAF3E8]">
                     Device Tilt Steering (Optional)
@@ -419,17 +454,15 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={onCalibrateTilt}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#26140D] hover:bg-[#381E14] border border-amber-400/35 text-xs font-semibold text-amber-200 transition-colors cursor-pointer whitespace-nowrap"
+                      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#26140D] hover:bg-[#381E14] border border-amber-400/35 text-xs font-semibold text-amber-200 transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing}`}
                     >
                       <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Calibrate</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.tiltEnabled}
-                    onClick={() => {
+                  <SwitchControl
+                    checked={settings.tiltEnabled}
+                    onToggle={() => {
                       if (settings.tiltEnabled) {
                         onUpdateSettings({ tiltEnabled: false });
                       } else if (onRequestTiltEnable) {
@@ -440,19 +473,13 @@ export function SettingsModal({
                         onUpdateSettings({ tiltEnabled: true });
                       }
                     }}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                      settings.tiltEnabled
-                        ? 'bg-[#D97706] border-[#F59E0B] text-[#1A0B07]'
-                        : 'bg-[#26140D] border-[#FAF3E8]/15 text-[#E5D3BE]/75 hover:text-white'
-                    }`}
-                  >
-                    {settings.tiltEnabled ? 'On' : 'Off'}
-                  </button>
+                    ariaLabel="Device Tilt Steering"
+                  />
                 </div>
               </div>
 
               {settings.tiltEnabled && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#120805] border border-[#FAF3E8]/10 rounded-lg px-3.5 py-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-black/35 border border-white/10 rounded-lg px-3.5 py-3">
                   <label className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-[#E5D3BE]">Tilt Sensitivity</span>
@@ -497,19 +524,14 @@ export function SettingsModal({
                     <span className="text-xs font-medium text-[#E5D3BE]">
                       Invert Left / Right Tilt
                     </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.tiltInvert}
-                      onClick={() => onUpdateSettings({ tiltInvert: !settings.tiltInvert })}
-                      className={`px-3 py-1 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
-                        settings.tiltInvert
-                          ? 'bg-[#D97706] border-[#F59E0B] text-[#1A0B07]'
-                          : 'bg-[#26140D] border-[#FAF3E8]/15 text-[#E5D3BE]/75 hover:text-white'
-                      }`}
-                    >
-                      {settings.tiltInvert ? 'Inverted' : 'Standard'}
-                    </button>
+                    <SwitchControl
+                      size="sm"
+                      checked={settings.tiltInvert}
+                      onToggle={() => onUpdateSettings({ tiltInvert: !settings.tiltInvert })}
+                      onLabel="Inverted"
+                      offLabel="Standard"
+                      ariaLabel="Invert Left / Right Tilt"
+                    />
                   </div>
                 </div>
               )}
@@ -532,7 +554,7 @@ export function SettingsModal({
                 ].map((item) => (
                   <div
                     key={item.action}
-                    className="flex items-center justify-between gap-2 bg-[#120805] border border-[#FAF3E8]/10 rounded-lg px-3 py-2"
+                    className="flex items-center justify-between gap-2 bg-black/35 border border-white/10 rounded-lg px-3 py-2"
                   >
                     <span className="text-[#E5D3BE]/80">{item.action}</span>
                     <span className="font-mono-num text-[11px] font-semibold text-amber-200 text-right">
@@ -545,45 +567,37 @@ export function SettingsModal({
           </section>
 
           {/* 4. Privacy, Ads & Information */}
-          <section className="bg-[#190C08] border border-[#FAF3E8]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-amber-300" aria-hidden="true" />
-              <h3 className="font-display font-bold text-base text-[#FAF3E8]">
-                Privacy, Ads &amp; Information
-              </h3>
-            </div>
+          <section className={`bg-white/[0.045] border ${UI_BORDER.subtle} rounded-2xl p-4 sm:p-5 flex flex-col gap-4`}>
+            <SectionHeader
+              variant="heading"
+              icon={<ShieldCheck className="w-4 h-4 text-amber-300" aria-hidden="true" />}
+              title="Privacy, Ads & Information"
+            />
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#120805] border border-[#FAF3E8]/10 rounded-lg px-3.5 py-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-black/35 border border-white/10 rounded-lg px-3.5 py-3">
               <div>
                 <div className="text-xs font-semibold text-[#FAF3E8]">Google Ad Personalization</div>
                 <div className="text-[11px] text-[#E5D3BE]/65">
                   Choose whether optional sponsor spots &amp; breaks may use ad personalization cookies
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#1B0D08] border border-[#FAF3E8]/12 rounded-lg shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ adPersonalizationConsent: 'personalized' })}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                    settings.adPersonalizationConsent !== 'non_personalized'
-                      ? 'bg-[#D97706] text-[#1A0B07]'
-                      : 'text-[#E5D3BE]/80 hover:text-white'
-                  }`}
-                >
-                  Personalized
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ adPersonalizationConsent: 'non_personalized' })}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                    settings.adPersonalizationConsent === 'non_personalized'
-                      ? 'bg-emerald-500/90 text-[#0B1910]'
-                      : 'text-[#E5D3BE]/80 hover:text-white'
-                  }`}
-                >
-                  Non-Personalized
-                </button>
-              </div>
+              <SegmentedControl
+                variant="action"
+                size="sm"
+                ariaLabel="Google Ad Personalization"
+                value={
+                  settings.adPersonalizationConsent === 'non_personalized'
+                    ? 'non_personalized'
+                    : 'personalized'
+                }
+                onChange={(val) => onUpdateSettings({ adPersonalizationConsent: val })}
+                options={[
+                  { id: 'personalized', label: 'Personalized' },
+                  { id: 'non_personalized', label: 'Non-Personalized' },
+                ]}
+                containerClassName="grid-cols-2 shrink-0"
+                buttonClassName="px-3"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -598,7 +612,7 @@ export function SettingsModal({
                   key={link.href}
                   to={link.href}
                   onClick={onClose}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#120805] hover:bg-[#26140D] border border-[#FAF3E8]/15 text-amber-200 hover:text-amber-100 font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/35 hover:bg-white/[0.08] border border-white/14 text-amber-200 hover:text-amber-100 font-medium transition-colors"
                 >
                   <span>{link.label}</span>
                   <ExternalLink className="w-3 h-3 opacity-75" aria-hidden="true" />
@@ -609,7 +623,7 @@ export function SettingsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#FAF3E8]/12 bg-[#1A0B07] flex items-center justify-between text-xs text-[#E5D3BE]/70">
+        <ModalFooter className="py-3.5 text-xs text-[#E5D3BE]/70">
           <span>
             Saved automatically ·{' '}
             {settings.graphicsQuality === DEFAULT_SETTINGS.graphicsQuality &&
@@ -621,12 +635,11 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] font-semibold text-xs transition-colors cursor-pointer"
+            className={`px-5 py-2 rounded-lg text-xs whitespace-nowrap ${UI_CONTROL.amberAction}`}
           >
             Done
           </button>
-        </div>
-      </div>
-    </div>
+        </ModalFooter>
+    </ModalShell>
   );
 }

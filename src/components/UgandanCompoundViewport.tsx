@@ -72,7 +72,10 @@ export interface UgandanCompoundHandle {
   returnToTitle: () => void;
   nudgeBalance: (dir: -1 | 1) => void;
   nudgeAim: (dir: -1 | 1) => void;
+  setTouchAxis: (x: number) => void;
+  setTiltAxis: (x: number) => void;
   startTossCharge: () => void;
+  cancelTossCharge: () => void;
   releaseTossCharge: () => void;
   triggerAction: () => void;
   toggleViewDock: () => void;
@@ -130,6 +133,7 @@ interface StoredModelEntry {
 const CAMERA_OPTIONS: Array<{ id: CompoundCameraPreset; label: string }> = [
   { id: 'lobby_home', label: 'Lobby Hero' },
   { id: 'play', label: 'Dynamic' },
+  { id: 'eye_view', label: 'Eye View' },
   { id: 'aim_target', label: 'Aim Focus' },
   { id: 'top_aim', label: 'Top-Down' },
   { id: 'characters', label: 'Characters' },
@@ -391,8 +395,17 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       nudgeAim: (dir) => {
         controllerRef.current?.engine.nudgeAim(dir);
       },
+      setTouchAxis: (x) => {
+        controllerRef.current?.engine.setTouchAxis(x);
+      },
+      setTiltAxis: (x) => {
+        controllerRef.current?.engine.setTiltAxis(x);
+      },
       startTossCharge: () => {
         controllerRef.current?.engine.startTossCharge();
+      },
+      cancelTossCharge: () => {
+        controllerRef.current?.engine.cancelTossCharge();
       },
       releaseTossCharge: () => {
         controllerRef.current?.engine.releaseTossCharge();

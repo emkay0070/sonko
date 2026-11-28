@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Camera,
-  Check,
   CloudRain,
   Compass,
   Globe,
@@ -12,16 +11,26 @@ import {
   Trophy,
   User,
   Users,
-  X,
 } from 'lucide-react';
 import { Link } from '../../router';
 import { ACHIEVEMENT_CATALOG } from '../../game/achievements';
 import {
+  COURT_SIZE_SECTION_LABEL,
+  DIFFICULTY_ORDER,
+  DIFFICULTY_SECTION_LABEL,
+  getCourtSizeLabel,
+  getDifficultyLabel,
+  getPlayModeLabel,
+  LOCAL_PLAY_MODE_ORDER,
+} from '../../game/matchLabels';
+import {
   COURT_VENUES,
+  getVenueSpec,
   ProgressionData,
   WORLD_PLACES,
   WorldPlaceId,
 } from '../../game/progression';
+import { getWorldPlaceImage } from '../../game/worldMedia';
 import { PeriodPreset } from '../../game/settings';
 import { CourtSize, Difficulty, PlayMode, SpeechState, WeatherMode } from '../../game/types';
 import { WEATHER_MODE_OPTIONS } from '../../game/weather';
@@ -31,6 +40,18 @@ import {
 } from '../UgandanCompoundViewport';
 import { DailyMissionCard } from '../DailyMissionCard';
 import { GlobalLeaderboard } from '../GlobalLeaderboard';
+import {
+  GameModeCard,
+  ModalHeader,
+  ProgressCard,
+  SectionHeader,
+  SegmentedControl,
+  UI_BORDER,
+  UI_CONTROL,
+  UI_SURFACE,
+  UI_TEXT,
+  WorldCard,
+} from '../ui';
 import { LobbyTabId } from './LobbyTopBar';
 
 interface LobbySectionDrawerProps {
@@ -196,122 +217,91 @@ export function LobbySectionDrawer({
     <div className="pointer-events-none fixed inset-0 z-25 flex items-end md:items-stretch justify-end px-2.5 sm:px-6 lg:px-10 pt-16 pb-16 md:pt-20 md:pb-6">
       <aside
         aria-label={tabMeta[activeTab].title}
-        className="pointer-events-auto w-full md:w-[min(450px,44vw)] max-h-[68vh] md:max-h-full flex flex-col bg-[#160B07]/95 border border-[#FAF3E8]/16 rounded-xl shadow-2xl overflow-hidden"
+        className={`pointer-events-auto w-full md:w-[min(470px,45vw)] max-h-[70vh] md:max-h-full flex flex-col ${UI_SURFACE.drawer} border ${UI_BORDER.modal} rounded-2xl shadow-2xl overflow-hidden`}
       >
-        {/* Drawer Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#FAF3E8]/12 bg-[#1D0E09]">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#FAF3E8] truncate">
-              {tabMeta[activeTab].title}
-            </h2>
-            <p className="text-xs text-[#E5D3BE]/75 truncate">
-              {tabMeta[activeTab].subtitle}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Return to Lobby Home"
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-[#2B150E] hover:bg-[#3B1E14] border border-[#FAF3E8]/15 text-[#FAF3E8] transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <ModalHeader
+          variant="drawer"
+          title={tabMeta[activeTab].title}
+          subtitle={tabMeta[activeTab].subtitle}
+          onClose={onClose}
+          closeAriaLabel="Return to Lobby Home"
+        />
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-4">
+        <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5">
           {activeTab === 'PLAY' && (
             <>
               {/* Quick Match Launcher Card */}
-              <div className="p-4 rounded-xl bg-[#1F100B] border border-[#FAF3E8]/14 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
-                    <Swords className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Ejjinja Match</span>
-                  </span>
-                  <span className="text-xs text-[#E5D3BE]/75 font-mono-num">
-                    {activePlaceSpec.shortName}
-                  </span>
-                </div>
+              <div className={`p-5 rounded-2xl ${UI_SURFACE.cardWarm} border ${UI_BORDER.subtle} flex flex-col gap-4`}>
+                <SectionHeader
+                  title="Ejjinja Match"
+                  icon={<Swords className="w-3.5 h-3.5" aria-hidden="true" />}
+                  rightSlot={
+                    <span className={`text-xs text-[#E5D3BE]/75 ${UI_TEXT.monoNum}`}>
+                      {activePlaceSpec.shortName}
+                    </span>
+                  }
+                />
 
                 {/* Mode Selection */}
-                <div className="grid grid-cols-4 gap-1.5">
-                  {(
-                    [
-                      { id: 'VS_BOT', label: 'VS Bot' },
-                      { id: 'SOLO', label: 'Practice' },
-                      { id: 'TEAM_2V2', label: '2v2 Teams' },
-                      { id: 'TWO_PLAYER', label: '2P Local' },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => onSelectMode(m.id)}
-                      className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                        effectiveMode === m.id
-                          ? 'bg-[#D97706] border-[#FBBF24] text-[#1A0B07]'
-                          : 'bg-[#140905] border-[#FAF3E8]/12 text-[#E5D3BE]/85 hover:text-white'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {LOCAL_PLAY_MODE_ORDER.map((modeId) => (
+                    <GameModeCard
+                      key={modeId}
+                      variant="compact"
+                      title={getPlayModeLabel(modeId, 'full')}
+                      selected={effectiveMode === modeId}
+                      onClick={() => onSelectMode(modeId)}
+                    />
                   ))}
                 </div>
 
-                {/* Court Size & Difficulty */}
-                <div className="grid grid-cols-2 gap-2.5">
+                {/* Court Squares & AI Difficulty */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <div className="text-[11px] font-medium text-[#E5D3BE]/70 mb-1">
-                      Court Layout
+                    <div className="text-[11px] font-medium text-[#E5D3BE]/75 mb-1.5">
+                      {COURT_SIZE_SECTION_LABEL}
                     </div>
-                    <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#140905] border border-[#FAF3E8]/12">
-                      {([5, 10] as const).map((sz) => (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => onSelectCourtSize(sz)}
-                          className={`py-1.5 rounded-md text-xs font-mono-num font-semibold transition-colors cursor-pointer ${
-                            selectedCourtSize === sz
-                              ? 'bg-[#2E170F] text-amber-300 border border-amber-400/40'
-                              : 'text-[#E5D3BE]/70 hover:text-white'
-                          }`}
-                        >
-                          {sz} Sq
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      options={([5, 10] as const).map((sz) => ({
+                        id: sz,
+                        label: getCourtSizeLabel(sz, 'short'),
+                      }))}
+                      value={selectedCourtSize}
+                      onChange={onSelectCourtSize}
+                      ariaLabel={COURT_SIZE_SECTION_LABEL}
+                      variant="rule"
+                      size="sm"
+                      containerClassName="grid-cols-2"
+                      buttonClassName="font-mono-num"
+                    />
                   </div>
 
                   <div>
-                    <div className="text-[11px] font-medium text-[#E5D3BE]/70 mb-1">
-                      AI Level
+                    <div className="text-[11px] font-medium text-[#E5D3BE]/75 mb-1.5">
+                      {DIFFICULTY_SECTION_LABEL}
                     </div>
-                    <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#140905] border border-[#FAF3E8]/12">
-                      {(['EASY', 'NORMAL', 'HARD'] as const).map((diff) => (
-                        <button
-                          key={diff}
-                          type="button"
-                          onClick={() => onSelectDifficulty(diff)}
-                          className={`py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                            selectedDifficulty === diff
-                              ? 'bg-[#2E170F] text-amber-300 border border-amber-400/40'
-                              : 'text-[#E5D3BE]/70 hover:text-white'
-                          }`}
-                        >
-                          {diff === 'EASY' ? 'Easy' : diff === 'HARD' ? 'Hard' : 'Std'}
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      options={DIFFICULTY_ORDER.map((diff) => ({
+                        id: diff,
+                        label: getDifficultyLabel(diff),
+                      }))}
+                      value={selectedDifficulty}
+                      onChange={onSelectDifficulty}
+                      ariaLabel={DIFFICULTY_SECTION_LABEL}
+                      variant="rule"
+                      size="sm"
+                      containerClassName="grid-cols-3"
+                      buttonClassName="px-1 text-[11px]"
+                    />
                   </div>
                 </div>
 
-                <div className="flex items-stretch gap-2 pt-1">
+                <div className="flex items-stretch gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={onStartMatch}
-                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#D97706] hover:bg-[#EA8A1A] text-[#1A0B07] font-display font-extrabold text-sm transition-colors cursor-pointer"
+                    className={`flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-extrabold text-sm whitespace-nowrap ${UI_CONTROL.primaryCta}`}
                   >
                     <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                     <span>Start Match</span>
@@ -319,7 +309,7 @@ export function LobbySectionDrawer({
                   <button
                     type="button"
                     onClick={onOpenQuickMatchSetup}
-                    className="px-3.5 rounded-lg bg-[#2A150D] hover:bg-[#381C12] border border-[#FAF3E8]/16 text-xs font-semibold text-[#FAF3E8] cursor-pointer whitespace-nowrap"
+                    className={`px-4 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                   >
                     Full Setup
                   </button>
@@ -327,28 +317,23 @@ export function LobbySectionDrawer({
               </div>
 
               {/* Uganda Tour Card */}
-              <button
-                type="button"
+              <ProgressCard
+                state="available"
                 onClick={onOpenTour}
-                className="text-left p-4 rounded-xl bg-[#1F100B] hover:bg-[#2A150E] border border-amber-400/30 hover:border-amber-400/60 transition-colors cursor-pointer flex items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-amber-400/15 border border-amber-400/25 flex items-center justify-center shrink-0">
-                    <Compass className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                icon={<Compass className="w-4 h-4" aria-hidden="true" />}
+                title={
+                  <div className="font-display font-bold text-sm text-[#FAF3E8]">
+                    Story · Uganda Tour
                   </div>
-                  <div className="min-w-0">
-                    <div className="font-display font-bold text-sm text-[#FAF3E8]">
-                      Story · Uganda Tour
-                    </div>
-                    <div className="text-xs text-[#E5D3BE]/75 mt-0.5">
-                      Conquer all 4 regional courtyards across Uganda
-                    </div>
-                  </div>
-                </div>
-                <span className="font-mono-num text-xs font-bold text-amber-300 shrink-0">
-                  {venuesConquered}/4
-                </span>
-              </button>
+                }
+                description="Conquer all 4 regional courtyards across Uganda"
+                reward={
+                  <span className={`${UI_TEXT.monoNum} text-xs font-bold text-amber-300`}>
+                    {venuesConquered}/4
+                  </span>
+                }
+                className="border-amber-400/30"
+              />
 
               {/* Daily Mission */}
               <DailyMissionCard
@@ -361,7 +346,7 @@ export function LobbySectionDrawer({
               />
 
               {/* Honest Roadmap Note + Guide Link */}
-              <div className="p-3.5 rounded-xl bg-[#120805] border border-[#FAF3E8]/10 flex items-center justify-between gap-3 text-xs">
+              <div className={`p-3.5 rounded-xl ${UI_SURFACE.recessed} border ${UI_BORDER.subtle} flex items-center justify-between gap-3 text-xs`}>
                 <div>
                   <div className="font-semibold text-[#E5D3BE]">Kisenda Traditional Game</div>
                   <div className="text-[11px] text-[#E5D3BE]/60">
@@ -380,34 +365,40 @@ export function LobbySectionDrawer({
 
           {activeTab === 'COMPETE' && (
             <>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
+              <div className="grid grid-cols-2 gap-3.5">
+                <ProgressCard
+                  state="available"
                   onClick={onOpenOnlineLobby}
-                  className="text-left p-3.5 rounded-xl bg-[#1F100B] hover:bg-[#2B160F] border border-amber-400/35 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 text-amber-300 text-xs font-bold">
-                    <Globe className="w-4 h-4" aria-hidden="true" />
-                    <span>Online 1v1</span>
-                  </div>
-                  <div className="text-[11px] text-[#E5D3BE]/75 mt-1">
-                    {isOnline ? 'Create or join live duel' : 'Offline — reconnect'}
-                  </div>
-                </button>
+                  className="p-4 gap-3 border-amber-400/35"
+                  title={
+                    <div className="flex items-center gap-2 text-amber-300 text-xs font-bold">
+                      <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Online 1v1</span>
+                    </div>
+                  }
+                  description={
+                    <span className="text-[11px] text-[#E5D3BE]/75">
+                      {isOnline ? 'Create or join live duel' : 'Offline — reconnect'}
+                    </span>
+                  }
+                />
 
-                <button
-                  type="button"
+                <ProgressCard
+                  state="available"
                   onClick={onOpenAchievements}
-                  className="text-left p-3.5 rounded-xl bg-[#1F100B] hover:bg-[#2B160F] border border-[#FAF3E8]/15 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 text-amber-300 text-xs font-bold">
-                    <Trophy className="w-4 h-4" aria-hidden="true" />
-                    <span>Achievements</span>
-                  </div>
-                  <div className="text-[11px] text-[#E5D3BE]/75 font-mono-num mt-1">
-                    {achievementsUnlocked}/{ACHIEVEMENT_CATALOG.length} Badges
-                  </div>
-                </button>
+                  className="p-4 gap-3"
+                  title={
+                    <div className="flex items-center gap-2 text-amber-300 text-xs font-bold">
+                      <Trophy className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Achievements</span>
+                    </div>
+                  }
+                  description={
+                    <span className={`text-[11px] text-[#E5D3BE]/75 ${UI_TEXT.monoNum}`}>
+                      {achievementsUnlocked}/{ACHIEVEMENT_CATALOG.length} Badges
+                    </span>
+                  }
+                />
               </div>
 
               <GlobalLeaderboard
@@ -423,7 +414,7 @@ export function LobbySectionDrawer({
                 onPlayNow={onStartMatch}
               />
 
-              <div className="p-3.5 rounded-xl bg-[#120805] border border-[#FAF3E8]/10 text-xs">
+              <div className={`p-4 rounded-2xl ${UI_SURFACE.recessed} border ${UI_BORDER.subtle} text-xs`}>
                 <div className="font-semibold text-[#E5D3BE]">
                   School, Parish &amp; National Brackets
                 </div>
@@ -438,33 +429,24 @@ export function LobbySectionDrawer({
             <>
               {/* 5 Ugandan Worlds */}
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">
-                  Ugandan Destinations
-                </div>
-                <div className="flex flex-col gap-1.5">
+                <SectionHeader title="Ugandan Destinations" className="mb-3" />
+                <div className="flex flex-col gap-2.5">
                   {WORLD_PLACES.map((pl) => {
-                    const active = selectedPlace === pl.id;
+                    const venue = getVenueSpec(pl.venueId);
                     return (
-                      <button
+                      <WorldCard
                         key={pl.id}
-                        type="button"
-                        onClick={() => onSelectPlace(pl.id)}
-                        className={`text-left p-3 rounded-xl border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-                          active
-                            ? 'bg-[#2E170F] border-amber-400/70 text-[#FAF3E8]'
-                            : 'bg-[#1D0E09] border-[#FAF3E8]/12 text-[#E5D3BE]/85 hover:border-[#FAF3E8]/30'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="font-display font-bold text-sm truncate">
-                            {pl.name}
-                          </div>
-                          <div className="text-[11px] text-[#E5D3BE]/70 truncate">
-                            {pl.region} · {pl.tag}
-                          </div>
-                        </div>
-                        {active && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
-                      </button>
+                        variant="row"
+                        title={pl.name}
+                        region={pl.region}
+                        tag={pl.tag}
+                        imageSrc={getWorldPlaceImage(pl.id)}
+                        swatchTop={venue.swatchTop}
+                        swatchBottom={venue.swatchBottom}
+                        accentHex={venue.accentHex}
+                        selected={selectedPlace === pl.id}
+                        onSelect={() => onSelectPlace(pl.id)}
+                      />
                     );
                   })}
                 </div>
@@ -472,130 +454,142 @@ export function LobbySectionDrawer({
 
               {/* Lighting / Time of Day */}
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E5D3BE]/85 mb-2">
-                  <Sun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  <span>Daylight &amp; Atmosphere</span>
-                </div>
-                <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#120805] border border-[#FAF3E8]/12">
-                  {SKY_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onSelectPeriod(opt.id)}
-                      className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        selectedPeriod === opt.id
-                          ? 'bg-[#FAF3E8] text-[#1A0B07]'
-                          : 'text-[#E5D3BE]/75 hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                <SectionHeader
+                  title="Daylight & Atmosphere"
+                  icon={<Sun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />}
+                  variant="label"
+                  className="mb-2 text-[#E5D3BE]/85 font-semibold"
+                />
+                <SegmentedControl
+                  options={SKY_OPTIONS}
+                  value={selectedPeriod}
+                  onChange={onSelectPeriod}
+                  ariaLabel="Daylight and Atmosphere"
+                  variant="light"
+                  size="sm"
+                  containerClassName="grid-cols-5 rounded-xl"
+                  buttonClassName="px-1 text-[11px]"
+                />
               </div>
 
               {/* Weather Mode */}
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E5D3BE]/85 mb-2">
-                  <CloudRain className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
-                  <span>Courtyard Weather</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {WEATHER_MODE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      title={opt.hint}
-                      onClick={() => onSelectWeatherMode(opt.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                        selectedWeatherMode === opt.id
-                          ? 'bg-sky-300 border-sky-200 text-[#071520] font-semibold'
-                          : 'bg-[#1D0E09] border-[#FAF3E8]/12 text-[#E5D3BE]/80 hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                <SectionHeader
+                  title="Courtyard Weather"
+                  icon={<CloudRain className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />}
+                  variant="label"
+                  className="mb-2 text-[#E5D3BE]/85 font-semibold"
+                />
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Courtyard Weather">
+                  {WEATHER_MODE_OPTIONS.map((opt) => {
+                    const active = selectedWeatherMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.hint}
+                        aria-pressed={active}
+                        onClick={() => onSelectWeatherMode(opt.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing} ${
+                          active
+                            ? 'bg-sky-300 border-sky-200 text-[#071520] font-semibold'
+                            : 'bg-white/[0.04] border-white/10 text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Camera Presets */}
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E5D3BE]/85 mb-2">
-                  <Camera className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  <span>Camera Framing</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {WORLD_CAMERAS.map((cam) => (
-                    <button
-                      key={cam.id}
-                      type="button"
-                      onClick={() => onSelectCamera(cam.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                        cameraPreset === cam.id
-                          ? 'bg-[#D97706] border-[#FBBF24] text-[#1A0B07] font-semibold'
-                          : 'bg-[#1D0E09] border-[#FAF3E8]/12 text-[#E5D3BE]/80 hover:text-white'
-                      }`}
-                    >
-                      {cam.label}
-                    </button>
-                  ))}
+                <SectionHeader
+                  title="Camera Framing"
+                  icon={<Camera className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />}
+                  variant="label"
+                  className="mb-2.5 text-[#E5D3BE]/85 font-semibold"
+                />
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Camera Framing">
+                  {WORLD_CAMERAS.map((cam) => {
+                    const active = cameraPreset === cam.id;
+                    return (
+                      <button
+                        key={cam.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onSelectCamera(cam.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing} ${
+                          active
+                            ? 'bg-amber-400/20 border-amber-400/80 text-amber-200 font-semibold'
+                            : 'bg-white/[0.04] border-white/10 text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        {cam.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Actor Pose & Expression */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#FAF3E8]/10">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-white/10">
                 <div>
-                  <div className="text-[11px] font-medium text-[#E5D3BE]/75 mb-1.5">
-                    Cast Pose
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {POSE_OPTIONS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => onSelectPose(p.id)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                          characterPose === p.id
-                            ? 'bg-emerald-500 text-[#0B1910]'
-                            : 'bg-[#1D0E09] text-[#E5D3BE]/80 hover:text-white'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
+                  <SectionHeader title="Cast Pose" variant="label" className="mb-2" />
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cast Pose">
+                    {POSE_OPTIONS.map((p) => {
+                      const active = characterPose === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onSelectPose(p.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing} ${
+                            active
+                              ? 'bg-amber-400/20 border-amber-400/80 text-amber-200'
+                              : 'bg-white/[0.04] border-white/10 text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-medium text-[#E5D3BE]/75 mb-1.5">
-                    Expression
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {SPEECH_OPTIONS.map((sp) => (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        onClick={() => onSelectSpeech(sp.id)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                          characterSpeech === sp.id
-                            ? 'bg-sky-400 text-[#071520]'
-                            : 'bg-[#1D0E09] text-[#E5D3BE]/80 hover:text-white'
-                        }`}
-                      >
-                        {sp.label}
-                      </button>
-                    ))}
+                  <SectionHeader title="Expression" variant="label" className="mb-2" />
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Expression">
+                    {SPEECH_OPTIONS.map((sp) => {
+                      const active = characterSpeech === sp.id;
+                      return (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onSelectSpeech(sp.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing} ${
+                            active
+                              ? 'bg-amber-400/20 border-amber-400/80 text-amber-200'
+                              : 'bg-white/[0.04] border-white/10 text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          {sp.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
 
               {/* Full Yard Inspection & Studio */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={onInspectFullYard}
-                  className="flex-1 py-2 px-3 rounded-lg bg-[#2B150E] hover:bg-[#3A1D13] border border-[#FAF3E8]/15 text-xs font-semibold text-[#FAF3E8] cursor-pointer whitespace-nowrap"
+                  className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                 >
                   Inspect Full 3D Yard
                 </button>
@@ -603,7 +597,7 @@ export function LobbySectionDrawer({
                   <button
                     type="button"
                     onClick={onOpenStudio}
-                    className="inline-flex items-center gap-1.5 py-2 px-3 rounded-lg bg-[#24120C] hover:bg-[#351B12] border border-amber-400/35 text-xs font-semibold text-amber-200 cursor-pointer whitespace-nowrap"
+                    className={`inline-flex items-center gap-1.5 py-2.5 px-3.5 rounded-xl border-amber-400/35 text-xs font-semibold text-amber-200 whitespace-nowrap ${UI_CONTROL.subtleButton}`}
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Creator Studio</span>
@@ -625,17 +619,17 @@ export function LobbySectionDrawer({
                   setNameSavedNotice(true);
                   window.setTimeout(() => setNameSavedNotice(false), 1800);
                 }}
-                className="p-4 rounded-xl bg-[#1F100B] border border-[#FAF3E8]/14 flex flex-col gap-2.5"
+                className={`p-5 rounded-2xl ${UI_SURFACE.cardWarm} border ${UI_BORDER.subtle} flex flex-col gap-3`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                    <User className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Player Identity</span>
-                  </span>
-                  {nameSavedNotice && (
-                    <span className="text-[11px] font-semibold text-emerald-300">Saved</span>
-                  )}
-                </div>
+                <SectionHeader
+                  title="Player Identity"
+                  icon={<User className="w-3.5 h-3.5" aria-hidden="true" />}
+                  rightSlot={
+                    nameSavedNotice ? (
+                      <span className="text-[11px] font-semibold text-emerald-300">Saved</span>
+                    ) : undefined
+                  }
+                />
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
@@ -643,27 +637,27 @@ export function LobbySectionDrawer({
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
                     aria-label="Display name"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#120805] border border-[#FAF3E8]/16 text-xs text-[#FAF3E8] focus:outline-none focus:border-amber-400"
+                    className={`flex-1 min-w-0 px-3.5 py-2 rounded-xl ${UI_SURFACE.recessed} border ${UI_BORDER.default} text-xs text-[#FAF3E8] focus:outline-none focus:border-amber-400`}
                   />
                   <button
                     type="submit"
-                    className="px-3.5 py-2 rounded-lg bg-[#D97706] hover:bg-[#EA8A1A] text-xs font-bold text-[#1A0B07] cursor-pointer whitespace-nowrap"
+                    className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${UI_CONTROL.amberAction}`}
                   >
                     Save
                   </button>
                 </div>
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex items-center gap-4 pt-1">
                   <button
                     type="button"
                     onClick={onOpenWardrobe}
-                    className="text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 cursor-pointer"
+                    className={`text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 cursor-pointer ${UI_CONTROL.focusRing}`}
                   >
                     Customize Avatar
                   </button>
                   <button
                     type="button"
                     onClick={onOpenStall}
-                    className="text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 cursor-pointer"
+                    className={`text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2 cursor-pointer ${UI_CONTROL.focusRing}`}
                   >
                     Courtyard Stall
                   </button>
@@ -671,16 +665,16 @@ export function LobbySectionDrawer({
               </form>
 
               {/* Online 1v1 Room Code / Matchmaking */}
-              <div className="p-4 rounded-xl bg-[#1F100B] border border-[#FAF3E8]/14 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Play With a Friend Online</span>
-                  </span>
-                  <span className="text-[11px] text-[#E5D3BE]/70">
-                    {isOnline ? 'Server Ready' : 'Offline'}
-                  </span>
-                </div>
+              <div className={`p-5 rounded-2xl ${UI_SURFACE.cardWarm} border ${UI_BORDER.subtle} flex flex-col gap-3.5`}>
+                <SectionHeader
+                  title="Play With a Friend Online"
+                  icon={<Globe className="w-3.5 h-3.5" aria-hidden="true" />}
+                  rightSlot={
+                    <span className="text-[11px] text-[#E5D3BE]/70">
+                      {isOnline ? 'Server Ready' : 'Offline'}
+                    </span>
+                  }
+                />
 
                 <form
                   onSubmit={(e) => {
@@ -701,11 +695,11 @@ export function LobbySectionDrawer({
                     value={roomCodeDraft}
                     onChange={(e) => setRoomCodeDraft(e.target.value.toUpperCase())}
                     aria-label="Online room invite code"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#120805] border border-[#FAF3E8]/16 text-xs font-mono-num uppercase tracking-wider text-[#FAF3E8] placeholder:text-[#E5D3BE]/40 focus:outline-none focus:border-amber-400"
+                    className={`flex-1 min-w-0 px-3.5 py-2 rounded-xl ${UI_SURFACE.recessed} border ${UI_BORDER.default} text-xs ${UI_TEXT.monoNum} uppercase tracking-wider text-[#FAF3E8] placeholder:text-[#E5D3BE]/40 focus:outline-none focus:border-amber-400`}
                   />
                   <button
                     type="submit"
-                    className="px-3.5 py-2 rounded-lg bg-[#2E170F] hover:bg-[#3E1F14] border border-amber-400/40 text-xs font-semibold text-amber-200 cursor-pointer whitespace-nowrap"
+                    className={`px-3.5 py-2 rounded-xl border-amber-400/40 text-xs font-semibold text-amber-200 whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                   >
                     {roomCodeDraft.trim().length >= 4 ? 'Join Code' : 'Open Lobby'}
                   </button>
@@ -714,38 +708,38 @@ export function LobbySectionDrawer({
                 <button
                   type="button"
                   onClick={onOpenOnlineLobby}
-                  className="w-full py-2.5 px-4 rounded-lg bg-[#D97706] hover:bg-[#EA8A1A] text-xs font-extrabold text-[#1A0B07] cursor-pointer"
+                  className={`w-full py-3 px-4 rounded-xl text-xs font-extrabold whitespace-nowrap ${UI_CONTROL.primaryCta}`}
                 >
                   Host or Browse Online 1v1 Rooms
                 </button>
               </div>
 
               {/* Couch / Courtyard Local Multiplayer */}
-              <div className="p-4 rounded-xl bg-[#1F100B] border border-[#FAF3E8]/14 flex flex-col gap-2.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FAF3E8]">
-                  <Users className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  <span>Same-Device Courtyard Play</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
+              <div className={`p-5 rounded-2xl ${UI_SURFACE.cardWarm} border ${UI_BORDER.subtle} flex flex-col gap-3`}>
+                <SectionHeader
+                  title="Same-Device Courtyard Play"
+                  icon={<Users className="w-3.5 h-3.5" aria-hidden="true" />}
+                />
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => onStartQuickMode('TWO_PLAYER')}
-                    className="py-2.5 px-3 rounded-lg bg-[#2B150E] hover:bg-[#3A1D13] border border-[#FAF3E8]/15 text-xs font-semibold text-[#FAF3E8] cursor-pointer"
+                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                   >
-                    Start 2P Pass &amp; Play
+                    Start {getPlayModeLabel('TWO_PLAYER', 'full')}
                   </button>
                   <button
                     type="button"
                     onClick={() => onStartQuickMode('TEAM_2V2')}
-                    className="py-2.5 px-3 rounded-lg bg-[#2B150E] hover:bg-[#3A1D13] border border-[#FAF3E8]/15 text-xs font-semibold text-[#FAF3E8] cursor-pointer"
+                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                   >
-                    Start 2v2 Teams
+                    Start {getPlayModeLabel('TEAM_2V2', 'full')}
                   </button>
                 </div>
               </div>
 
               {/* Honest Future Social Features Note */}
-              <div className="p-3.5 rounded-xl bg-[#120805] border border-[#FAF3E8]/10 text-xs">
+              <div className={`p-4 rounded-2xl ${UI_SURFACE.recessed} border ${UI_BORDER.subtle} text-xs`}>
                 <div className="font-semibold text-[#E5D3BE]">
                   Friends List, Party Chat &amp; Live Spectators
                 </div>

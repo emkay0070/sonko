@@ -115,8 +115,10 @@ class SonkoVoiceEngine {
   private voicesEnabled = true;
   private volume = 0.9;
   private subtitlesEnabled = true;
+  private subtitleMode: 'toast' | 'bubbles' | 'off' = 'toast';
   private cachedVoices: SpeechSynthesisVoice[] = [];
   private activeUtterances = new Map<ChildStyle, ActiveSpeechBubble>();
+  private speechListeners = new Set<() => void>();
   private activeAudioEl: HTMLAudioElement | null = null;
   private lastGlobalSpeakAt = 0;
   private lastCharacterSpeakAt = new Map<ChildStyle, number>();
@@ -179,10 +181,38 @@ class SonkoVoiceEngine {
 
   public setSubtitlesEnabled(enabled: boolean) {
     this.subtitlesEnabled = enabled;
+    this.notifySpeechListeners();
   }
 
   public areSubtitlesEnabled(): boolean {
     return this.subtitlesEnabled;
+  }
+
+  public setSubtitleMode(mode: 'toast' | 'bubbles' | 'off') {
+    this.subtitleMode = mode;
+    this.subtitlesEnabled = mode !== 'off';
+    this.notifySpeechListeners();
+  }
+
+  public getSubtitleMode(): 'toast' | 'bubbles' | 'off' {
+    return this.subtitleMode;
+  }
+
+  public subscribeSpeech(listener: () => void): () => void {
+    this.speechListeners.add(listener);
+    return () => {
+      this.speechListeners.delete(listener);
+    };
+  }
+
+  private notifySpeechListeners() {
+    for (const cb of this.speechListeners) {
+      try {
+        cb();
+      } catch {
+        // Ignore subscriber error
+      }
+    }
   }
 
   public stopSpeech() {
@@ -203,6 +233,7 @@ class SonkoVoiceEngine {
         // Ignore browser speech cancel error
       }
     }
+    this.notifySpeechListeners();
   }
 
   /**
@@ -386,6 +417,7 @@ class SonkoVoiceEngine {
   ): string | null {
     if (state === 'silent') {
       this.activeUtterances.delete(character);
+      this.notifySpeechListeners();
       return null;
     }
     const cfg = SPEECH_STATE_CONFIG[state];
@@ -433,12 +465,14 @@ class SonkoVoiceEngine {
       isTalking: true,
     };
     this.activeUtterances.set(character, bubble);
+    this.notifySpeechListeners();
 
     if (!this.muted && this.voicesEnabled && this.volume > 0.001) {
       if (audioUrl && typeof Audio !== 'undefined') {
         if (priority === 'high') {
           this.stopSpeech();
           this.activeUtterances.set(character, bubble);
+          this.notifySpeechListeners();
         }
         const audio = new Audio(audioUrl);
         audio.volume = this.volume;
@@ -479,6 +513,21 @@ class SonkoVoiceEngine {
       return null;
     }
     return b;
+  }
+
+  public getLatestActiveSpeech(now = performance.now()): (ActiveSpeechBubble & { speakerLabel: string }) | null {
+    let latest: ActiveSpeechBubble | null = null;
+    for (const key of this.activeUtterances.keys()) {
+      const active = this.getActiveSpeech(key, now);
+      if (active && (!latest || active.startedAt >= latest.startedAt)) {
+        latest = active;
+      }
+    }
+    if (!latest) return null;
+    return {
+      ...latest,
+      speakerLabel: VOICE_PROFILES[latest.character].label,
+    };
   }
 
   public getSpeechState(character: ChildStyle, now = performance.now()): SpeechState {

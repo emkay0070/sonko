@@ -1,7 +1,10 @@
 export type GraphicsQuality = 'low' | 'medium' | 'high';
-export type DefaultMatchCamera = 'play' | 'aim_target' | 'top_aim';
+export type DefaultMatchCamera = 'play' | 'eye_view' | 'aim_target' | 'top_aim';
 export type PeriodPreset = 'auto' | 'morning' | 'midday' | 'golden' | 'night';
 export type TouchControlsMode = 'auto' | 'always' | 'off';
+export type TouchControllerLayout = 'analog' | 'arrows';
+export type InstructionToastMode = 'idle_30s' | 'always' | 'off';
+export type DialogToastMode = 'toast' | 'bubbles' | 'off';
 
 export type AdPersonalizationConsent = 'unset' | 'personalized' | 'non_personalized';
 
@@ -9,6 +12,8 @@ export interface SonkoSettings {
   sfxVolume: number;
   voiceVolume: number;
   subtitlesEnabled: boolean;
+  dialogToastMode: DialogToastMode;
+  instructionToastMode: InstructionToastMode;
   graphicsQuality: GraphicsQuality;
   shadowsEnabled: boolean;
   dustEnabled: boolean;
@@ -17,6 +22,7 @@ export interface SonkoSettings {
   cameraShake: boolean;
   dynamicWeather: boolean;
   touchControlsMode: TouchControlsMode;
+  touchControllerLayout: TouchControllerLayout;
   tiltEnabled: boolean;
   tiltSensitivity: number;
   tiltSmoothing: number;
@@ -39,6 +45,8 @@ export const DEFAULT_SETTINGS: SonkoSettings = {
   sfxVolume: 0.85,
   voiceVolume: 0.9,
   subtitlesEnabled: true,
+  dialogToastMode: 'toast',
+  instructionToastMode: 'idle_30s',
   graphicsQuality: 'medium',
   shadowsEnabled: true,
   dustEnabled: true,
@@ -47,6 +55,7 @@ export const DEFAULT_SETTINGS: SonkoSettings = {
   cameraShake: true,
   dynamicWeather: true,
   touchControlsMode: 'auto',
+  touchControllerLayout: 'analog',
   tiltEnabled: false,
   tiltSensitivity: 1.0,
   tiltSmoothing: 0.65,
@@ -80,6 +89,7 @@ export function loadSettings(): SonkoSettings {
         : DEFAULT_SETTINGS.graphicsQuality;
     const defaultCamera: DefaultMatchCamera =
       parsed.defaultCamera === 'play' ||
+      parsed.defaultCamera === 'eye_view' ||
       parsed.defaultCamera === 'aim_target' ||
       parsed.defaultCamera === 'top_aim'
         ? parsed.defaultCamera
@@ -97,6 +107,32 @@ export function loadSettings(): SonkoSettings {
         ? parsed.touchControlsMode
         : DEFAULT_SETTINGS.touchControlsMode;
 
+    const touchControllerLayout: TouchControllerLayout =
+      parsed.touchControllerLayout === 'analog' || parsed.touchControllerLayout === 'arrows'
+        ? parsed.touchControllerLayout
+        : DEFAULT_SETTINGS.touchControllerLayout;
+
+    const instructionToastMode: InstructionToastMode =
+      parsed.instructionToastMode === 'idle_30s' ||
+      parsed.instructionToastMode === 'always' ||
+      parsed.instructionToastMode === 'off'
+        ? parsed.instructionToastMode
+        : DEFAULT_SETTINGS.instructionToastMode;
+
+    const subtitlesEnabled =
+      typeof parsed.subtitlesEnabled === 'boolean'
+        ? parsed.subtitlesEnabled
+        : DEFAULT_SETTINGS.subtitlesEnabled;
+
+    const dialogToastMode: DialogToastMode =
+      parsed.dialogToastMode === 'toast' ||
+      parsed.dialogToastMode === 'bubbles' ||
+      parsed.dialogToastMode === 'off'
+        ? parsed.dialogToastMode
+        : subtitlesEnabled
+          ? DEFAULT_SETTINGS.dialogToastMode
+          : 'off';
+
     const adPersonalizationConsent: AdPersonalizationConsent =
       parsed.adPersonalizationConsent === 'personalized' ||
       parsed.adPersonalizationConsent === 'non_personalized'
@@ -106,10 +142,9 @@ export function loadSettings(): SonkoSettings {
     return {
       sfxVolume: clamp01(parsed.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
       voiceVolume: clamp01(parsed.voiceVolume, DEFAULT_SETTINGS.voiceVolume),
-      subtitlesEnabled:
-        typeof parsed.subtitlesEnabled === 'boolean'
-          ? parsed.subtitlesEnabled
-          : DEFAULT_SETTINGS.subtitlesEnabled,
+      subtitlesEnabled: dialogToastMode !== 'off',
+      dialogToastMode,
+      instructionToastMode,
       graphicsQuality,
       shadowsEnabled:
         typeof parsed.shadowsEnabled === 'boolean'
@@ -130,6 +165,7 @@ export function loadSettings(): SonkoSettings {
           ? parsed.dynamicWeather
           : DEFAULT_SETTINGS.dynamicWeather,
       touchControlsMode,
+      touchControllerLayout,
       tiltEnabled:
         typeof parsed.tiltEnabled === 'boolean'
           ? parsed.tiltEnabled

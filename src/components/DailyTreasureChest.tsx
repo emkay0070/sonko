@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, RotateCcw, Sparkles } from 'lucide-react';
 import { sonkoAudio } from '../game/audio';
-import { CowrieIcon } from './CourtyardStallModal';
+import { CowrieIcon, RewardIndicator, UI_CONTROL } from './ui';
 
 export type ChestPhase = 'sealed' | 'shaking' | 'opened';
 
@@ -341,7 +341,7 @@ export function DailyTreasureChest({
         <div className="flex-1 min-w-0 flex flex-col items-center sm:items-start text-center sm:text-left gap-2.5">
           {isSealed && (
             <>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-400/15 border border-amber-400/45 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                 <span>Day {streakDay} Treasure Ready</span>
               </div>
@@ -356,7 +356,7 @@ export function DailyTreasureChest({
               <button
                 type="button"
                 onClick={triggerOpenSequence}
-                className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] font-bold text-xs sm:text-sm transition-colors cursor-pointer shadow-md"
+                className={`mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-md whitespace-nowrap ${UI_CONTROL.amberAction}`}
               >
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
                 <span>Open Treasure Chest</span>
@@ -392,10 +392,12 @@ export function DailyTreasureChest({
               </div>
 
               <div className="flex items-center gap-3 flex-wrap justify-center sm:justify-start">
-                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F59E0B] text-[#1A0B07] font-mono-num text-lg font-extrabold shadow-lg">
-                  <CowrieIcon className="w-5 h-5" />
-                  <span>+{displayCount} Cowries</span>
-                </div>
+                <RewardIndicator
+                  amount={displayCount}
+                  suffix="Cowries"
+                  variant="banner"
+                  iconClassName="w-5 h-5"
+                />
                 {weekBonus > 0 && (
                   <span className="text-[11px] font-mono-num font-semibold text-amber-200">
                     (Includes +{weekBonus} Week Bonus)

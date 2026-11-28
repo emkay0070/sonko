@@ -15,8 +15,10 @@ import {
   GlobalLeaderboardResponse,
   submitGlobalLeaderboardScore,
 } from '../game/leaderboard';
+import { getPlayModeLabel } from '../game/matchLabels';
 import { getVenueSpec } from '../game/progression';
 import { CourtVenueId, PlayMode } from '../game/types';
+import { UI_BORDER, UI_CONTROL, UI_TEXT } from './ui';
 
 interface GlobalLeaderboardProps {
   playerId: string;
@@ -29,22 +31,6 @@ interface GlobalLeaderboardProps {
   preferredVenue: CourtVenueId;
   preferredMode: PlayMode;
   onPlayNow: () => void;
-}
-
-function formatModeTag(mode: PlayMode): string {
-  switch (mode) {
-    case 'SOLO':
-      return 'Solo';
-    case 'TWO_PLAYER':
-      return '2P Local';
-    case 'TEAM_2V2':
-      return '2v2';
-    case 'ONLINE_1V1':
-      return 'Online 1v1';
-    case 'VS_BOT':
-    default:
-      return 'VS Bot';
-  }
 }
 
 export function GlobalLeaderboard({
@@ -130,10 +116,10 @@ export function GlobalLeaderboard({
   return (
     <section
       aria-label="Global Top 10 Leaderboard"
-      className="w-full rounded-xl bg-[#1D0E09]/96 border border-amber-400/35 shadow-2xl overflow-hidden flex flex-col"
+      className="w-full rounded-2xl bg-white/[0.045] border border-amber-400/35 shadow-xl overflow-hidden flex flex-col"
     >
       {/* Header */}
-      <div className="px-4 py-3.5 border-b border-[#FAF3E8]/12 bg-[#160906] flex items-center justify-between gap-3">
+      <div className={`px-5 py-4 border-b ${UI_BORDER.subtle} bg-black/30 flex items-center justify-between gap-3`}>
         <div>
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
             <Globe className="w-3.5 h-3.5" aria-hidden="true" />
@@ -144,10 +130,10 @@ export function GlobalLeaderboard({
           </h2>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
           {data && (
-            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2A150E] border border-[#FAF3E8]/12 text-[11px] font-mono-num text-[#E5D3BE]/80">
-              <Trophy className="w-3 h-3 text-amber-300" aria-hidden="true" />
+            <span className={`hidden sm:inline-flex items-center gap-1.5 text-xs ${UI_TEXT.monoNum} text-[#E5D3BE]/80 whitespace-nowrap`}>
+              <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
               <span>{data.totalPlayers} Ranked</span>
             </span>
           )}
@@ -156,7 +142,7 @@ export function GlobalLeaderboard({
             onClick={() => void loadLeaderboard()}
             disabled={loading}
             aria-label="Refresh global leaderboard"
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-[#2D170F] hover:bg-[#3B1E14] border border-[#FAF3E8]/15 text-amber-200 transition-colors cursor-pointer disabled:opacity-50"
+            className={`w-9 h-9 flex items-center justify-center rounded-xl text-amber-200 disabled:opacity-50 ${UI_CONTROL.secondaryButton}`}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
@@ -166,7 +152,7 @@ export function GlobalLeaderboard({
       {/* Player Handle & Personal Best Bar */}
       <form
         onSubmit={handleSubmitProfileOrScore}
-        className="px-4 py-3 border-b border-[#FAF3E8]/10 bg-[#24110B] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+        className="px-5 py-3.5 border-b border-white/10 bg-black/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <label htmlFor="leaderboard-player-name" className="sr-only">
@@ -179,7 +165,7 @@ export function GlobalLeaderboard({
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             placeholder="Your player name"
-            className="min-w-0 flex-1 px-2.5 py-1.5 rounded-lg bg-[#140906] border border-[#FAF3E8]/18 focus:border-amber-400 focus:outline-none text-xs text-[#FAF3E8] placeholder:text-[#E5D3BE]/40"
+            className="min-w-0 flex-1 px-3 py-2 rounded-xl bg-black/45 border border-white/15 focus:border-amber-400 focus:outline-none text-xs text-[#FAF3E8] placeholder:text-[#E5D3BE]/40"
           />
           {bestScore > 0 ? (
             <button
@@ -187,8 +173,8 @@ export function GlobalLeaderboard({
               disabled={submitting}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-60 ${
                 needsSync
-                  ? 'bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07]'
-                  : 'bg-[#341A11] hover:bg-[#442317] border border-[#FAF3E8]/15 text-[#FAF3E8]'
+                  ? 'bg-[#F59E0B] hover:bg-[#FBBF24] text-[#140B06]'
+                  : 'bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-[#FAF3E8]'
               }`}
             >
               <Send className="w-3 h-3" aria-hidden="true" />
@@ -209,7 +195,7 @@ export function GlobalLeaderboard({
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-mono-num text-[#E5D3BE]/80 shrink-0">
+        <div className={`flex items-center gap-2 text-[11px] ${UI_TEXT.monoNum} text-[#E5D3BE]/80 shrink-0`}>
           {yourRank !== null && yourEntry ? (
             <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
               <UserCheck className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
@@ -238,14 +224,14 @@ export function GlobalLeaderboard({
       )}
 
       {/* Top 10 List */}
-      <div className="p-3.5 max-h-[340px] overflow-y-auto flex flex-col gap-1.5">
+      <div className="p-4 max-h-[340px] overflow-y-auto flex flex-col gap-2">
         {loading && !data ? (
           <div className="py-8 text-center text-xs text-[#E5D3BE]/70">
             Loading global courtyard rankings...
           </div>
         ) : entries.length === 0 ? (
           <div className="py-8 px-4 text-center flex flex-col items-center gap-2.5">
-            <div className="w-10 h-10 rounded-full bg-[#2D170F] border border-amber-400/30 flex items-center justify-center text-amber-300">
+            <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-300">
               <Trophy className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="text-sm font-semibold text-[#FAF3E8]">
@@ -265,14 +251,14 @@ export function GlobalLeaderboard({
             return (
               <div
                 key={entry.playerId}
-                className={`px-3 py-2.5 rounded-lg border flex items-center justify-between gap-3 transition-colors ${
+                className={`px-3.5 py-3 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
                   isYou
-                    ? 'bg-[#361C12] border-amber-400'
+                    ? 'bg-amber-500/15 border-amber-400/80'
                     : rank === 1
-                      ? 'bg-[#2E1810] border-amber-400/55'
+                      ? 'bg-amber-500/10 border-amber-400/45'
                       : rank <= 3
-                        ? 'bg-[#24120C] border-[#FAF3E8]/18'
-                        : 'bg-[#170B07]/90 border-[#FAF3E8]/10'
+                        ? 'bg-white/[0.06] border-white/15'
+                        : 'bg-black/25 border-white/10'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -280,12 +266,12 @@ export function GlobalLeaderboard({
                   <div
                     className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-mono-num text-xs font-extrabold border ${
                       rank === 1
-                        ? 'bg-[#F59E0B] border-amber-300 text-[#1A0B07]'
+                        ? 'bg-[#F59E0B] border-amber-300 text-[#140B06]'
                         : rank === 2
                           ? 'bg-slate-300/20 border-slate-300/50 text-slate-200'
                           : rank === 3
                             ? 'bg-orange-500/20 border-orange-400/50 text-orange-200'
-                            : 'bg-[#25130D] border-[#FAF3E8]/12 text-[#E5D3BE]/80'
+                            : 'bg-white/[0.06] border-white/12 text-[#E5D3BE]/80'
                     }`}
                   >
                     {rank === 1 ? (
@@ -304,13 +290,13 @@ export function GlobalLeaderboard({
                         {entry.name}
                       </span>
                       {isYou && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/50 text-[10px] font-bold uppercase text-amber-200 shrink-0">
-                          You
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 shrink-0">
+                          · You
                         </span>
                       )}
                     </div>
                     <div className="text-[11px] text-[#E5D3BE]/65 truncate">
-                      {venueSpec.shortName} · {formatModeTag(entry.mode)}
+                      {venueSpec.shortName} · {getPlayModeLabel(entry.mode, 'full')}
                       {entry.wins > 0 ? ` · ${entry.wins}W` : ''}
                       {entry.bullseyes > 0 ? ` · ${entry.bullseyes} Bullseyes` : ''}
                     </div>
@@ -319,11 +305,11 @@ export function GlobalLeaderboard({
 
                 {/* High Score */}
                 <div className="text-right shrink-0">
-                  <div className="inline-flex items-center gap-1 font-mono-num text-sm font-extrabold text-amber-200">
+                  <div className={`inline-flex items-center gap-1 ${UI_TEXT.monoNum} text-sm font-extrabold text-amber-200`}>
                     {rank === 1 && <Award className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />}
                     <span>{entry.bestScore.toLocaleString()}</span>
                   </div>
-                  <div className="text-[10px] font-mono-num text-[#E5D3BE]/55 uppercase">
+                  <div className={`text-[10px] ${UI_TEXT.monoNum} text-[#E5D3BE]/55 uppercase`}>
                     pts
                   </div>
                 </div>

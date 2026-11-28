@@ -185,6 +185,7 @@ export class GLBCharacterController {
   private customHandStoneTemplate: THREE.Object3D | null = null;
   private previewPose: CharacterViewportPose = 'idle';
   private previewSpeechState: SpeechState = 'silent';
+  private firstPersonHiddenSlot: ChildStyle | null = null;
   private disposed = false;
 
   constructor(
@@ -376,6 +377,28 @@ export class GLBCharacterController {
     if (!entry) return false;
     out.copy(entry.wrapper.position);
     out.y += entry.modelHeight + 0.14;
+    return true;
+  }
+
+  public setFirstPersonHiddenSlot(slot: ChildStyle | null) {
+    if (this.firstPersonHiddenSlot === slot) return;
+    this.firstPersonHiddenSlot = slot;
+    for (const [key, entry] of this.slots.entries()) {
+      if (key === 'kato' || key === 'namukasa' || key === 'ssemakula' || key === 'auma') {
+        entry.wrapper.visible = key !== slot;
+      }
+    }
+  }
+
+  public getSlotEyeWorldPos(slot: ChildStyle, out: THREE.Vector3): boolean {
+    const entry = this.slots.get(slot);
+    if (!entry) return false;
+    const yaw = entry.wrapper.rotation.y;
+    out.set(
+      entry.wrapper.position.x + Math.sin(yaw) * 0.08,
+      entry.wrapper.position.y + entry.modelHeight * 0.885,
+      entry.wrapper.position.z + Math.cos(yaw) * 0.08
+    );
     return true;
   }
 
@@ -670,6 +693,7 @@ export class GLBCharacterController {
       }
 
       if (!entry) continue;
+      entry.wrapper.visible = slotSpec.id !== this.firstPersonHiddenSlot;
 
       if (entry.mixer) {
         entry.mixer.update(dt);

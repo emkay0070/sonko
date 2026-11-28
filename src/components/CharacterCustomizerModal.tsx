@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
-import { Check, RotateCcw, ShoppingBag, X } from 'lucide-react';
+import React from 'react';
+import { Check, RotateCcw, ShoppingBag } from 'lucide-react';
 import { AvatarCustomization, getOutfitSpec, getStoneSpec, ProgressionData } from '../game/progression';
 import { HairStyle } from '../game/types';
+import { ModalFooter, ModalHeader, ModalShell, UI_BORDER, UI_CONTROL, UI_TEXT } from './ui';
 
 interface CharacterCustomizerModalProps {
   progression: ProgressionData;
@@ -74,17 +75,6 @@ export function CharacterCustomizerModal({
   const stoneSpec = getStoneSpec(equippedStone);
   const skinTone = '#6B3A24';
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const activeHairLabel =
     HAIR_STYLE_OPTIONS.find((item) => item.id === avatar.hairStyle)?.label ?? 'Braids';
   const matchesEquippedKitenge =
@@ -92,69 +82,48 @@ export function CharacterCustomizerModal({
     avatar.accentColor.toLowerCase() === outfitSpec.accentColor.toLowerCase();
 
   return (
-    <div
-      role="dialog"
-      aria-modal={docked ? 'false' : 'true'}
-      aria-label="Character Customizer"
-      className={
-        docked
-          ? 'pointer-events-none fixed inset-0 z-40 flex items-end md:items-stretch justify-end p-2.5 sm:p-4 md:pt-16 md:pb-12'
-          : 'fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4'
-      }
+    <ModalShell
+      ariaLabel="Character Customizer"
+      onClose={onClose}
+      variant={docked ? 'docked' : 'modal'}
+      maxWidthClass="max-w-3xl"
+      dockedWidthClass="md:w-[min(460px,46vw)]"
+      panelClassName={docked ? 'max-h-[68vh]' : ''}
     >
-      <div
-        className={
-          docked
-            ? 'pointer-events-auto w-full md:w-[min(460px,46vw)] max-h-[68vh] md:max-h-full flex flex-col bg-[#1E0F0A]/96 border border-[#FAF3E8]/20 rounded-xl shadow-2xl overflow-hidden'
-            : 'w-full max-w-3xl max-h-[90vh] flex flex-col bg-[#24120C] border border-[#FAF3E8]/20 rounded-xl overflow-hidden'
-        }
-      >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#FAF3E8]/12">
-          <div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#FAF3E8]">
-              {docked ? 'Wardrobe' : 'Character Customizer'}
-            </h2>
-            <p className="text-xs text-[#E5D3BE]/75 mt-0.5">
-              Personalize hair style, Kitenge tunic color, and trim accent live in 3D
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {onOpenStall && (
-              <button
-                type="button"
-                onClick={onOpenStall}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-amber-400/30 text-xs font-semibold text-amber-200 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <ShoppingBag className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                <span className="hidden sm:inline">Courtyard Stall</span>
-                <span className="sm:hidden">Stall</span>
-              </button>
-            )}
+      {/* Modal Header */}
+      <ModalHeader
+        title={docked ? 'Wardrobe' : 'Character Customizer'}
+        subtitle="Personalize hair style, Kitenge tunic color, and trim accent live in 3D"
+        variant={docked ? 'drawer' : 'modal'}
+        rightSlot={
+          onOpenStall ? (
             <button
               type="button"
-              onClick={onClose}
-              aria-label="Close Character Customizer"
-              className="w-10 h-10 flex items-center justify-center rounded-lg bg-[#381E14] hover:bg-[#49281B] border border-[#FAF3E8]/15 text-[#FAF3E8] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400"
+              onClick={onOpenStall}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border-amber-400/30 text-xs font-semibold text-amber-200 whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
             >
-              <X className="w-4 h-4" />
+              <ShoppingBag className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+              <span className="hidden sm:inline">Courtyard Stall</span>
+              <span className="sm:hidden">Stall</span>
             </button>
-          </div>
-        </div>
+          ) : undefined
+        }
+        onClose={onClose}
+        closeAriaLabel="Close Character Customizer"
+      />
 
         {/* Main Content */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto px-6 py-5">
           <div className={docked ? 'flex flex-col gap-5' : 'grid grid-cols-1 md:grid-cols-12 gap-6 items-start'}>
             {/* Left Column: Live Courtyard Avatar Preview (2D preview hidden in docked mode since 3D character is framed live) */}
             <div className={docked ? 'flex flex-col gap-3' : 'md:col-span-5 flex flex-col gap-4'}>
               {docked ? (
-                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#150906] border border-[#FAF3E8]/12">
-                  <div className="text-xs text-[#E5D3BE]/85 font-mono-num">
+                <div className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-black/35 border ${UI_BORDER.subtle}`}>
+                  <div className={`text-xs text-[#E5D3BE]/85 ${UI_TEXT.monoNum}`}>
                     <span className="text-[#FAF3E8] font-semibold font-sans">{activeHairLabel}</span>
-                    <span aria-hidden="true" className="mx-1.5 text-[#FAF3E8]/30">·</span>
+                    <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
                     <span>{avatar.primaryColor.toUpperCase()}</span>
-                    <span aria-hidden="true" className="mx-1.5 text-[#FAF3E8]/30">·</span>
+                    <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
                     <span>{avatar.accentColor.toUpperCase()}</span>
                   </div>
                   <span className="text-[11px] font-medium text-amber-300 whitespace-nowrap">
@@ -162,7 +131,7 @@ export function CharacterCustomizerModal({
                   </span>
                 </div>
               ) : (
-              <div className="relative rounded-lg bg-[#1A0B07] border border-[#FAF3E8]/15 p-5 flex flex-col items-center justify-center min-h-[280px]">
+              <div className="relative rounded-2xl bg-black/35 border border-white/12 p-5 flex flex-col items-center justify-center min-h-[280px]">
                 {/* Sunlit Murram Court Floor Tile */}
                 <svg
                   viewBox="0 0 180 210"
@@ -386,10 +355,10 @@ export function CharacterCustomizerModal({
                     true
                   )
                 }
-                className={`w-full py-2.5 px-4 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                className={`w-full py-2.5 px-4 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                   matchesEquippedKitenge
-                    ? 'bg-[#1A0B07]/60 border-[#FAF3E8]/10 text-[#E5D3BE]/45 cursor-default'
-                    : 'bg-[#381E14] hover:bg-[#49281B] border-[#FAF3E8]/20 text-[#FAF3E8] cursor-pointer'
+                    ? 'bg-white/[0.03] border-white/10 text-[#E5D3BE]/45 cursor-default'
+                    : UI_CONTROL.secondaryButton
                 }`}
               >
                 <RotateCcw className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
@@ -405,7 +374,7 @@ export function CharacterCustomizerModal({
                 <div
                   role="radiogroup"
                   aria-label="Select hair style"
-                  className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
                 >
                   {HAIR_STYLE_OPTIONS.map((opt) => {
                     const selected = avatar.hairStyle === opt.id;
@@ -416,10 +385,10 @@ export function CharacterCustomizerModal({
                         role="radio"
                         aria-checked={selected}
                         onClick={() => onUpdateAvatar({ hairStyle: opt.id }, true)}
-                        className={`flex flex-col items-center gap-1.5 py-2.5 px-3 rounded-lg border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                        className={`flex flex-col items-center gap-1.5 py-3 px-3 rounded-xl border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400 ${
                           selected
-                            ? 'bg-[#341A11] border-amber-400 text-[#FAF3E8]'
-                            : 'bg-[#1A0B07]/85 border-[#FAF3E8]/15 text-[#E5D3BE]/80 hover:border-[#FAF3E8]/35 hover:text-white'
+                            ? 'bg-amber-500/18 border-amber-400 text-[#FAF3E8]'
+                            : 'bg-white/[0.04] border-white/12 text-[#E5D3BE]/80 hover:border-white/30 hover:text-white'
                         }`}
                       >
                         <HairIcon style={opt.id} />
@@ -536,19 +505,18 @@ export function CharacterCustomizerModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#FAF3E8]/12 flex items-center justify-between gap-4">
+        <ModalFooter className="gap-4">
           <div className="text-xs text-[#E5D3BE]/70">
             Saved automatically to your player profile
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-6 py-2.5 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-amber-300"
+            className={`px-6 py-2.5 rounded-lg text-sm whitespace-nowrap ${UI_CONTROL.amberAction}`}
           >
             Done
           </button>
-        </div>
-      </div>
-    </div>
+        </ModalFooter>
+    </ModalShell>
   );
 }

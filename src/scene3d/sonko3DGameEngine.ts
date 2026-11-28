@@ -54,7 +54,9 @@ export interface EngineCameraFocusState {
   aimAngleOffset: number;
   isClaimAim: boolean;
   turnCount: number;
+  activeSlotId: ChildStyle;
   playerWorldX: number;
+  playerWorldY: number;
   playerWorldZ: number;
   playerFacingYaw: number;
   stoneInWorld: boolean;
@@ -245,6 +247,8 @@ export class Sonko3DGameEngine {
   private aimChargeDir: 1 | -1 = 1;
   private isCharging = false;
   private chargeStartTime = 0;
+  private touchAxisX = 0;
+  private tiltAxisX = 0;
 
   // Juice & Effects
   private time = 0;
@@ -471,7 +475,9 @@ export class Sonko3DGameEngine {
       aimAngleOffset: this.aimAngleOffset,
       isClaimAim: this.phase === 'CLAIM_AIM',
       turnCount: this.turnCount,
+      activeSlotId: this.getSlotForPlayer(this.activePlayerIndex),
       playerWorldX: playerW.x,
+      playerWorldY: this.playerZ * 1.45,
       playerWorldZ: playerW.z,
       playerFacingYaw: this.playerFacingYaw,
       stoneInWorld: this.screen === 'PLAYING' && !this.stoneInHand,
@@ -634,6 +640,14 @@ export class Sonko3DGameEngine {
     this.pushHud(true);
   }
 
+  public setTouchAxis(x: number) {
+    this.touchAxisX = Math.max(-1, Math.min(1, Number.isFinite(x) ? x : 0));
+  }
+
+  public setTiltAxis(x: number) {
+    this.tiltAxisX = Math.max(-1, Math.min(1, Number.isFinite(x) ? x : 0));
+  }
+
   public nudgeBalance(dir: -1 | 1) {
     if (this.isLocalInputLocked()) return;
     this.balanceSway = Math.max(-1, Math.min(1, this.balanceSway + dir * 0.24));
@@ -656,6 +670,13 @@ export class Sonko3DGameEngine {
     this.aimPower = 0.08;
     this.aimChargeDir = 1;
     this.chargeStartTime = performance.now();
+    this.pushHud(true);
+  }
+
+  public cancelTossCharge() {
+    if (!this.isCharging) return;
+    this.isCharging = false;
+    this.aimPower = 0.14;
     this.pushHud(true);
   }
 
@@ -686,6 +707,20 @@ export class Sonko3DGameEngine {
     ) {
       this.advanceHopAction();
     }
+  }
+
+  private getHopNextStepLabel(): 'Hop' | 'Land 2-Feet' | 'Leap' | 'Scoop' | null {
+    if (this.phase === 'PICKUP_STONE') return 'Scoop';
+    if (this.phase === 'HOP_EXIT') return 'Leap';
+    if (this.phase === 'HOP_OUT') {
+      const step = this.outSteps[this.stepCursor];
+      return step?.stance === 'TWO_FEET' || step?.stance === 'HOUSE_REST' ? 'Land 2-Feet' : 'Hop';
+    }
+    if (this.phase === 'HOP_BACK') {
+      const step = this.backSteps[this.stepCursor];
+      return step?.stance === 'TWO_FEET' || step?.stance === 'HOUSE_REST' ? 'Land 2-Feet' : 'Hop';
+    }
+    return null;
   }
 
   public handleKeyDown(e: KeyboardEvent) {
@@ -1171,6 +1206,14 @@ export class Sonko3DGameEngine {
     const now = performance.now();
     if (!force && now - this.lastHudPushTime < 90) return;
     this.lastHudPushTime = now;
+    const isBalancingOneFoot =
+      (this.phase === 'HOP_OUT' ||
+        this.phase === 'HOP_BACK' ||
+        this.phase === 'PICKUP_STONE' ||
+        this.phase === 'HOP_EXIT') &&
+      this.playerStance !== 'TWO_FEET' &&
+      !this.hopAnimating;
+
     this.onHudChange?.({
       screen: this.screen,
       mode: this.mode,
@@ -1185,6 +1228,9 @@ export class Sonko3DGameEngine {
       teamTargets: [this.teamTargets[0], this.teamTargets[1]],
       phase: this.phase,
       balance: Math.round(this.balance),
+      balanceSway: Number(this.balanceSway.toFixed(3)),
+      isBalancingOneFoot,
+      hopNextStepLabel: this.getHopNextStepLabel(),
       aimPower: this.aimPower,
       isCharging: this.isCharging,
       statusBanner: this.statusBanner,
@@ -1657,6 +1703,13 @@ export class Sonko3DGameEngine {
         if (this.heldKeys.has('ArrowRight') || this.heldKeys.has('KeyD')) {
           this.aimAngleOffset = Math.min(0.42, this.aimAngleOffset + dt * 0.75);
         }
+        const combinedAimAxis = Math.max(-1, Math.min(1, this.touchAxisX + this.tiltAxisX));
+        if (Math.abs(combinedAimAxis) > 0.01 && this.phase === 'TOSS_AIM') {
+          this.aimAngleOffset = Math.max(
+            -0.42,
+            Math.min(0.42, this.aimAngleOffset + combinedAimAxis * dt * 0.8)
+          );
+        }
         if (this.isCharging) {
           const speed = 0.72;
           this.aimPower += this.aimChargeDir * speed * dt;
@@ -1897,6 +1950,10 @@ export class Sonko3DGameEngine {
         }
         if (this.heldKeys.has('ArrowRight') || this.heldKeys.has('KeyD')) {
           this.balanceSway += 1.65 * dt;
+        }
+        const combinedBalanceAxis = Math.max(-1, Math.min(1, this.touchAxisX + this.tiltAxisX));
+        if (Math.abs(combinedBalanceAxis) > 0.01) {
+          this.balanceSway += combinedBalanceAxis * 1.75 * dt;
         }
         this.balanceSway = Math.max(-1.05, Math.min(1.05, this.balanceSway));
 
