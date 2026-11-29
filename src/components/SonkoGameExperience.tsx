@@ -1267,7 +1267,7 @@ export function SonkoGameExperience() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0B0908] text-[#FAF3E8]">
-      <h1 className="sr-only">Sonko</h1>
+      <h1 className="sr-only">Play Sonko — 3D Ugandan Courtyard Hopscotch</h1>
       {/* Unified Full-Viewport 3D Ugandan Compound & Game Engine */}
       <UgandanCompoundViewport
         ref={compoundRef}

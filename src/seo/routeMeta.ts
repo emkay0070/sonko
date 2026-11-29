@@ -31,15 +31,15 @@ export const PUBLIC_INDEXABLE_ROUTES: ReadonlyArray<Exclude<AppRoute, '/404'>> =
 
 export const ROUTE_META: Record<AppRoute, RouteMeta> = {
   '/': {
-    title: 'Sonko',
+    title: 'Sonko — Ugandan Courtyard Hopscotch in 3D',
     description:
-      'Play Sonko, the traditional courtyard hopscotch game of stone tossing, single-foot balance, and claiming houses on sunlit red earth.',
+      'Play Sonko, the traditional Ugandan courtyard hopscotch game of stone tossing, single-foot balance, and claiming houses on sunlit red earth.',
     canonicalPath: '/',
     ogType: 'website',
     robots: 'index, follow',
   },
   '/play': {
-    title: 'Sonko',
+    title: 'Play Sonko — 3D Ugandan Courtyard Hopscotch',
     description:
       'Step onto the red murram court and play Sonko in 3D across Solo, AI rivals, 2-Player local, 2v2 Teams, and Online 1v1.',
     canonicalPath: '/play',
