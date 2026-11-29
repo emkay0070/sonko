@@ -2735,7 +2735,7 @@ async function startServer() {
             return;
           }
 
-          room.activeSlot = room.activeSlot === 0 ? 1 : 0;
+          // Player continues playing from square to square unless they foul
           room.turnCount += 1;
           room.windX = rollVenueWind(room.venue);
           broadcastRoom(room, {
@@ -2747,7 +2747,9 @@ async function startServer() {
         }
 
         if (outcome === 'CLAIM_COMPLETE') {
-          room.activeSlot = room.activeSlot === 0 ? 1 : 0;
+          if (!msg.claimed) {
+            room.activeSlot = room.activeSlot === 0 ? 1 : 0;
+          }
           room.turnCount += 1;
           room.windX = rollVenueWind(room.venue);
           broadcastRoom(room, {

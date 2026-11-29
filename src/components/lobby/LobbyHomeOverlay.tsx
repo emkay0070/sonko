@@ -40,6 +40,7 @@ interface LobbyHomeOverlayProps {
   onOpenWardrobe: () => void;
   onOpenOnlineLobby: () => void;
   onOpenTour: () => void;
+  onExploreWorld: () => void;
   onNavigateTab: (tab: LobbyTabId) => void;
 }
 
@@ -67,6 +68,7 @@ export function LobbyHomeOverlay({
   onOpenWardrobe,
   onOpenOnlineLobby,
   onOpenTour,
+  onExploreWorld,
   onNavigateTab,
 }: LobbyHomeOverlayProps) {
   const venuesConquered = COURT_VENUES.filter(
@@ -99,40 +101,51 @@ export function LobbyHomeOverlay({
       />
 
       <div className="flex-1 flex flex-col justify-between px-3 sm:px-6 lg:px-10 pt-3.5 pb-18 md:pb-4 [@media(max-height:540px)]:pt-1.5 [@media(max-height:540px)]:pb-12 md:[@media(max-height:540px)]:pb-2 pointer-events-none">
-        {/* Top-Left Scenic Active World Card */}
-        <div className="flex items-start justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => onNavigateTab('WORLD')}
-            className={`pointer-events-auto group flex items-center gap-3.5 [@media(max-height:540px)]:gap-2.5 p-2 pr-4 [@media(max-height:540px)]:p-1.5 [@media(max-height:540px)]:pr-3 rounded-2xl ${UI_SURFACE.bar} border ${UI_BORDER.subtle} ${UI_BORDER.hover} transition-all cursor-pointer text-left ${UI_CONTROL.focusRing}`}
-          >
-            <div className="relative w-16 h-11 [@media(max-height:540px)]:w-11 [@media(max-height:540px)]:h-8 rounded-xl overflow-hidden border border-white/15 shrink-0">
-              <img
-                src={activeWorldImg}
-                alt=""
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300/95 [@media(max-height:540px)]:hidden">
-                {activePlaceSpec.region}
+        {/* Top-Left Scenic Active World Card + Quick Explore Open World Trigger */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('WORLD')}
+              className={`pointer-events-auto group flex items-center gap-3.5 [@media(max-height:540px)]:gap-2.5 p-2 pr-4 [@media(max-height:540px)]:p-1.5 [@media(max-height:540px)]:pr-3 rounded-2xl ${UI_SURFACE.bar} border ${UI_BORDER.subtle} ${UI_BORDER.hover} transition-all cursor-pointer text-left ${UI_CONTROL.focusRing}`}
+            >
+              <div className="relative w-16 h-11 [@media(max-height:540px)]:w-11 [@media(max-height:540px)]:h-8 rounded-xl overflow-hidden border border-white/15 shrink-0">
+                <img
+                  src={activeWorldImg}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
               </div>
-              <div className="flex items-baseline gap-2.5 mt-0.5 [@media(max-height:540px)]:mt-0">
-                <h2 className="font-display font-bold text-base sm:text-lg [@media(max-height:540px)]:text-sm text-[#FAF3E8] leading-tight">
-                  {activePlaceSpec.name}
-                </h2>
-                <span className="text-[11px] font-semibold text-amber-300/85 group-hover:text-amber-200 transition-colors whitespace-nowrap">
-                  Change Yard →
-                </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300/95 [@media(max-height:540px)]:hidden">
+                  {activePlaceSpec.region}
+                </div>
+                <div className="flex items-baseline gap-2.5 mt-0.5 [@media(max-height:540px)]:mt-0">
+                  <h2 className="font-display font-bold text-base sm:text-lg [@media(max-height:540px)]:text-sm text-[#FAF3E8] leading-tight">
+                    {activePlaceSpec.name}
+                  </h2>
+                  <span className="text-[11px] font-semibold text-amber-300/85 group-hover:text-amber-200 transition-colors whitespace-nowrap">
+                    Change Yard →
+                  </span>
+                </div>
+                <div className={`mt-0.5 text-[11px] text-[#E5D3BE]/75 [@media(max-height:540px)]:hidden ${UI_TEXT.monoNum}`}>
+                  {getCourtSizeLabel(selectedCourtSize, 'squares')}
+                  <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
+                  <span className="font-sans">{weatherLabel}</span>
+                </div>
               </div>
-              <div className={`mt-0.5 text-[11px] text-[#E5D3BE]/75 [@media(max-height:540px)]:hidden ${UI_TEXT.monoNum}`}>
-                {getCourtSizeLabel(selectedCourtSize, 'squares')}
-                <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
-                <span className="font-sans">{weatherLabel}</span>
-              </div>
-            </div>
-          </button>
+            </button>
+
+            <button
+              type="button"
+              onClick={onExploreWorld}
+              className={`pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl ${UI_SURFACE.bar} hover:bg-amber-500/20 border border-amber-400/40 text-xs font-semibold text-amber-200 transition-colors cursor-pointer shadow-lg whitespace-nowrap ${UI_CONTROL.focusRing}`}
+            >
+              <Compass className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>Explore Open World</span>
+            </button>
+          </div>
         </div>
 
         {/* Bottom Perimeter Dock: Match Launcher (Bottom-Left) + Daily Mission & Tour Anchor (Bottom-Right) */}

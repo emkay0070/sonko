@@ -249,9 +249,10 @@ export class SonkoOnlineClient {
 
   public sendTurnEnd(
     outcome: 'FOUL' | 'ROUND_CLEAR' | 'CLAIM_COMPLETE',
-    reason?: string
+    reason?: string,
+    claimed?: boolean
   ) {
-    this.sendRaw({ type: 'player:turn_end', outcome, reason });
+    this.sendRaw({ type: 'player:turn_end', outcome, reason, claimed });
   }
 
   public requestRematch() {

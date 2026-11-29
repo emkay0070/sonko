@@ -146,9 +146,13 @@ export interface CompoundTextureLibrary {
   timberAlbedo: THREE.CanvasTexture;
   timberNormal: THREE.DataTexture;
   reedMatAlbedo: THREE.CanvasTexture;
+  reedMatNormal: THREE.DataTexture;
   mangoLeafMap: THREE.CanvasTexture;
   bananaLeafMap: THREE.CanvasTexture;
+  bananaLeafNormal: THREE.DataTexture;
+  bananaLeafRoughness: THREE.DataTexture;
   grassTuftMap: THREE.CanvasTexture;
+  grassTuftNormal: THREE.DataTexture;
   skinNormal: THREE.DataTexture;
   skinRoughness: THREE.DataTexture;
   hairNormal: THREE.DataTexture;
@@ -680,6 +684,19 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     configureTexture(new THREE.CanvasTexture(rmCanvas), maxAnisotropy, true, true)
   );
 
+  // Matching woven papyrus reed slat normal map
+  const rmHeight = new Float32Array(rmSize * rmSize);
+  for (let y = 0; y < rmSize; y++) {
+    const reedSlot = y % 8;
+    const reedDome = reedSlot < 6 ? Math.sin((reedSlot / 6) * Math.PI) * 0.72 : 0.08;
+    for (let x = 0; x < rmSize; x++) {
+      const stitch = (x + 40) % 64 < 3 ? 0.25 : 0;
+      const micro = smoothNoiseTile(x / rmSize, y / rmSize, 48, 959) * 0.14;
+      rmHeight[y * rmSize + x] = reedDome + stitch + micro;
+    }
+  }
+  const reedMatNormal = track(buildNormalFromHeight(rmHeight, rmSize, 3.2, maxAnisotropy));
+
   // 9. Botanical Mango Leaf Spray (256x256 alpha cutout — 9 radiating lanceolate leaves)
   const mlCanvas = document.createElement('canvas');
   mlCanvas.width = 256;
@@ -812,6 +829,62 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     configureTexture(new THREE.CanvasTexture(blCanvas), maxAnisotropy, true, false)
   );
 
+  // Normal & waxy cuticle roughness maps for Banana Leaf (256x512 matching bananaLeafMap)
+  const blW = 256;
+  const blH = 512;
+  const blHeight = new Float32Array(blW * blH);
+  const blRough = new Float32Array(blW * blH);
+  for (let y = 0; y < blH; y++) {
+    const v = y / blH;
+    for (let x = 0; x < blW; x++) {
+      const u = x / blW;
+      const dxMid = Math.abs(u - 0.5);
+      const midrib = Math.exp(-(dxMid * dxMid) / 0.00085) * 0.85;
+      const veinCoord = v * 32 - dxMid * 3.5;
+      const vein = Math.pow(Math.abs(Math.sin(veinCoord * Math.PI)), 10) * 0.22;
+      const ripple = smoothNoiseTile(u, v, 18, 991) * 0.12;
+      blHeight[y * blW + x] = midrib + vein + ripple;
+      // Waxy glossy tropical leaf blade (0.38–0.52), matte midrib (0.64)
+      blRough[y * blW + x] = Math.min(0.68, 0.39 + ripple * 0.65 + midrib * 0.22);
+    }
+  }
+  const blNormData = new Uint8Array(blW * blH * 4);
+  for (let y = 0; y < blH; y++) {
+    const ym = Math.max(0, y - 1);
+    const yp = Math.min(blH - 1, y + 1);
+    for (let x = 0; x < blW; x++) {
+      const xm = Math.max(0, x - 1);
+      const xp = Math.min(blW - 1, x + 1);
+      const dx = (blHeight[y * blW + xm] - blHeight[y * blW + xp]) * 3.2;
+      const dy = (blHeight[ym * blW + x] - blHeight[yp * blW + x]) * 3.2;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const idx = (y * blW + x) * 4;
+      blNormData[idx] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      blNormData[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      blNormData[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
+      blNormData[idx + 3] = 255;
+    }
+  }
+  const blNormTex = new THREE.DataTexture(blNormData, blW, blH, THREE.RGBAFormat);
+  blNormTex.generateMipmaps = true;
+  blNormTex.minFilter = THREE.LinearMipmapLinearFilter;
+  blNormTex.magFilter = THREE.LinearFilter;
+  const bananaLeafNormal = track(configureTexture(blNormTex, maxAnisotropy, false, false));
+
+  const blRoughData = new Uint8Array(blW * blH * 4);
+  for (let i = 0; i < blW * blH; i++) {
+    const val = Math.max(0, Math.min(255, Math.round(blRough[i] * 255)));
+    blRoughData[i * 4] = val;
+    blRoughData[i * 4 + 1] = val;
+    blRoughData[i * 4 + 2] = val;
+    blRoughData[i * 4 + 3] = 255;
+  }
+  const blRoughTex = new THREE.DataTexture(blRoughData, blW, blH, THREE.RGBAFormat);
+  blRoughTex.generateMipmaps = true;
+  blRoughTex.minFilter = THREE.LinearMipmapLinearFilter;
+  blRoughTex.magFilter = THREE.LinearFilter;
+  const bananaLeafRoughness = track(configureTexture(blRoughTex, maxAnisotropy, false, false));
+
   // 11. Ugandan Savannah / Compound Edge Grass Tuft (256x256 RGBA)
   const grCanvas = document.createElement('canvas');
   grCanvas.width = 256;
@@ -838,6 +911,14 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   const grassTuftMap = track(
     configureTexture(new THREE.CanvasTexture(grCanvas), maxAnisotropy, true, false)
   );
+  const grPix = grCtx.getImageData(0, 0, 256, 256).data;
+  const grHeight = new Float32Array(256 * 256);
+  for (let i = 0; i < 256 * 256; i++) {
+    const a = grPix[i * 4 + 3] / 255;
+    const lum = (grPix[i * 4] * 0.3 + grPix[i * 4 + 1] * 0.59 + grPix[i * 4 + 2] * 0.11) / 255;
+    grHeight[i] = a * (0.4 + lum * 0.6);
+  }
+  const grassTuftNormal = track(buildNormalFromHeight(grHeight, 256, 2.8, maxAnisotropy));
 
   // 12. Human Skin Micro-Pore Normal & Roughness Maps (512x512 seamless)
   const skSize = 512;
@@ -991,9 +1072,13 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     timberAlbedo,
     timberNormal,
     reedMatAlbedo,
+    reedMatNormal,
     mangoLeafMap,
     bananaLeafMap,
+    bananaLeafNormal,
+    bananaLeafRoughness,
     grassTuftMap,
+    grassTuftNormal,
     skinNormal,
     skinRoughness,
     hairNormal,

@@ -39,7 +39,7 @@ TOSS_AIM ──▶ STONE_FLIGHT ──(CLEAN/BULLSEYE)──▶ HOP_OUT ──�
           FOUL_RECOVERY ◀──────────────────────────┘                     HOP_EXIT
                 │                                                            │
                 ▼                                                            ▼
-          PLAYER_SWITCH ◀──── (Optional CLAIM_AIM ─▶ CLAIM_FLIGHT) ◀── ROUND_CLEAR
+          PLAYER_SWITCH ◀───(FOUL/CLAIM MISS)─── (Optional CLAIM_AIM ─▶ CLAIM_FLIGHT) ◀── ROUND_CLEAR (continues TOSS_AIM on next square)
 ```
 
 1. **`TOSS_AIM`:** Player stands at baseline `(0.5, 0.945)` aiming horizontally (`aimAngleOffset ∈ [-0.42, 0.42]`) and charging power (`aimPower` oscillates between `0.06` and `1.0` at `0.72/sec`).
@@ -64,11 +64,12 @@ TOSS_AIM ──▶ STONE_FLIGHT ──(CLEAN/BULLSEYE)──▶ HOP_OUT ──�
 6. **`HOP_BACK` → `PICKUP_STONE`:** Hopping back row-by-row stops right before the stone's row (`triggersPickupAfterLand`). Pressing `E` / `Enter` / `Space` / Clicking scoops the stone (`+40` pts, `+18` balance), then resumes `HOP_BACK` (skipping the stone square—though note: once picked up, remaining return rows lead to `HOP_EXIT` and final leap to baseline).
 7. **`HOP_EXIT` → `ROUND_CLEAR`:** Final jump to baseline `(0.5, 0.945)`.
    - Clears target square: `roundsCleared += 1`, `streak += 1`, awards `100 + streak * 25` pts.
+   - **Continue-Until-Foul:** The active player keeps their turn and advances immediately to `TOSS_AIM` for the next target square unless they foul (or unlock a milestone `CLAIM_AIM`).
    - Completing final square (`5` or `10`): `+250` pts; wins competitive modes or unlocks Solo final Victory House throw.
 8. **`CLAIM_AIM` → `CLAIM_FLIGHT` (House / *Ekizimbe*):**
    - Triggered in offline/local play at **mid-court** (clearing Square `5` in Classic 10 or Square `3` in Quick 5 when team owns `0` Houses) or upon completing Solo cycle; in **Online 1v1**, triggered server-side when clearing Square `5`/`3` or finishing Square `10`/`5` (or qualifying round milestones).
    - Player turns away from court (`facingYaw = 0`) and tosses **blind over the shoulder** (`aimAngleOffset` auto-sways `sin(t * 2.1) * 0.24`).
-   - If the stone settles cleanly inside an unclaimed, non-`HOME` square (`evaluateClaimLanding`): square becomes team's **House (`Ekizimbe`)**, awarding `+180` pts!
+   - If the stone settles cleanly inside an unclaimed, non-`HOME` square (`evaluateClaimLanding`): square becomes team's **House (`Ekizimbe`)**, awarding `+180` pts and allowing the player to continue onto the next square. Missing the House claim passes the turn (`PLAYER_SWITCH`).
 
 ---
 
@@ -80,14 +81,14 @@ TOSS_AIM ──▶ STONE_FLIGHT ──(CLEAN/BULLSEYE)──▶ HOP_OUT ──�
   - `roundDifficulty = (0.28 + (targetSquare / courtSize) * 0.34) * (inPuddle ? 1.32 : 1)`
   - Crosswind adds `windX * 1.1 * dt` sway.
   - Player counters sway with **`A` / `D`** or **`Left` / `Right`** arrows (`±1.65 * dt`) or mobile left/right lean buttons (`±0.24`).
-  - If `|balanceSway| > 0.65`, balance drains at `|balanceSway| * 32 * dt`; otherwise recovers at `+10 * dt`. Reaching `0` causes `"Lost balance on one foot!"`.
+  - If `|balanceSway| > 0.65`, balance drains at `|balanceSway| * 32 * dt`; otherwise recovers at `+10 * dt`. Reaching `0` causes `"Put both feet down on a 1-foot square!"`.
 
 ### Foul Triggers (`FOUL_RECOVERY`)
-- Stone misses target square or touches chalk line (`LINE_FOUL`).
+- Stone tossed into wrong square, misses target square, or touches chalk line (`LINE_FOUL`).
 - Clicking/stepping onto the stone square (`stonePlacedSquareId`).
 - Clicking/stepping into a rival team's House (`houses[sq] !== activeTeam`).
-- Balance hitting `0` on one foot.
-- Penalty: `fouls += 1`, `streak = 0`, turn passes to next player/team.
+- Balance hitting `0` (putting both feet down on a 1-foot square).
+- Penalty: `fouls += 1`, `streak = 0`, turn passes to next player/team (otherwise the active player keeps playing!).
 
 ---
 

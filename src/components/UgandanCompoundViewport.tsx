@@ -50,6 +50,7 @@ import {
   SKIN_TONE_OPTIONS,
   SkinTonePreset,
 } from '../scene3d/glbAppearance';
+import { SceneLoadProgress } from '../scene3d/assetProgress';
 import {
   CharacterViewportPose,
   CompoundCameraPreset,
@@ -85,6 +86,8 @@ export interface UgandanCompoundHandle {
   openCreatorStudio: () => void;
   playArrivalSequence: () => boolean;
   skipArrivalSequence: () => void;
+  setOpenWorldRoam: (enabled: boolean) => void;
+  setRoamPadVector: (fwd: number, right: number, vert?: number) => void;
 }
 
 interface UgandanCompoundViewportProps {
@@ -117,6 +120,8 @@ interface UgandanCompoundViewportProps {
     venue: CourtVenueId,
     meta?: { mode: PlayMode; difficulty: Difficulty }
   ) => void;
+  onLoadProgress?: (info: SceneLoadProgress) => void;
+  onReady?: () => void;
 }
 
 interface StoredModelEntry {
@@ -140,6 +145,10 @@ const CAMERA_OPTIONS: Array<{ id: CompoundCameraPreset; label: string }> = [
   { id: 'courtyard', label: 'Courtyard' },
   { id: 'ground_low', label: 'Ground Low' },
   { id: 'veranda', label: 'Veranda' },
+  { id: 'gate_path', label: 'Gate Trail' },
+  { id: 'east_clearing', label: 'East Clearing' },
+  { id: 'forest_ridge', label: 'Forest Ridge' },
+  { id: 'far_overlook', label: 'Far Hills' },
   { id: 'overhead', label: 'Overhead' },
 ];
 
@@ -205,6 +214,8 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       previewCourtSize,
       onHudChange,
       onMatchComplete,
+      onLoadProgress,
+      onReady,
     },
     ref
   ) {
@@ -217,6 +228,10 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
     onHudChangeRef.current = onHudChange;
     const onMatchCompleteRef = useRef(onMatchComplete);
     onMatchCompleteRef.current = onMatchComplete;
+    const onLoadProgressRef = useRef(onLoadProgress);
+    onLoadProgressRef.current = onLoadProgress;
+    const onReadyRef = useRef(onReady);
+    onReadyRef.current = onReady;
     const onStudioAvailabilityChangeRef = useRef(onStudioAvailabilityChange);
     onStudioAvailabilityChangeRef.current = onStudioAvailabilityChange;
     const onArrivalPlayingChangeRef = useRef(onArrivalPlayingChange);
@@ -280,6 +295,8 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
           setArrivalPlaying(playing);
           onArrivalPlayingChangeRef.current?.(playing);
         },
+        onLoadProgress: (info) => onLoadProgressRef.current?.(info),
+        onReady: () => onReadyRef.current?.(),
       });
       if (daylightProp && daylightProp !== 'auto') {
         ctrl.setDaylight(daylightProp);
@@ -435,6 +452,9 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       },
       playArrivalSequence: () => controllerRef.current?.triggerArrivalSequence() ?? false,
       skipArrivalSequence: () => controllerRef.current?.skipArrivalSequence(),
+      setOpenWorldRoam: (enabled) => controllerRef.current?.setOpenWorldRoam(enabled),
+      setRoamPadVector: (fwd, right, vert = 0) =>
+        controllerRef.current?.setRoamPadVector(fwd, right, vert),
     }));
 
     // Fetch studio availability, curated GLB slot metadata, IDB backup slots & organized /public/assets library

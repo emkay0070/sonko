@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Compass,
   Eye,
-  EyeOff,
   Flame,
   Home,
   Settings,
@@ -255,23 +254,23 @@ export function LobbyTopBar({
             <button
               type="button"
               onClick={onTogglePeekMode}
-              aria-label={titlePeekMode ? 'Show Lobby Menu' : 'Inspect 3D Yard'}
-              title={titlePeekMode ? 'Show Lobby Menu' : 'Inspect 3D Yard'}
-              className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 ${
+              aria-label={titlePeekMode ? 'Exit Explore Mode' : 'Explore Open World'}
+              title={titlePeekMode ? 'Return to Lobby Menu (Esc)' : 'Explore Open World (WASD / Drag / Areas)'}
+              className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                 titlePeekMode
-                  ? `${UI_CONTROL.primaryCta} font-semibold`
-                  : UI_CONTROL.subtleButton
+                  ? `${UI_CONTROL.primaryCta}`
+                  : 'bg-amber-500/18 hover:bg-amber-500/28 border border-amber-400/45 text-amber-200 transition-colors'
               }`}
             >
               {titlePeekMode ? (
                 <>
                   <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden lg:inline">Show Lobby</span>
+                  <span>Exit Explore</span>
                 </>
               ) : (
                 <>
-                  <EyeOff className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  <span className="hidden lg:inline">Inspect Yard</span>
+                  <Compass className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                  <span className="hidden sm:inline">Explore World</span>
                 </>
               )}
             </button>

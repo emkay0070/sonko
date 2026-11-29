@@ -1,0 +1,1615 @@
+import * as THREE from 'three';
+import { CompoundTextureLibrary } from './pbrTextures';
+import { groundHeightAt } from './terrain';
+import { applyNaturalWindShader } from './treeWind';
+
+export interface TradingCentreRig {
+  group: THREE.Group;
+  update: (elapsed: number, wetness: number) => void;
+  setShadowsEnabled: (enabled: boolean) => void;
+  dispose: () => void;
+}
+
+function hash(n: number): number {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function hash2D(ix: number, iy: number, period: number, seed: number): number {
+  const x = ((ix % period) + period) % period;
+  const y = ((iy % period) + period) % period;
+  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function smoothNoiseTile(u: number, v: number, freq: number, seed: number): number {
+  const fx = u * freq;
+  const fy = v * freq;
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  const tx = fx - ix;
+  const ty = fy - iy;
+  const sx = tx * tx * (3 - 2 * tx);
+  const sy = ty * ty * (3 - 2 * ty);
+  const a = hash2D(ix, iy, freq, seed);
+  const b = hash2D(ix + 1, iy, freq, seed);
+  const c = hash2D(ix, iy + 1, freq, seed);
+  const d = hash2D(ix + 1, iy + 1, freq, seed);
+  return a + (b - a) * sx + (c + (d - c) * sx - (a + (b - a) * sx)) * sy;
+}
+
+function fbmTile(u: number, v: number, baseFreq: number, octaves: number, seed: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let freq = baseFreq;
+  for (let o = 0; o < octaves; o++) {
+    sum += smoothNoiseTile(u, v, freq, seed + o * 97) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+
+function buildNormalFromHeight(
+  heights: Float32Array,
+  w: number,
+  h: number,
+  strength: number,
+  maxAniso: number
+): THREE.DataTexture {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const ym = (y - 1 + h) % h;
+    const yp = (y + 1) % h;
+    for (let x = 0; x < w; x++) {
+      const xm = (x - 1 + w) % w;
+      const xp = (x + 1) % w;
+      const dx = (heights[y * w + xm] - heights[y * w + xp]) * strength;
+      const dy = (heights[ym * w + x] - heights[yp * w + x]) * strength;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildRoughnessFromField(
+  field: Float32Array,
+  w: number,
+  h: number,
+  maxAniso: number
+): THREE.DataTexture {
+  const data = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const v = Math.max(0, Math.min(255, Math.round(field[i] * 255)));
+    data[i * 4] = v;
+    data[i * 4 + 1] = v;
+    data[i * 4 + 2] = v;
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Weathered Ugandan Tarmac + Red-Murram Roadside Dust + Tire-Track Polish PBR Set
+ */
+function buildAsphaltRoadTextures(maxAniso: number) {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const height = new Float32Array(size * size);
+  const rough = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size; // across road width
+    const shoulderMask = Math.max(0, 1 - Math.min(v, 1 - v) * 7.5);
+    const tireTrack =
+      Math.exp(-Math.pow((v - 0.34) / 0.08, 2)) + Math.exp(-Math.pow((v - 0.66) / 0.08, 2));
+    for (let x = 0; x < size; x++) {
+      const u = x / size; // along road length
+      const agg = smoothNoiseTile(u * 4, v * 2, 72, 311);
+      const patch = fbmTile(u * 2, v, 8, 3, 337);
+      const crackSig = Math.abs(fbmTile(u * 2, v, 10, 3, 373) - 0.5);
+      const crack = crackSig < 0.014 ? (0.014 - crackSig) * 35 : 0;
+
+      const idxPix = y * size + x;
+      height[idxPix] = agg * 0.48 + patch * 0.36 - crack * 0.55;
+      rough[idxPix] = THREE.MathUtils.clamp(
+        0.84 - tireTrack * 0.24 + shoulderMask * 0.14 + crack * 0.15,
+        0.46,
+        0.97
+      );
+
+      let r = 64 + (agg - 0.5) * 28 + (patch - 0.5) * 20;
+      let g = 60 + (agg - 0.5) * 26 + (patch - 0.5) * 18;
+      let b = 57 + (agg - 0.5) * 24 + (patch - 0.5) * 16;
+
+      // Subtle faded broken yellow center line (v near 0.5)
+      if (Math.abs(v - 0.5) < 0.016 && (u * 3) % 1 < 0.48) {
+        r = r * 0.45 + 196 * 0.55;
+        g = g * 0.45 + 158 * 0.55;
+        b = b * 0.45 + 72 * 0.55;
+      }
+
+      // Red laterite murram dust blown onto road shoulders
+      const dustMix = Math.min(0.88, shoulderMask * (0.65 + patch * 0.35));
+      if (dustMix > 0.02) {
+        r = r * (1 - dustMix) + 142 * dustMix;
+        g = g * (1 - dustMix) + 84 * dustMix;
+        b = b * (1 - dustMix) + 56 * dustMix;
+      }
+
+      if (crack > 0.08) {
+        r *= 0.6;
+        g *= 0.6;
+        b *= 0.6;
+      }
+
+      const idx = idxPix * 4;
+      img.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      img.data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      img.data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const albedoMap = new THREE.CanvasTexture(canvas);
+  albedoMap.wrapS = THREE.RepeatWrapping;
+  albedoMap.wrapT = THREE.ClampToEdgeWrapping;
+  albedoMap.colorSpace = THREE.SRGBColorSpace;
+  albedoMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  albedoMap.needsUpdate = true;
+
+  return {
+    albedoMap,
+    normalMap: buildNormalFromHeight(height, size, size, 3.6, maxAniso),
+    roughnessMap: buildRoughnessFromField(rough, size, size, maxAniso),
+  };
+}
+
+/**
+ * Woven Burlap Posho/Maize Grain Sack Texture Set
+ */
+function buildBurlapTextures(maxAniso: number) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const height = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const warp = Math.sin(u * Math.PI * 64) * 0.5 + 0.5;
+      const weft = Math.sin(v * Math.PI * 64) * 0.5 + 0.5;
+      const weave = warp * 0.5 + weft * 0.5;
+      const dirt = fbmTile(u, v, 8, 3, 419);
+      height[y * size + x] = weave * 0.7 + dirt * 0.3;
+
+      const stripe = Math.abs(v - 0.5) < 0.06 ? 1 : 0;
+      const r = stripe ? 148 : 168 + (weave - 0.5) * 32 - dirt * 22;
+      const g = stripe ? 52 : 138 + (weave - 0.5) * 28 - dirt * 20;
+      const b = stripe ? 38 : 96 + (weave - 0.5) * 22 - dirt * 16;
+      const idx = (y * size + x) * 4;
+      img.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      img.data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      img.data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const albedoMap = new THREE.CanvasTexture(canvas);
+  albedoMap.wrapS = THREE.RepeatWrapping;
+  albedoMap.wrapT = THREE.RepeatWrapping;
+  albedoMap.colorSpace = THREE.SRGBColorSpace;
+  albedoMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  albedoMap.needsUpdate = true;
+
+  return {
+    albedoMap,
+    normalMap: buildNormalFromHeight(height, size, size, 3.0, maxAniso),
+  };
+}
+
+/**
+ * Hand-Painted Ugandan Duka Shopfront Signboard Texture
+ */
+function buildShopSignTexture(
+  title: string,
+  subtitle: string,
+  bgHex: string,
+  accentHex: string,
+  textHex: string,
+  maxAniso: number
+): THREE.CanvasTexture {
+  const w = 512;
+  const h = 144;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, w, 14);
+  ctx.fillRect(0, h - 14, w, 14);
+
+  // Subtle sun-fade / dust mottling
+  for (let i = 0; i < 220; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(90,50,25,0.07)';
+    ctx.fillRect(hash(i * 7) * w, hash(i * 11) * h, 10 + hash(i * 3) * 18, 6 + hash(i * 5) * 10);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = textHex;
+  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(title, w * 0.5, h * 0.42);
+  ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = accentHex;
+  ctx.fillText(subtitle, w * 0.5, h * 0.72);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function tradingGroundHeightAt(x: number, z: number): number {
+  if (z < -7.6) {
+    // Smoothly level along roadside sidewalk & avenue
+    return groundHeightAt(x, -7.6) * 0.2;
+  }
+  const r = Math.hypot(x, z);
+  if (r <= 11.5) return groundHeightAt(x, z);
+  const edge = Math.min(1, (r - 11.5) / 14);
+  return groundHeightAt(x, z) * (1 - edge * 0.72);
+}
+
+export function buildTradingCentreEnvironment(options: {
+  textures: CompoundTextureLibrary;
+  isSoftwareGl: boolean;
+  shadowsEnabled: () => boolean;
+  maxAnisotropy: number;
+}): TradingCentreRig {
+  const group = new THREE.Group();
+  group.name = 'TradingCentreEnvironment';
+
+  const trackedGeos = new Set<THREE.BufferGeometry>();
+  const trackedMats = new Set<THREE.Material>();
+  const trackedTexs = new Set<THREE.Texture>();
+  const shadowCasters: THREE.Object3D[] = [];
+  const shadowReceivers: THREE.Object3D[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    trackedGeos.add(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    trackedMats.add(m);
+    return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    trackedTexs.add(t);
+    return t;
+  };
+
+  const shadowsActive = () => !options.isSoftwareGl && options.shadowsEnabled();
+  const aniso = Math.min(4, Math.max(1, options.maxAnisotropy));
+
+  const asphaltTex = buildAsphaltRoadTextures(aniso);
+  trackTex(asphaltTex.albedoMap);
+  trackTex(asphaltTex.normalMap);
+  trackTex(asphaltTex.roughnessMap);
+
+  const burlapTex = buildBurlapTextures(aniso);
+  trackTex(burlapTex.albedoMap);
+  trackTex(burlapTex.normalMap);
+
+  // Clone base library PBR maps with crisp shopfront tiling
+  const plasterMap = trackTex(options.textures.plasterAlbedo.clone());
+  plasterMap.repeat.set(2.0, 1.0);
+  plasterMap.needsUpdate = true;
+  const plasterNorm = trackTex(options.textures.plasterNormal.clone());
+  plasterNorm.repeat.set(2.0, 1.0);
+  plasterNorm.needsUpdate = true;
+
+  const brickMap = trackTex(options.textures.brickAlbedo.clone());
+  brickMap.repeat.set(2.8, 1.3);
+  brickMap.needsUpdate = true;
+  const brickNorm = trackTex(options.textures.brickNormal.clone());
+  brickNorm.repeat.set(2.8, 1.3);
+  brickNorm.needsUpdate = true;
+  const brickRough = trackTex(options.textures.brickRoughness.clone());
+  brickRough.repeat.set(2.8, 1.3);
+  brickRough.needsUpdate = true;
+
+  const mabatiMap = trackTex(options.textures.mabatiAlbedo.clone());
+  mabatiMap.repeat.set(3.2, 1.6);
+  mabatiMap.needsUpdate = true;
+  const mabatiNorm = trackTex(options.textures.mabatiNormal.clone());
+  mabatiNorm.repeat.set(3.2, 1.6);
+  mabatiNorm.needsUpdate = true;
+  const mabatiRough = trackTex(options.textures.mabatiRoughness.clone());
+  mabatiRough.repeat.set(3.2, 1.6);
+  mabatiRough.needsUpdate = true;
+
+  // =========================================================================
+  // 1. SEAMLESS MARKET PLAZA PBR GROUND + ASPHALT ROAD + CURB (72m x 72m)
+  // =========================================================================
+  const groundSize = 72;
+  const groundSegs = 64;
+  const groundGeo = trackGeo(new THREE.PlaneGeometry(groundSize, groundSize, groundSegs, groundSegs));
+  groundGeo.rotateX(-Math.PI / 2);
+
+  const gPos = groundGeo.attributes.position as THREE.BufferAttribute;
+  const gUv = groundGeo.attributes.uv as THREE.BufferAttribute;
+  const gCols = new Float32Array(gPos.count * 3);
+  const cPlaza = new THREE.Color('#c79f84');
+  const cWear = new THREE.Color('#d8b89e');
+  const cStallAO = new THREE.Color('#7a5946');
+  const cTmp = new THREE.Color();
+
+  const stallPads: Array<[number, number, number]> = [
+    [-4.45, -1.1, 1.65],
+    [-4.65, 2.85, 1.65],
+    [5.15, -1.65, 1.65],
+    [0.35, -6.15, 1.9],
+    [-4.15, -5.1, 1.45],
+    [5.05, 2.55, 1.45],
+    [-3.3, 2.1, 0.95],
+    [4.1, 1.85, 0.95],
+  ];
+
+  for (let i = 0; i < gPos.count; i++) {
+    const x = gPos.getX(i);
+    const z = gPos.getZ(i);
+    gPos.setY(i, tradingGroundHeightAt(x, z));
+    gUv.setXY(i, (x + groundSize * 0.5) / 2.4, (z + groundSize * 0.5) / 2.4);
+
+    cTmp.copy(cPlaza);
+    const centerPath = Math.exp(-((x - 0.25) * (x - 0.25)) / 5.5) * Math.exp(-((z - 0.1) * (z - 0.1)) / 24.0);
+    cTmp.lerp(cWear, centerPath * 0.45);
+
+    for (const [sx, sz, rad] of stallPads) {
+      const d = Math.hypot(x - sx, z - sz);
+      if (d < rad) {
+        cTmp.lerp(cStallAO, (1 - d / rad) * 0.55);
+      }
+    }
+    if (Math.abs(z - -8.1) < 1.1) {
+      cTmp.lerp(cStallAO, 0.32);
+    }
+
+    gCols[i * 3] = cTmp.r;
+    gCols[i * 3 + 1] = cTmp.g;
+    gCols[i * 3 + 2] = cTmp.b;
+  }
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(gCols, 3));
+  groundGeo.setAttribute('uv2', gUv);
+  groundGeo.computeVertexNormals();
+
+  const wetnessUniform = { value: 0 };
+  const groundMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: options.textures.murramAlbedo,
+      normalMap: options.textures.murramNormal,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughnessMap: options.textures.murramRoughness,
+      roughness: 0.9,
+      metalness: 0.02,
+      aoMap: options.textures.murramAO,
+      aoMapIntensity: 0.68,
+      vertexColors: true,
+    })
+  );
+  groundMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWeatherWetness = wetnessUniform;
+    shader.vertexShader =
+      `varying vec3 vTradeWorldPos;\n` +
+      shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `
+        #include <worldpos_vertex>
+        vTradeWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        `
+      );
+    shader.fragmentShader =
+      `varying vec3 vTradeWorldPos;\nuniform float uWeatherWetness;\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
+          #include <color_fragment>
+          float t1 = sin(vTradeWorldPos.x * 0.52 + cos(vTradeWorldPos.z * 0.48)) * 0.5 + 0.5;
+          float t2 = cos(vTradeWorldPos.z * 0.9 - sin(vTradeWorldPos.x * 0.72)) * 0.5 + 0.5;
+          diffuseColor.rgb *= mix(vec3(0.90, 0.86, 0.83), vec3(1.08, 1.04, 0.99), t1 * 0.55 + t2 * 0.45);
+          float dampMask = smoothstep(0.26, 0.84, t1 * 0.5 + t2 * 0.5);
+          diffuseColor.rgb *= mix(1.0, 0.66, uWeatherWetness * mix(0.55, 1.0, dampMask));
+          `
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `
+          #include <roughnessmap_fragment>
+          float tr = sin(vTradeWorldPos.x * 0.6 + cos(vTradeWorldPos.z * 0.5)) * 0.5 + 0.5;
+          roughnessFactor = mix(roughnessFactor, mix(0.42, 0.16, tr), uWeatherWetness);
+          `
+        );
+  };
+  groundMat.customProgramCacheKey = () => 'trading-centre-plaza-v1';
+
+  const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+  groundMesh.name = 'TradingCentreGround';
+  groundMesh.receiveShadow = true;
+  shadowReceivers.push(groundMesh);
+  group.add(groundMesh);
+
+  // Weathered Asphalt Avenue along rear (z ~ -10.8)
+  const roadAlbedo = trackTex(asphaltTex.albedoMap.clone());
+  roadAlbedo.repeat.set(9.0, 1.0);
+  roadAlbedo.needsUpdate = true;
+  const roadNorm = trackTex(asphaltTex.normalMap.clone());
+  roadNorm.repeat.set(9.0, 1.0);
+  roadNorm.needsUpdate = true;
+  const roadRough = trackTex(asphaltTex.roughnessMap.clone());
+  roadRough.repeat.set(9.0, 1.0);
+  roadRough.needsUpdate = true;
+
+  const roadMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: roadAlbedo,
+      normalMap: roadNorm,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: roadRough,
+      roughness: 0.85,
+      metalness: 0.04,
+    })
+  );
+  roadMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWeatherWetness = wetnessUniform;
+    shader.fragmentShader =
+      `uniform float uWeatherWetness;\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
+          #include <color_fragment>
+          diffuseColor.rgb *= mix(1.0, 0.62, uWeatherWetness);
+          `
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `
+          #include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.18, uWeatherWetness);
+          `
+        );
+  };
+  roadMat.customProgramCacheKey = () => 'trading-asphalt-wet-v1';
+
+  const roadGeo = trackGeo(new THREE.PlaneGeometry(54, 5.4));
+  roadGeo.rotateX(-Math.PI / 2);
+  const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+  roadMesh.position.set(0, 0.025, -10.9);
+  roadMesh.receiveShadow = true;
+  shadowReceivers.push(roadMesh);
+  group.add(roadMesh);
+
+  // Segmented Weathered Concrete Sidewalk Curb along z = -8.1
+  const curbMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#8f8276',
+      normalMap: options.textures.murramNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.9,
+      metalness: 0.02,
+    })
+  );
+  const curbGeo = trackGeo(new THREE.BoxGeometry(2.35, 0.16, 0.46));
+  for (let cx = -18; cx <= 18; cx += 2.42) {
+    const block = new THREE.Mesh(curbGeo, curbMat);
+    block.position.set(cx, tradingGroundHeightAt(cx, -8.1) + 0.05, -8.1);
+    block.rotation.y = (hash(cx * 7) - 0.5) * 0.02;
+    block.receiveShadow = true;
+    block.castShadow = shadowsActive();
+    shadowReceivers.push(block);
+    shadowCasters.push(block);
+    group.add(block);
+  }
+
+  // Roadside Utility Pole + Overhead Cables
+  const timberMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: options.textures.timberAlbedo,
+      normalMap: options.textures.timberNormal,
+      roughness: 0.82,
+      metalness: 0.02,
+    })
+  );
+  const wireMat = trackMat(new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.55 }));
+  for (const px of [-9.4, 9.6]) {
+    const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 6.4, 10)), timberMat);
+    pole.position.set(px, 3.15, -8.3);
+    pole.castShadow = shadowsActive();
+    shadowCasters.push(pole);
+    group.add(pole);
+
+    const xArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.1, 1.35)), timberMat);
+    xArm.position.set(px, 5.95, -8.3);
+    group.add(xArm);
+  }
+  for (const dz of [-0.45, 0.45]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-9.4, 6.02, -8.3 + dz),
+      new THREE.Vector3(0.1, 5.45, -8.3 + dz),
+      new THREE.Vector3(9.6, 6.02, -8.3 + dz),
+    ]);
+    const wire = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, 18, 0.012, 5, false)), wireMat);
+    group.add(wire);
+  }
+
+  // =========================================================================
+  // 2. PHOTOREALISTIC UGANDAN DUKA SHOPFRONTS (PBR Brick, Plaster, Mabati, Signs)
+  // =========================================================================
+  const brickMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: brickMap,
+      normalMap: brickNorm,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: brickRough,
+      roughness: 0.88,
+      metalness: 0.02,
+    })
+  );
+  const concretePlinthMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#766f68',
+      normalMap: options.textures.murramNormal,
+      roughness: 0.9,
+    })
+  );
+  const splashSkirtMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#5a3829',
+      roughness: 0.94,
+    })
+  );
+  const casementMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#272b2f', roughness: 0.45, metalness: 0.72 })
+  );
+  const shopGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#1b262e', roughness: 0.12, metalness: 0.2 })
+  );
+
+  interface DukaSpec {
+    x: number;
+    z: number;
+    rotY: number;
+    wallTint: string;
+    roofTint: string;
+    useBrickBody?: boolean;
+    title: string;
+    subtitle: string;
+    signBg: string;
+    signAccent: string;
+    signText: string;
+  }
+
+  const buildMarketDuka = (spec: DukaSpec) => {
+    const duka = new THREE.Group();
+    duka.name = 'TradingCentreDuka';
+    const gy = tradingGroundHeightAt(spec.x, spec.z);
+    duka.position.set(spec.x, gy, spec.z);
+    duka.rotation.y = spec.rotY;
+
+    // Concrete foundation slab & step
+    const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.1, 0.34, 4.9)), concretePlinthMat);
+    plinth.position.set(0, 0.12, 0.5);
+    plinth.receiveShadow = true;
+    plinth.castShadow = shadowsActive();
+    shadowReceivers.push(plinth);
+    shadowCasters.push(plinth);
+    duka.add(plinth);
+
+    const step = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 0.14, 0.42)), concretePlinthMat);
+    step.position.set(0, 0.04, 3.08);
+    duka.add(step);
+
+    // Main masonry wall (either weathered painted plaster or kiln brick)
+    const wallMat = spec.useBrickBody
+      ? brickMat
+      : trackMat(
+          new THREE.MeshStandardMaterial({
+            map: plasterMap,
+            normalMap: plasterNorm,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            color: spec.wallTint,
+            roughness: 0.88,
+            metalness: 0.02,
+          })
+        );
+    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.7, 3.05, 3.55)), wallMat);
+    body.position.set(0, 0.29 + 1.525, -0.1);
+    body.castShadow = shadowsActive();
+    body.receiveShadow = true;
+    shadowCasters.push(body);
+    shadowReceivers.push(body);
+    duka.add(body);
+
+    // Rain-splash mud band along bottom wall
+    const skirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.74, 0.28, 3.59)), splashSkirtMat);
+    skirt.position.set(0, 0.29 + 0.14, -0.1);
+    duka.add(skirt);
+
+    // Corrugated Mabati roof + slanted front veranda canopy
+    const roofMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: mabatiMap,
+        normalMap: mabatiNorm,
+        normalScale: new THREE.Vector2(1.35, 1.35),
+        roughnessMap: mabatiRough,
+        color: spec.roofTint,
+        roughness: 0.58,
+        metalness: 0.68,
+        side: THREE.DoubleSide,
+      })
+    );
+    const mainRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 0.06, 4.15)), roofMat);
+    mainRoof.position.set(0, 3.44, -0.05);
+    mainRoof.rotation.x = 0.1;
+    mainRoof.castShadow = shadowsActive();
+    mainRoof.receiveShadow = true;
+    shadowCasters.push(mainRoof);
+    shadowReceivers.push(mainRoof);
+    duka.add(mainRoof);
+
+    const awning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.05, 0.05, 1.55)), roofMat);
+    awning.position.set(0, 2.52, 2.38);
+    awning.rotation.x = 0.24;
+    awning.castShadow = shadowsActive();
+    shadowCasters.push(awning);
+    duka.add(awning);
+
+    // Timber veranda posts & fascia beam
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.065, 2.15, 8));
+    for (const px of [-2.25, 2.25]) {
+      const post = new THREE.Mesh(postGeo, timberMat);
+      post.position.set(px, 0.29 + 1.075, 2.82);
+      post.castShadow = shadowsActive();
+      shadowCasters.push(post);
+      duka.add(post);
+    }
+    const fascia = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.05, 0.18, 0.08)), timberMat);
+    fascia.position.set(0, 2.38, 2.98);
+    duka.add(fascia);
+
+    // Wooden shop door + barred casement window
+    const door = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.02, 2.08, 0.08)),
+      trackMat(new THREE.MeshStandardMaterial({ map: options.textures.timberAlbedo, color: '#2b5978', roughness: 0.68 }))
+    );
+    door.position.set(-1.1, 0.29 + 1.04, 1.69);
+    duka.add(door);
+
+    const winPane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.25, 0.98)), shopGlassMat);
+    winPane.position.set(1.05, 0.29 + 1.48, 1.69);
+    duka.add(winPane);
+    for (const wx of [0.43, 1.05, 1.67]) {
+      const mullion = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.045, 1.02, 0.07)), casementMat);
+      mullion.position.set(wx, 0.29 + 1.48, 1.71);
+      duka.add(mullion);
+    }
+    for (const wy of [1.55, 1.77, 1.99]) {
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.26, 0.025, 0.05)), casementMat);
+      bar.position.set(1.05, wy, 1.72);
+      duka.add(bar);
+    }
+
+    // Hand-Painted Ugandan Duka Signboard above awning
+    const signTex = trackTex(
+      buildShopSignTexture(spec.title, spec.subtitle, spec.signBg, spec.signAccent, spec.signText, aniso)
+    );
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.45, 0.72, 0.08)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.66 }))
+    );
+    signBoard.position.set(0, 2.98, 1.72);
+    duka.add(signBoard);
+
+    group.add(duka);
+  };
+
+  buildMarketDuka({
+    x: -9.8,
+    z: -4.4,
+    rotY: Math.PI * 0.44,
+    wallTint: '#f2e0c4',
+    roofTint: '#a6533c',
+    title: 'KIKANDWA STORES',
+    subtitle: 'GENERAL MERCHANDISE • COLD SODAS',
+    signBg: '#164e3f',
+    signAccent: '#f5b82e',
+    signText: '#ffffff',
+  });
+  buildMarketDuka({
+    x: 10.2,
+    z: -4.1,
+    rotY: -Math.PI * 0.44,
+    wallTint: '#d8e3d2',
+    roofTint: '#94a3a8',
+    useBrickBody: true,
+    title: 'MUKASA HARDWARE',
+    subtitle: 'CEMENT • MABATI • FARM TOOLS',
+    signBg: '#8c231c',
+    signAccent: '#f7d154',
+    signText: '#fff8ec',
+  });
+  buildMarketDuka({
+    x: -9.9,
+    z: 4.5,
+    rotY: Math.PI * 0.54,
+    wallTint: '#edd8b9',
+    roofTint: '#b85a3a',
+    title: 'KYEBANDO TELECOM',
+    subtitle: 'MOBILE MONEY • AIRTIME • AGENTS',
+    signBg: '#e8a81c',
+    signAccent: '#132842',
+    signText: '#141820',
+  });
+  buildMarketDuka({
+    x: 10.4,
+    z: 4.9,
+    rotY: -Math.PI * 0.54,
+    wallTint: '#e3dcd0',
+    roofTint: '#7a8a90',
+    title: 'NALONGO PRODUCE',
+    subtitle: 'MATOOKE • POSHO • BEANS',
+    signBg: '#1d4d2c',
+    signAccent: '#e8c448',
+    signText: '#ffffff',
+  });
+
+  // =========================================================================
+  // 3. WOVEN BURLAP GRAIN SACKS, CARGO BICYCLE & FORAGING HENS (Zero 404s)
+  // =========================================================================
+  const burlapMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: burlapTex.albedoMap,
+      normalMap: burlapTex.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughness: 0.94,
+    })
+  );
+  const sackGeo = trackGeo(new THREE.SphereGeometry(0.24, 14, 12));
+  sackGeo.scale(1.0, 1.48, 0.82);
+
+  const sackSpots = [
+    { x: -3.75, z: -0.35, rotY: 0.3, tilt: 0.14 },
+    { x: -3.98, z: -0.68, rotY: -0.4, tilt: -0.1 },
+    { x: 4.55, z: -1.15, rotY: 0.8, tilt: 0.12 },
+    { x: 4.78, z: -1.48, rotY: 0.1, tilt: -0.08 },
+    { x: -3.85, z: 3.15, rotY: -0.6, tilt: 0.1 },
+  ];
+  for (const sp of sackSpots) {
+    const sack = new THREE.Mesh(sackGeo, burlapMat);
+    sack.position.set(sp.x, tradingGroundHeightAt(sp.x, sp.z) + 0.28, sp.z);
+    sack.rotation.set(sp.tilt, sp.rotY, sp.tilt * 0.6);
+    sack.castShadow = shadowsActive();
+    sack.receiveShadow = true;
+    shadowCasters.push(sack);
+    shadowReceivers.push(sack);
+    group.add(sack);
+  }
+
+  // Procedural East African Cargo Bicycle ("Black Mamba" + wooden rack) near (4.1, 4.6)
+  const bike = new THREE.Group();
+  bike.name = 'TradingCentreCargoBike';
+  const bikeX = 4.1;
+  const bikeZ = 4.6;
+  bike.position.set(bikeX, tradingGroundHeightAt(bikeX, bikeZ), bikeZ);
+  bike.rotation.y = -0.82;
+  bike.rotation.x = 0.09; // propped slightly on kickstand
+
+  const bikeFrameMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#1b2024', roughness: 0.38, metalness: 0.78 })
+  );
+  const tireMat = trackMat(new THREE.MeshStandardMaterial({ color: '#1e1c1a', roughness: 0.88 }));
+  const rimMat = trackMat(new THREE.MeshStandardMaterial({ color: '#bfc5cb', roughness: 0.28, metalness: 0.85 }));
+
+  const wheelGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.032, 8, 22));
+  const rimGeo = trackGeo(new THREE.TorusGeometry(0.285, 0.012, 6, 20));
+  for (const wx of [-0.52, 0.52]) {
+    const tire = new THREE.Mesh(wheelGeo, tireMat);
+    tire.position.set(wx, 0.35, 0);
+    tire.castShadow = shadowsActive();
+    shadowCasters.push(tire);
+    bike.add(tire);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.set(wx, 0.35, 0);
+    bike.add(rim);
+  }
+  const addTube = (p1: THREE.Vector3, p2: THREE.Vector3, rad = 0.016) => {
+    const dist = p1.distanceTo(p2);
+    const mesh = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(rad, rad, dist, 6)),
+      bikeFrameMat
+    );
+    mesh.position.copy(p1).lerp(p2, 0.5);
+    mesh.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      p2.clone().sub(p1).normalize()
+    );
+    mesh.castShadow = shadowsActive();
+    shadowCasters.push(mesh);
+    bike.add(mesh);
+  };
+  addTube(new THREE.Vector3(-0.52, 0.35, 0), new THREE.Vector3(-0.08, 0.36, 0));
+  addTube(new THREE.Vector3(-0.08, 0.36, 0), new THREE.Vector3(-0.22, 0.78, 0));
+  addTube(new THREE.Vector3(-0.22, 0.78, 0), new THREE.Vector3(0.38, 0.78, 0));
+  addTube(new THREE.Vector3(-0.08, 0.36, 0), new THREE.Vector3(0.38, 0.78, 0));
+  addTube(new THREE.Vector3(0.34, 0.96, 0), new THREE.Vector3(0.52, 0.35, 0));
+  // Rear cargo rack + saddle + handlebars
+  const rack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.03, 0.24)), bikeFrameMat);
+  rack.position.set(-0.46, 0.72, 0);
+  bike.add(rack);
+  const saddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.05, 0.14)), timberMat);
+  saddle.position.set(-0.24, 0.85, 0);
+  bike.add(saddle);
+  const handlebar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 6)), rimMat);
+  handlebar.rotation.x = Math.PI / 2;
+  handlebar.position.set(0.34, 0.96, 0);
+  bike.add(handlebar);
+  group.add(bike);
+
+  // Procedural Foraging Market Hens
+  const hens: Array<{ grp: THREE.Group; phase: number; baseRotY: number }> = [];
+  const henWhiteMat = trackMat(new THREE.MeshStandardMaterial({ color: '#d9cbb6', roughness: 0.85 }));
+  const henBrownMat = trackMat(new THREE.MeshStandardMaterial({ color: '#8f4729', roughness: 0.85 }));
+  const beakMat = trackMat(new THREE.MeshStandardMaterial({ color: '#e59f24', roughness: 0.55 }));
+  const combMat = trackMat(new THREE.MeshStandardMaterial({ color: '#b5241c', roughness: 0.72 }));
+
+  const henSpots = [
+    { x: 3.6, z: -3.2, rotY: -1.2, brown: true },
+    { x: 4.15, z: -3.55, rotY: 0.65, brown: false },
+    { x: -3.8, z: -2.9, rotY: 1.85, brown: true },
+  ];
+  henSpots.forEach((hs, idx) => {
+    const hGrp = new THREE.Group();
+    const gy = tradingGroundHeightAt(hs.x, hs.z);
+    hGrp.position.set(hs.x, gy, hs.z);
+    hGrp.rotation.y = hs.rotY;
+
+    const fMat = hs.brown ? henBrownMat : henWhiteMat;
+    const body = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.13, 10, 8)), fMat);
+    body.scale.set(0.85, 0.88, 1.28);
+    body.position.set(0, 0.2, 0);
+    body.castShadow = shadowsActive();
+    shadowCasters.push(body);
+    hGrp.add(body);
+
+    const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.065, 8, 8)), fMat);
+    head.position.set(0, 0.34, 0.14);
+    hGrp.add(head);
+
+    const beak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.055, 6)), beakMat);
+    beak.rotation.x = Math.PI * 0.5;
+    beak.position.set(0, 0.33, 0.21);
+    hGrp.add(beak);
+
+    const comb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.018, 0.04, 0.055)), combMat);
+    comb.position.set(0, 0.4, 0.14);
+    hGrp.add(comb);
+
+    for (const lx of [-0.04, 0.04]) {
+      const leg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 5)), beakMat);
+      leg.position.set(lx, 0.06, 0);
+      hGrp.add(leg);
+    }
+    group.add(hGrp);
+    hens.push({ grp: hGrp, phase: idx * 2.1, baseRotY: hs.rotY });
+  });
+
+  // =========================================================================
+  // 4. BACKGROUND BANANA CLUMPS & GRASS TUFTS GROUNDING THE PLAZA
+  // =========================================================================
+  const bananaLeafMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: options.textures.bananaLeafMap,
+      normalMap: options.textures.bananaLeafNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: options.textures.bananaLeafRoughness,
+      alphaTest: 0.4,
+      side: THREE.DoubleSide,
+      roughness: 0.48,
+    })
+  );
+  applyNaturalWindShader(bananaLeafMat, {
+    swayScaleM: 0.08,
+    flutterScaleM: 0.022,
+    heightMode: 'uv',
+    bendExponent: 1.45,
+  });
+  const bananaStemMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#5b6b34', roughness: 0.8 })
+  );
+  const bladeGeo = trackGeo(new THREE.PlaneGeometry(0.48, 1.55, 4, 8));
+  bladeGeo.translate(0, 0.775, 0);
+  const bPos = bladeGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < bPos.count; i++) {
+    const vx = bPos.getX(i);
+    const vy = bPos.getY(i);
+    const t = vy / 1.55;
+    bPos.setXYZ(i, vx, Math.sin(t * Math.PI * 0.72) * 1.55 * 0.85 + Math.abs(vx) * 0.15, t * t * 1.55 * 0.5);
+  }
+  bladeGeo.computeVertexNormals();
+
+  for (const [bx, bz] of [
+    [-8.6, -7.2],
+    [8.8, -7.1],
+  ]) {
+    const clump = new THREE.Group();
+    clump.position.set(bx, tradingGroundHeightAt(bx, bz), bz);
+    for (let s = 0; s < 2; s++) {
+      const st = new THREE.Group();
+      st.position.set(s * 0.55 - 0.25, 0, s * 0.35);
+      const h = 2.4 - s * 0.45;
+      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.13, h, 8)), bananaStemMat);
+      trunk.position.y = h * 0.5;
+      st.add(trunk);
+      for (let l = 0; l < 6; l++) {
+        const blade = new THREE.Mesh(bladeGeo, bananaLeafMat);
+        blade.position.y = h * 0.94;
+        blade.rotation.y = (l / 6) * Math.PI * 2 + s;
+        blade.rotation.x = 0.32 + (l % 2) * 0.2;
+        st.add(blade);
+      }
+      clump.add(st);
+    }
+    group.add(clump);
+  }
+
+  // =========================================================================
+  // 5. PROCEDURAL MARKET STALLS, KIOSKS, CRATES, MATOOKE & ROADSIDE VEHICLES
+  // =========================================================================
+  const buildCanvasStripeTexture = (primaryHex: string, stripeHex: string) => {
+    const w = 128;
+    const h = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = primaryHex;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = stripeHex;
+    for (let x = 0; x < w; x += 32) {
+      ctx.fillRect(x, 0, 14, h);
+    }
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(40,25,15,0.08)';
+      ctx.fillRect(hash(i * 5) * w, hash(i * 9) * h, 10, 6);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = aniso;
+    tex.needsUpdate = true;
+    return trackTex(tex);
+  };
+
+  const buildMatatuBodyTexture = () => {
+    const w = 256;
+    const h = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ebe6da';
+    ctx.fillRect(0, 0, w, h);
+    // Iconic Kampala taxi blue checkered beltline band
+    ctx.fillStyle = '#18549c';
+    ctx.fillRect(0, h * 0.44, w, h * 0.22);
+    ctx.fillStyle = '#f4f1ea';
+    for (let x = 0; x < w; x += 16) {
+      ctx.fillRect(x, h * 0.51, 8, h * 0.08);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = aniso;
+    tex.needsUpdate = true;
+    return trackTex(tex);
+  };
+
+  const produceRedMat = trackMat(new THREE.MeshStandardMaterial({ color: '#c43222', roughness: 0.42 }));
+  const produceOrangeMat = trackMat(new THREE.MeshStandardMaterial({ color: '#de7d1e', roughness: 0.52 }));
+  const produceGreenMat = trackMat(new THREE.MeshStandardMaterial({ color: '#4f7f29', roughness: 0.54 }));
+  const produceRipeBananaMat = trackMat(new THREE.MeshStandardMaterial({ color: '#e6b828', roughness: 0.48 }));
+  const jerrycanMat = trackMat(new THREE.MeshStandardMaterial({ color: '#e0a91f', roughness: 0.36 }));
+  const basketMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: options.textures.reedMatAlbedo,
+      normalMap: options.textures.reedMatNormal,
+      roughness: 0.9,
+    })
+  );
+  const produceSphereGeo = trackGeo(new THREE.SphereGeometry(0.068, 8, 7));
+  const bowlGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.16, 0.12, 12));
+  const jerryGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.36, 0.18));
+
+  const addProducePile = (
+    parent: THREE.Group,
+    px: number,
+    py: number,
+    pz: number,
+    pMat: THREE.Material
+  ) => {
+    const bowl = new THREE.Mesh(bowlGeo, basketMat);
+    bowl.position.set(px, py + 0.06, pz);
+    parent.add(bowl);
+    for (let k = 0; k < 7; k++) {
+      const ang = (k / 6) * Math.PI * 2;
+      const rad = k === 6 ? 0 : 0.1;
+      const item = new THREE.Mesh(produceSphereGeo, pMat);
+      item.position.set(px + Math.cos(ang) * rad, py + 0.13 + (k === 6 ? 0.04 : 0), pz + Math.sin(ang) * rad);
+      parent.add(item);
+    }
+  };
+
+  const buildMarketStall = (
+    sx: number,
+    sz: number,
+    rotY: number,
+    width: number,
+    primaryHex: string,
+    stripeHex: string
+  ) => {
+    const stall = new THREE.Group();
+    stall.name = 'TradingCentreMarketStall';
+    const gy = tradingGroundHeightAt(sx, sz);
+    stall.position.set(sx, gy, sz);
+    stall.rotation.y = rotY;
+
+    const depth = 1.45;
+    const hw = width * 0.5;
+    const hd = depth * 0.5;
+
+    // 4 timber corner posts (front slightly taller for forward rain slope)
+    const postFGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 2.38, 7));
+    const postBGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 2.08, 7));
+    for (const px of [-hw + 0.08, hw - 0.08]) {
+      const pf = new THREE.Mesh(postFGeo, timberMat);
+      pf.position.set(px, 1.19, hd - 0.08);
+      pf.castShadow = shadowsActive();
+      shadowCasters.push(pf);
+      stall.add(pf);
+
+      const pb = new THREE.Mesh(postBGeo, timberMat);
+      pb.position.set(px, 1.04, -hd + 0.08);
+      pb.castShadow = shadowsActive();
+      shadowCasters.push(pb);
+      stall.add(pb);
+    }
+
+    // Timber counter table + lower storage shelf
+    const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(width, 0.07, depth - 0.18)), timberMat);
+    counter.position.set(0, 0.84, 0);
+    counter.castShadow = shadowsActive();
+    counter.receiveShadow = true;
+    shadowCasters.push(counter);
+    shadowReceivers.push(counter);
+    stall.add(counter);
+
+    const skirtBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(width - 0.12, 0.42, 0.04)), timberMat);
+    skirtBoard.position.set(0, 0.58, hd - 0.1);
+    stall.add(skirtBoard);
+
+    const lowerShelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(width - 0.18, 0.05, depth - 0.36)), timberMat);
+    lowerShelf.position.set(0, 0.3, 0);
+    stall.add(lowerShelf);
+
+    // Striped tarpaulin awning canopy + side valance
+    const canopyMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: buildCanvasStripeTexture(primaryHex, stripeHex),
+        roughness: 0.86,
+        side: THREE.DoubleSide,
+      })
+    );
+    const roof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(width + 0.42, 0.04, depth + 0.65)), canopyMat);
+    roof.position.set(0, 2.26, 0.08);
+    roof.rotation.x = 0.18;
+    roof.castShadow = shadowsActive();
+    roof.receiveShadow = true;
+    shadowCasters.push(roof);
+    shadowReceivers.push(roof);
+    stall.add(roof);
+
+    // Display produce bowls & cooking oil jerrycans
+    const slots = Math.max(2, Math.floor(width / 0.72));
+    const pMats = [produceRedMat, produceOrangeMat, produceGreenMat, produceRipeBananaMat];
+    for (let i = 0; i < slots; i++) {
+      const ox = -hw + 0.42 + (i / Math.max(1, slots - 1)) * (width - 0.84);
+      addProducePile(stall, ox, 0.875, 0.14, pMats[i % pMats.length]);
+    }
+    const jCan = new THREE.Mesh(jerryGeo, jerrycanMat);
+    jCan.position.set(-hw + 0.32, 0.2, hd - 0.26);
+    stall.add(jCan);
+
+    group.add(stall);
+  };
+
+  buildMarketStall(-4.45, -1.1, Math.PI * 0.44, 2.55, '#b64228', '#ede0cc');
+  buildMarketStall(-4.65, 2.85, Math.PI * 0.54, 2.45, '#256047', '#f0dec2');
+  buildMarketStall(5.15, -1.65, -Math.PI * 0.46, 2.55, '#1f4f75', '#e9d6b3');
+  buildMarketStall(0.35, -6.15, 0, 3.35, '#c97f26', '#f6ead2');
+
+  // Roadside Beverage & Mobile Money Kiosks
+  const buildRoadsideKiosk = (
+    kx: number,
+    kz: number,
+    rotY: number,
+    bodyHex: string,
+    title: string,
+    subtitle: string,
+    signBg: string,
+    signAccent: string
+  ) => {
+    const kiosk = new THREE.Group();
+    kiosk.name = 'TradingCentreKiosk';
+    const gy = tradingGroundHeightAt(kx, kz);
+    kiosk.position.set(kx, gy, kz);
+    kiosk.rotation.y = rotY;
+
+    const kBodyMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: plasterMap,
+        color: bodyHex,
+        roughness: 0.78,
+      })
+    );
+    const kRoofMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: mabatiMap,
+        normalMap: mabatiNorm,
+        roughnessMap: mabatiRough,
+        color: '#88949a',
+        roughness: 0.54,
+        metalness: 0.65,
+      })
+    );
+
+    const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.14, 1.85)), concretePlinthMat);
+    plinth.position.y = 0.07;
+    plinth.receiveShadow = true;
+    kiosk.add(plinth);
+
+    // Lower solid cabin + side/back walls around serving window
+    const lowerWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 1.05, 1.62)), kBodyMat);
+    lowerWall.position.set(0, 0.66, 0);
+    lowerWall.castShadow = shadowsActive();
+    lowerWall.receiveShadow = true;
+    shadowCasters.push(lowerWall);
+    shadowReceivers.push(lowerWall);
+    kiosk.add(lowerWall);
+
+    const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 1.2, 0.2)), kBodyMat);
+    backWall.position.set(0, 1.78, -0.71);
+    kiosk.add(backWall);
+
+    for (const sx of [-0.88, 0.88]) {
+      const sideWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 1.2, 1.62)), kBodyMat);
+      sideWall.position.set(sx, 1.78, 0);
+      kiosk.add(sideWall);
+    }
+
+    const headerWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 0.38, 0.14)), kBodyMat);
+    headerWall.position.set(0, 2.19, 0.74);
+    kiosk.add(headerWall);
+
+    // Dark interior cavity + serving hatch security bars + timber ledge
+    const darkInt = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(1.62, 0.85)),
+      trackMat(new THREE.MeshStandardMaterial({ color: '#17191c', roughness: 0.9 }))
+    );
+    darkInt.position.set(0, 1.6, 0.72);
+    kiosk.add(darkInt);
+
+    const counterLedge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.98, 0.06, 0.38)), timberMat);
+    counterLedge.position.set(0, 1.19, 0.86);
+    kiosk.add(counterLedge);
+
+    for (let b = -0.6; b <= 0.6; b += 0.3) {
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.025, 0.84, 0.025)), casementMat);
+      bar.position.set(b, 1.6, 0.78);
+      kiosk.add(bar);
+    }
+
+    // Sloped corrugated mabati roof
+    const roof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.35, 0.06, 2.25)), kRoofMat);
+    roof.position.set(0, 2.48, 0.08);
+    roof.rotation.x = 0.12;
+    roof.castShadow = shadowsActive();
+    shadowCasters.push(roof);
+    kiosk.add(roof);
+
+    // Signboard above hatch
+    const kSignTex = trackTex(
+      buildShopSignTexture(title, subtitle, signBg, signAccent, '#ffffff', aniso)
+    );
+    const kSign = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.86, 0.42, 0.06)),
+      trackMat(new THREE.MeshStandardMaterial({ map: kSignTex, roughness: 0.62 }))
+    );
+    kSign.position.set(0, 2.22, 0.84);
+    kiosk.add(kSign);
+
+    // Stacked plastic beverage crates beside kiosk
+    const crateBlueMat = trackMat(new THREE.MeshStandardMaterial({ color: '#1f4f94', roughness: 0.56 }));
+    const crateRedMat = trackMat(new THREE.MeshStandardMaterial({ color: '#b52924', roughness: 0.56 }));
+    const crateBoxGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.28, 0.32));
+    for (let c = 0; c < 2; c++) {
+      const cr = new THREE.Mesh(crateBoxGeo, c === 0 ? crateRedMat : crateBlueMat);
+      cr.position.set(1.16, 0.14 + c * 0.28, 0.32);
+      cr.rotation.y = c * 0.12;
+      kiosk.add(cr);
+    }
+
+    group.add(kiosk);
+  };
+
+  buildRoadsideKiosk(
+    -4.15,
+    -5.1,
+    Math.PI * 0.25,
+    '#b8382c',
+    'COLD SODAS',
+    'WATER • JUICE • SNACKS',
+    '#8f1c16',
+    '#ffd24c'
+  );
+  buildRoadsideKiosk(
+    5.05,
+    2.55,
+    -Math.PI * 0.58,
+    '#e3ae1e',
+    'MOBILE MONEY',
+    'DEPOSIT • WITHDRAW • DATA',
+    '#142b47',
+    '#f5c42e'
+  );
+
+  // Slatted Wooden Produce Crates
+  const buildWoodenCrate = (cx: number, cz: number, rotY: number) => {
+    const crate = new THREE.Group();
+    crate.name = 'TradingCentreWoodenCrate';
+    crate.position.set(cx, tradingGroundHeightAt(cx, cz), cz);
+    crate.rotation.y = rotY;
+
+    const postG = trackGeo(new THREE.BoxGeometry(0.05, 0.48, 0.05));
+    for (const [px, pz] of [
+      [-0.26, -0.2],
+      [0.26, -0.2],
+      [-0.26, 0.2],
+      [0.26, 0.2],
+    ]) {
+      const p = new THREE.Mesh(postG, timberMat);
+      p.position.set(px, 0.24, pz);
+      crate.add(p);
+    }
+    const slatFBGeo = trackGeo(new THREE.BoxGeometry(0.58, 0.1, 0.025));
+    const slatLRGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.1, 0.46));
+    for (const sy of [0.09, 0.24, 0.39]) {
+      for (const sz of [-0.21, 0.21]) {
+        const s = new THREE.Mesh(slatFBGeo, timberMat);
+        s.position.set(0, sy, sz);
+        crate.add(s);
+      }
+      for (const sx of [-0.27, 0.27]) {
+        const s = new THREE.Mesh(slatLRGeo, timberMat);
+        s.position.set(sx, sy, 0);
+        crate.add(s);
+      }
+    }
+    const floorBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.54, 0.03, 0.42)), timberMat);
+    floorBoard.position.y = 0.03;
+    crate.add(floorBoard);
+
+    // Mound of fresh green & golden mangoes inside crate
+    for (let i = 0; i < 6; i++) {
+      const item = new THREE.Mesh(produceSphereGeo, i % 2 === 0 ? produceOrangeMat : produceGreenMat);
+      item.position.set(((i % 3) - 1) * 0.14, 0.36 + (i >= 3 ? 0.06 : 0), (Math.floor(i / 3) - 0.5) * 0.16);
+      crate.add(item);
+    }
+
+    group.add(crate);
+  };
+
+  buildWoodenCrate(-3.3, 2.0, 0.25);
+  buildWoodenCrate(-3.55, 2.62, -0.3);
+  buildWoodenCrate(4.1, 1.85, 0.6);
+
+  // Fresh Matooke & Ripe Banana Bunches on Woven Mats
+  const buildBananaBunchDisplay = (bx: number, bz: number, rotY: number) => {
+    const grp = new THREE.Group();
+    grp.name = 'TradingCentreBananaBunch';
+    grp.position.set(bx, tradingGroundHeightAt(bx, bz), bz);
+    grp.rotation.y = rotY;
+
+    const matDisk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.5, 0.025, 16)), basketMat);
+    matDisk.position.y = 0.012;
+    matDisk.receiveShadow = true;
+    grp.add(matDisk);
+
+    // Central rachis stalk tilted gracefully
+    const stalk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.045, 0.68, 7)), bananaStemMat);
+    stalk.position.set(0, 0.34, 0);
+    stalk.rotation.z = 0.14;
+    grp.add(stalk);
+
+    const fingerGeo = trackGeo(new THREE.CapsuleGeometry(0.024, 0.11, 4, 6));
+    for (let tier = 0; tier < 4; tier++) {
+      const yTier = 0.16 + tier * 0.12;
+      const fingers = 7;
+      for (let f = 0; f < fingers; f++) {
+        const ang = (f / fingers) * Math.PI * 2 + tier * 0.45;
+        const finger = new THREE.Mesh(
+          fingerGeo,
+          tier === 3 ? produceRipeBananaMat : produceGreenMat
+        );
+        finger.position.set(Math.cos(ang) * 0.095, yTier, Math.sin(ang) * 0.095);
+        finger.rotation.y = -ang;
+        finger.rotation.z = 0.85;
+        grp.add(finger);
+      }
+    }
+
+    group.add(grp);
+  };
+
+  buildBananaBunchDisplay(-3.2, -0.45, 0.4);
+  buildBananaBunchDisplay(3.95, -0.7, -0.75);
+
+  // Procedural Ugandan Roadside Vehicles along Asphalt Avenue
+  const tireMatV = trackMat(new THREE.MeshStandardMaterial({ color: '#1b1d1f', roughness: 0.88 }));
+  const rimMatV = trackMat(new THREE.MeshStandardMaterial({ color: '#bcc4cc', roughness: 0.28, metalness: 0.82 }));
+  const glassMatV = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#17232b', roughness: 0.08, metalness: 0.32 })
+  );
+  const bumperMatV = trackMat(new THREE.MeshStandardMaterial({ color: '#26282b', roughness: 0.68 }));
+  const headLampMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#f2f0df', emissive: '#ffe9b0', emissiveIntensity: 0.35, roughness: 0.2 })
+  );
+  const tailLampMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#9e1c1c', emissive: '#781111', emissiveIntensity: 0.25, roughness: 0.3 })
+  );
+  const shadowPatchMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: '#141210', transparent: true, opacity: 0.44, depthWrite: false })
+  );
+
+  const vTireGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 16));
+  vTireGeo.rotateX(Math.PI * 0.5);
+  const vRimGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.23, 12));
+  vRimGeo.rotateX(Math.PI * 0.5);
+
+  const addVehicleWheels = (
+    veh: THREE.Group,
+    wheelBaseHalfX: number,
+    trackHalfZ: number,
+    wheelRadScale = 1
+  ) => {
+    for (const wx of [-wheelBaseHalfX, wheelBaseHalfX]) {
+      for (const wz of [-trackHalfZ, trackHalfZ]) {
+        const tire = new THREE.Mesh(vTireGeo, tireMatV);
+        tire.position.set(wx, 0.32 * wheelRadScale, wz);
+        tire.scale.setScalar(wheelRadScale);
+        veh.add(tire);
+        const rim = new THREE.Mesh(vRimGeo, rimMatV);
+        rim.position.set(wx, 0.32 * wheelRadScale, wz);
+        rim.scale.setScalar(wheelRadScale);
+        veh.add(rim);
+      }
+    }
+  };
+
+  // 1) Kampala Matatu Minibus Taxi at (-5.2, -10.5)
+  const buildMatatuTaxi = () => {
+    const taxi = new THREE.Group();
+    taxi.name = 'TradingCentreMatatuTaxi';
+    taxi.position.set(-5.2, 0.03, -10.5);
+    taxi.rotation.y = Math.PI * 0.5;
+
+    const shadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(4.7, 2.0)), shadowPatchMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.015;
+    taxi.add(shadow);
+
+    const matatuBodyMat = trackMat(
+      new THREE.MeshStandardMaterial({ map: buildMatatuBodyTexture(), roughness: 0.34, metalness: 0.14 })
+    );
+    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.35, 1.56, 1.72)), matatuBodyMat);
+    body.position.set(0, 1.06, 0);
+    body.castShadow = false;
+    body.receiveShadow = true;
+    taxi.add(body);
+
+    // Nose & windshield
+    const nose = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.45, 0.92, 1.68)), matatuBodyMat);
+    nose.position.set(2.26, 0.76, 0);
+    taxi.add(nose);
+
+    const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.62, 1.54)), glassMatV);
+    windshield.position.set(2.14, 1.48, 0);
+    windshield.rotation.z = 0.28;
+    taxi.add(windshield);
+
+    // Side passenger windows
+    for (const sz of [-0.865, 0.865]) {
+      const sideGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.35, 0.56, 0.04)), glassMatV);
+      sideGlass.position.set(-0.22, 1.44, sz);
+      taxi.add(sideGlass);
+    }
+
+    // Bumpers & lamps
+    for (const bx of [2.46, -2.18]) {
+      const bmp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.2, 1.76)), bumperMatV);
+      bmp.position.set(bx, 0.38, 0);
+      taxi.add(bmp);
+    }
+    for (const lz of [-0.62, 0.62]) {
+      const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.16, 0.24)), headLampMat);
+      hl.position.set(2.48, 0.74, lz);
+      taxi.add(hl);
+      const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.22, 0.18)), tailLampMat);
+      tl.position.set(-2.18, 0.84, lz);
+      taxi.add(tl);
+    }
+
+    // Roof luggage carrier + lashed burlap bundle
+    const rackFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.08, 1.45)), bumperMatV);
+    rackFrame.position.set(-0.3, 1.9, 0);
+    taxi.add(rackFrame);
+    const cargo = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.28, 0.95)), burlapMat);
+    cargo.position.set(-0.45, 2.04, 0);
+    taxi.add(cargo);
+
+    addVehicleWheels(taxi, 1.38, 0.84, 1.04);
+    group.add(taxi);
+  };
+  buildMatatuTaxi();
+
+  // 2) Silver Family MPV / Station Wagon at (1.4, -10.75)
+  const buildRoadsideCar = (
+    cx: number,
+    cz: number,
+    rotY: number,
+    paintHex: string,
+    isWagon: boolean
+  ) => {
+    const car = new THREE.Group();
+    car.name = isWagon ? 'TradingCentreMPV' : 'TradingCentreCoupe';
+    car.position.set(cx, 0.03, cz);
+    car.rotation.y = rotY;
+
+    const shadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(4.5, 1.95)), shadowPatchMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.015;
+    car.add(shadow);
+
+    const paintMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.24, metalness: 0.58 })
+    );
+
+    const lowerBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.25, 0.64, 1.72)), paintMat);
+    lowerBody.position.set(0, 0.58, 0);
+    lowerBody.receiveShadow = true;
+    car.add(lowerBody);
+
+    const cabinLen = isWagon ? 2.55 : 1.95;
+    const cabinX = isWagon ? -0.38 : -0.18;
+    const cabinH = isWagon ? 0.62 : 0.48;
+    const cabin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cabinLen, cabinH, 1.52)), paintMat);
+    cabin.position.set(cabinX, 0.9 + cabinH * 0.5, 0);
+    car.add(cabin);
+
+    const sideWin = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(cabinLen - 0.18, cabinH - 0.12, 1.55)),
+      glassMatV
+    );
+    sideWin.position.set(cabinX, 0.9 + cabinH * 0.48, 0);
+    car.add(sideWin);
+
+    const fWindshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, cabinH * 0.95, 1.44)), glassMatV);
+    fWindshield.position.set(cabinX + cabinLen * 0.5 + 0.12, 0.9 + cabinH * 0.45, 0);
+    fWindshield.rotation.z = 0.55;
+    car.add(fWindshield);
+
+    const rWindshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, cabinH * 0.92, 1.42)), glassMatV);
+    rWindshield.position.set(cabinX - cabinLen * 0.5 - 0.1, 0.9 + cabinH * 0.45, 0);
+    rWindshield.rotation.z = isWagon ? -0.25 : -0.62;
+    car.add(rWindshield);
+
+    for (const bx of [2.14, -2.14]) {
+      const bmp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.2, 1.74)), bumperMatV);
+      bmp.position.set(bx, 0.36, 0);
+      car.add(bmp);
+    }
+    for (const lz of [-0.62, 0.62]) {
+      const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.14, 0.28)), headLampMat);
+      hl.position.set(2.14, 0.64, lz);
+      car.add(hl);
+      const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.14, 0.28)), tailLampMat);
+      tl.position.set(-2.14, 0.66, lz);
+      car.add(tl);
+    }
+
+    addVehicleWheels(car, 1.32, 0.84, 0.95);
+    group.add(car);
+  };
+
+  buildRoadsideCar(1.4, -10.75, Math.PI * 0.5, '#b6c0c8', true);
+  buildRoadsideCar(6.4, -11.1, -Math.PI * 0.5, '#7a2026', false);
+
+  const update = (elapsed: number, wetness: number) => {
+    wetnessUniform.value = wetness;
+    for (const h of hens) {
+      const peck = Math.max(0, Math.sin(elapsed * 2.8 + h.phase));
+      h.grp.rotation.x = peck * 0.32;
+      h.grp.rotation.y = h.baseRotY + Math.sin(elapsed * 0.7 + h.phase) * 0.28;
+    }
+  };
+
+  const setShadowsEnabled = (enabled: boolean) => {
+    const active = !options.isSoftwareGl && enabled;
+    for (const c of shadowCasters) c.castShadow = active;
+    for (const r of shadowReceivers) r.receiveShadow = active;
+  };
+
+  const dispose = () => {
+    for (const g of trackedGeos) g.dispose();
+    for (const t of trackedTexs) t.dispose();
+    for (const m of trackedMats) m.dispose();
+    trackedGeos.clear();
+    trackedTexs.clear();
+    trackedMats.clear();
+  };
+
+  return { group, update, setShadowsEnabled, dispose };
+}

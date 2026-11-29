@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { disposeLoadedModel, isSharedResource, load3DModelFromUrl } from './modelLoader';
+import { isSharedResource } from './modelLoader';
 import { groundHeightAt } from './terrain';
 
 export interface CompoundPropsRig {
   group: THREE.Group;
+  readyPromise: Promise<void>;
   setShadowsEnabled: (enabled: boolean) => void;
   dispose: () => void;
 }
@@ -16,77 +17,140 @@ export function buildCompoundProps(options: {
   const group = new THREE.Group();
   group.name = 'UgandanCompoundProps';
 
-  let disposed = false;
-  const loadedGeos = new Set<THREE.BufferGeometry>();
-  const loadedMats = new Set<THREE.Material>();
-  const loadedTexs = new Set<THREE.Texture>();
-  const aniso = Math.min(16, Math.max(1, options.maxAnisotropy));
+  const trackedGeos = new Set<THREE.BufferGeometry>();
+  const trackedMats = new Set<THREE.Material>();
+  const shadowsActive = !options.isSoftwareGl && options.shadowsEnabled();
 
-  void (async () => {
-    try {
-      const gltf = await load3DModelFromUrl('/assets/worlds/kampala_compound/bicycle.glb');
-      const root = gltf.scene;
-      if (disposed) {
-        disposeLoadedModel(root);
-        return;
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    trackedGeos.add(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    trackedMats.add(m);
+    return m;
+  };
+
+  // Multi-part procedural Kampala "Black Mamba" utility bicycle propped beside the slatted gate
+  const buildBlackMambaBicycle = () => {
+    const bike = new THREE.Group();
+    bike.name = 'BlackMambaBicycle';
+
+    const frameMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#1b2025', roughness: 0.38, metalness: 0.72 })
+    );
+    const chromeMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#c4ccd4', roughness: 0.24, metalness: 0.9 })
+    );
+    const tireMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#1f1d1c', roughness: 0.9, metalness: 0.03 })
+    );
+    const leatherMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#4d2b18', roughness: 0.68, metalness: 0.05 })
+    );
+
+    const wheelRadius = 0.34;
+    const tireGeo = trackGeo(new THREE.TorusGeometry(wheelRadius, 0.028, 10, 28));
+    const rimGeo = trackGeo(new THREE.TorusGeometry(wheelRadius - 0.028, 0.012, 8, 28));
+    const hubGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.075, 10));
+    hubGeo.rotateX(Math.PI / 2);
+    const spokeGeo = trackGeo(new THREE.CylinderGeometry(0.003, 0.003, wheelRadius * 1.9, 5));
+
+    const makeWheel = (wx: number) => {
+      const w = new THREE.Group();
+      w.position.set(wx, wheelRadius, 0);
+      const tire = new THREE.Mesh(tireGeo, tireMat);
+      tire.castShadow = shadowsActive;
+      w.add(tire);
+      const rim = new THREE.Mesh(rimGeo, chromeMat);
+      w.add(rim);
+      const hub = new THREE.Mesh(hubGeo, chromeMat);
+      w.add(hub);
+      for (let s = 0; s < 6; s++) {
+        const sp = new THREE.Mesh(spokeGeo, chromeMat);
+        sp.rotation.z = (s / 6) * Math.PI;
+        w.add(sp);
       }
+      return w;
+    };
 
-      root.updateMatrixWorld(true);
-      const rawBox = new THREE.Box3().setFromObject(root);
-      const rawSize = rawBox.getSize(new THREE.Vector3());
-      const targetHeight = 1.04;
-      const scale = targetHeight / Math.max(0.01, rawSize.y);
-      root.scale.multiplyScalar(scale);
-      root.updateMatrixWorld(true);
+    bike.add(makeWheel(-0.56));
+    bike.add(makeWheel(0.56));
 
-      const scaledBox = new THREE.Box3().setFromObject(root);
-      const center = scaledBox.getCenter(new THREE.Vector3());
-      root.position.set(-center.x, -scaledBox.min.y, -center.z);
+    const addTube = (p1: THREE.Vector3, p2: THREE.Vector3, r: number, mat: THREE.Material) => {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+      const mesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(r, r, len, 8)), mat);
+      mesh.position.copy(p1).addScaledVector(dir, 0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      mesh.castShadow = shadowsActive;
+      bike.add(mesh);
+    };
 
-      const shadowsActive = !options.isSoftwareGl && options.shadowsEnabled();
-      root.traverse((obj) => {
-        if (!(obj as THREE.Mesh).isMesh) return;
-        const mesh = obj as THREE.Mesh;
-        mesh.castShadow = shadowsActive;
-        mesh.receiveShadow = shadowsActive;
-        if (mesh.geometry) loadedGeos.add(mesh.geometry);
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        for (const mat of mats) {
-          if (!mat) continue;
-          loadedMats.add(mat);
-          if (mat instanceof THREE.MeshStandardMaterial) {
-            if (mat.map) {
-              mat.map.colorSpace = THREE.SRGBColorSpace;
-              mat.map.anisotropy = aniso;
-              mat.map.needsUpdate = true;
-              loadedTexs.add(mat.map);
-            }
-            if (mat.normalMap) {
-              mat.normalMap.anisotropy = aniso;
-              loadedTexs.add(mat.normalMap);
-            }
-          }
-        }
-      });
+    const pRear = new THREE.Vector3(-0.56, wheelRadius, 0);
+    const pBB = new THREE.Vector3(-0.08, 0.31, 0);
+    const pSeatTop = new THREE.Vector3(-0.24, 0.84, 0);
+    const pHeadTop = new THREE.Vector3(0.38, 0.82, 0);
+    const pHeadBot = new THREE.Vector3(0.44, 0.65, 0);
+    const pFront = new THREE.Vector3(0.56, wheelRadius, 0);
 
-      // Lean naturally against the right brick perimeter wall beside the slatted gate
-      const leanPivot = new THREE.Group();
-      leanPivot.add(root);
-      leanPivot.rotation.x = 0.14; // +Z in local frame leans into +X brick wall
+    addTube(pRear, pBB, 0.015, frameMat);
+    addTube(pRear, pSeatTop, 0.013, frameMat);
+    addTube(pBB, pSeatTop, 0.017, frameMat);
+    addTube(pBB, pHeadBot, 0.019, frameMat);
+    addTube(pSeatTop, pHeadTop, 0.017, frameMat);
+    addTube(pHeadTop, pHeadBot, 0.02, frameMat);
+    addTube(pHeadBot, pFront, 0.016, frameMat);
 
-      const bikeWrapper = new THREE.Group();
-      bikeWrapper.name = 'CompoundBicycle';
-      const bx = 7.26;
-      const bz = 1.48;
-      bikeWrapper.position.set(bx, groundHeightAt(bx, bz) - 0.01, bz);
-      bikeWrapper.rotation.y = Math.PI * 0.5 - 0.08;
-      bikeWrapper.add(leanPivot);
-
-      group.add(bikeWrapper);
-    } catch (err) {
-      console.warn('Compound bicycle prop could not load:', err);
+    // Classic upright handlebars + rubber grips
+    const stemTop = new THREE.Vector3(0.35, 0.99, 0);
+    addTube(pHeadTop, stemTop, 0.013, chromeMat);
+    const barL = new THREE.Vector3(0.28, 1.0, 0.24);
+    const barR = new THREE.Vector3(0.28, 1.0, -0.24);
+    addTube(stemTop, barL, 0.011, chromeMat);
+    addTube(stemTop, barR, 0.011, chromeMat);
+    for (const gp of [barL, barR]) {
+      const grip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.09, 8)), tireMat);
+      grip.rotation.z = Math.PI * 0.45;
+      grip.position.copy(gp);
+      bike.add(grip);
     }
-  })();
+
+    // Sprung leather saddle
+    const saddlePost = new THREE.Vector3(-0.26, 0.91, 0);
+    addTube(pSeatTop, saddlePost, 0.013, chromeMat);
+    const saddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.055, 0.14)), leatherMat);
+    saddle.position.copy(saddlePost).add(new THREE.Vector3(-0.02, 0.025, 0));
+    saddle.castShadow = shadowsActive;
+    bike.add(saddle);
+
+    // Heavy-duty Black Mamba rear carrier rack
+    const rackTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.02, 0.16)), frameMat);
+    rackTop.position.set(-0.52, 0.72, 0);
+    rackTop.castShadow = shadowsActive;
+    bike.add(rackTop);
+    addTube(pRear, new THREE.Vector3(-0.66, 0.72, 0), 0.01, frameMat);
+
+    // Chainring & pedal crank
+    const ring = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.09, 0.016, 16)), chromeMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.copy(pBB).setZ(0.03);
+    bike.add(ring);
+
+    return bike;
+  };
+
+  const leanPivot = new THREE.Group();
+  leanPivot.add(buildBlackMambaBicycle());
+  leanPivot.rotation.x = 0.14; // +Z leans subtly into +X brick wall
+
+  const bikeWrapper = new THREE.Group();
+  bikeWrapper.name = 'CompoundBicycle';
+  const bx = 7.26;
+  const bz = 1.48;
+  bikeWrapper.position.set(bx, groundHeightAt(bx, bz) - 0.01, bz);
+  bikeWrapper.rotation.y = Math.PI * 0.5 - 0.08;
+  bikeWrapper.add(leanPivot);
+  group.add(bikeWrapper);
 
   const setShadowsEnabled = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
@@ -99,20 +163,16 @@ export function buildCompoundProps(options: {
   };
 
   const dispose = () => {
-    disposed = true;
-    for (const g of loadedGeos) {
+    for (const g of trackedGeos) {
       if (!isSharedResource(g)) g.dispose();
     }
-    for (const t of loadedTexs) {
-      if (!isSharedResource(t)) t.dispose();
-    }
-    for (const m of loadedMats) {
+    for (const m of trackedMats) {
       if (!isSharedResource(m)) m.dispose();
     }
-    loadedGeos.clear();
-    loadedTexs.clear();
-    loadedMats.clear();
+    trackedGeos.clear();
+    trackedMats.clear();
   };
 
-  return { group, setShadowsEnabled, dispose };
+  return { group, readyPromise: Promise.resolve(), setShadowsEnabled, dispose };
 }
+

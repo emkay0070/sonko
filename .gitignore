@@ -10,3 +10,4 @@ dev-dist/
 .aistudio/
 .asset_backups_phase1/
 .playwright-cli/
+data/leaderboard.json

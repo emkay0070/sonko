@@ -1484,10 +1484,244 @@ export function buildEntebbeLakesideEnvironment(options: {
   });
   group.add(cloudsGroup);
 
+  // =========================================================================
+  // 7. PROCEDURAL LAKE VICTORIA WOODEN SESE FISHING BOAT AT (3.1, -11.8)
+  // =========================================================================
+  const buildBoatHullTexture = () => {
+    const w = 256;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+
+    // Painted timber hull strakes: tarred bottom -> sun-bleached white mid -> turquoise gunwale trim
+    ctx.fillStyle = '#2d231e';
+    ctx.fillRect(0, 0, w, h);
+
+    // Sun-bleached weathered white & cream hull sides
+    ctx.fillStyle = '#dfd8ca';
+    ctx.fillRect(0, h * 0.14, w, h * 0.44);
+
+    // Lake Victoria turquoise shear stripe below gunwale
+    ctx.fillStyle = '#1b8594';
+    ctx.fillRect(0, h * 0.06, w, h * 0.09);
+
+    // Red ochre waterline boot-top stripe
+    ctx.fillStyle = '#91382a';
+    ctx.fillRect(0, h * 0.56, w, h * 0.05);
+
+    // Horizontal lapstrake plank seam lines & vertical wood grain weathering
+    ctx.strokeStyle = 'rgba(38, 26, 18, 0.34)';
+    ctx.lineWidth = 2;
+    for (let s = 1; s < 10; s++) {
+      const sy = (s / 10) * h;
+      ctx.beginPath();
+      ctx.moveTo(0, sy);
+      ctx.lineTo(w, sy);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 180; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(65, 48, 35, 0.09)' : 'rgba(255, 248, 232, 0.07)';
+      ctx.fillRect(hash(i * 7) * w, hash(i * 11) * h, 14 + hash(i * 3) * 28, 3);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = Math.min(4, Math.max(1, options.maxAnisotropy));
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const buildSeseHullGeometry = () => {
+    const uSegs = 28; // stern -> bow
+    const vSegs = 12; // port gunwale -> keel -> starboard gunwale
+    const len = 4.2;
+    const maxBeam = 0.62; // half-width
+    const depth = 0.54;
+
+    const verts: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const u = iu / uSegs; // 0 (stern) -> 1 (bow)
+      const z = (u - 0.5) * len;
+      // Fullness taper: double-ended Lake Victoria Sese profile
+      const beamProfile = Math.pow(Math.sin(u * Math.PI), 0.72);
+      const halfW = Math.max(0.014, maxBeam * beamProfile);
+      // Shearline curves upward gracefully at bow and stern
+      const sheerLift = Math.pow(Math.abs(u - 0.5) * 2.0, 2.3) * 0.24;
+      const keelRocker = Math.pow(Math.abs(u - 0.5) * 2.0, 2.8) * 0.28;
+
+      for (let iv = 0; iv <= vSegs; iv++) {
+        const v = iv / vSegs; // 0 (port top) -> 0.5 (keel) -> 1 (starboard top)
+        const side = (v - 0.5) * 2.0; // -1 -> 0 -> +1
+        const absSide = Math.abs(side);
+
+        const flareX = Math.sign(side) * halfW * Math.pow(absSide, 0.68);
+        const hullY = THREE.MathUtils.lerp(-depth * 0.48 + keelRocker, depth * 0.52 + sheerLift, Math.pow(absSide, 1.45));
+
+        verts.push(flareX, hullY, z);
+        uvs.push(u * 2.0, 1.0 - absSide);
+      }
+    }
+
+    const stride = vSegs + 1;
+    for (let iu = 0; iu < uSegs; iu++) {
+      for (let iv = 0; iv < vSegs; iv++) {
+        const a = iu * stride + iv;
+        const b = a + 1;
+        const c = (iu + 1) * stride + iv;
+        const d = c + 1;
+        indices.push(a, c, b);
+        indices.push(b, c, d);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const boatHullTex = buildBoatHullTexture();
+  trackedTexs.add(boatHullTex);
+
+  const boatHullMat = new THREE.MeshStandardMaterial({
+    map: boatHullTex,
+    roughness: 0.72,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+  const boatTimberMat = new THREE.MeshStandardMaterial({
+    map: barkTex.albedoMap,
+    normalMap: barkTex.normalMap,
+    color: '#6b472d',
+    roughness: 0.84,
+    metalness: 0.02,
+  });
+  const boatDarkKeelMat = new THREE.MeshStandardMaterial({
+    color: '#251a14',
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+  const boatRopeMat = new THREE.MeshStandardMaterial({
+    color: '#b89f72',
+    roughness: 0.92,
+  });
+  trackedMats.add(boatHullMat);
+  trackedMats.add(boatTimberMat);
+  trackedMats.add(boatDarkKeelMat);
+  trackedMats.add(boatRopeMat);
+
+  const boatGroup = new THREE.Group();
+  boatGroup.name = 'EntebbeSeseFishingBoat';
+  const boatBaseY = WATER_Y + 0.04;
+  boatGroup.position.set(3.1, boatBaseY, -11.8);
+  boatGroup.rotation.y = 0.65;
+
+  const hullGeo = buildSeseHullGeometry();
+  trackedGeos.add(hullGeo);
+  const hullMesh = new THREE.Mesh(hullGeo, boatHullMat);
+  hullMesh.castShadow = false;
+  hullMesh.receiveShadow = shadowsActive();
+  boatGroup.add(hullMesh);
+
+  // Sculpted keel spine + distinctive upturned Ugandan Sese prow stempost
+  const keelCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.42, -2.18),
+    new THREE.Vector3(0, -0.05, -1.78),
+    new THREE.Vector3(0, -0.28, 0),
+    new THREE.Vector3(0, -0.05, 1.82),
+    new THREE.Vector3(0, 0.56, 2.34),
+  ]);
+  const keelGeo = new THREE.TubeGeometry(keelCurve, 24, 0.042, 8, false);
+  trackedGeos.add(keelGeo);
+  boatGroup.add(new THREE.Mesh(keelGeo, boatDarkKeelMat));
+
+  // Port & Starboard timber gunwale rails
+  for (const sideSign of [-1, 1]) {
+    const railPts: THREE.Vector3[] = [];
+    for (let s = 0; s <= 12; s++) {
+      const u = s / 12;
+      const z = (u - 0.5) * 4.2;
+      const beam = Math.max(0.015, 0.62 * Math.pow(Math.sin(u * Math.PI), 0.72));
+      const lift = Math.pow(Math.abs(u - 0.5) * 2.0, 2.3) * 0.24;
+      railPts.push(new THREE.Vector3(sideSign * beam, 0.28 + lift, z));
+    }
+    const railGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 20, 0.028, 6, false);
+    trackedGeos.add(railGeo);
+    boatGroup.add(new THREE.Mesh(railGeo, boatTimberMat));
+  }
+
+  // Interior transverse thwarts (wooden rowing benches)
+  for (const [tz, tw] of [
+    [-1.02, 0.86],
+    [0.0, 1.14],
+    [0.98, 0.9],
+  ] as const) {
+    const thwartGeo = new THREE.BoxGeometry(tw, 0.045, 0.24);
+    trackedGeos.add(thwartGeo);
+    const thwart = new THREE.Mesh(thwartGeo, boatTimberMat);
+    thwart.position.set(0, 0.16, tz);
+    thwart.receiveShadow = shadowsActive();
+    boatGroup.add(thwart);
+  }
+
+  // Floorboard duckboards
+  const floorGeo = new THREE.BoxGeometry(0.46, 0.03, 2.25);
+  trackedGeos.add(floorGeo);
+  const floorMesh = new THREE.Mesh(floorGeo, boatTimberMat);
+  floorMesh.position.set(0, -0.14, 0);
+  boatGroup.add(floorMesh);
+
+  // Twin carved wooden oars resting across thwarts
+  const oarShaftGeo = new THREE.CylinderGeometry(0.018, 0.02, 2.35, 7);
+  oarShaftGeo.rotateX(Math.PI * 0.5);
+  const oarBladeGeo = new THREE.BoxGeometry(0.14, 0.018, 0.58);
+  trackedGeos.add(oarShaftGeo);
+  trackedGeos.add(oarBladeGeo);
+  for (const [ox, oz, ory] of [
+    [-0.18, 0.15, 0.18],
+    [0.2, -0.1, -0.14],
+  ] as const) {
+    const oar = new THREE.Group();
+    oar.add(new THREE.Mesh(oarShaftGeo, boatTimberMat));
+    const blade = new THREE.Mesh(oarBladeGeo, boatTimberMat);
+    blade.position.z = -1.25;
+    oar.add(blade);
+    oar.position.set(ox, 0.21, oz);
+    oar.rotation.y = ory;
+    oar.rotation.x = 0.04;
+    boatGroup.add(oar);
+  }
+
+  // Coiled hemp anchor line + woven reed fish basket on forward deck
+  const ropeCoilGeo = new THREE.TorusGeometry(0.15, 0.032, 7, 16);
+  ropeCoilGeo.rotateX(Math.PI * 0.5);
+  trackedGeos.add(ropeCoilGeo);
+  const ropeCoil = new THREE.Mesh(ropeCoilGeo, boatRopeMat);
+  ropeCoil.position.set(0.05, -0.1, 1.32);
+  boatGroup.add(ropeCoil);
+
+  const basketGeo = new THREE.CylinderGeometry(0.22, 0.15, 0.24, 14, 1, false);
+  trackedGeos.add(basketGeo);
+  const basket = new THREE.Mesh(basketGeo, boatRopeMat);
+  basket.position.set(-0.14, -0.02, -0.52);
+  boatGroup.add(basket);
+
+  group.add(boatGroup);
+
   const setShadowsEnabled = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
     beachMesh.receiveShadow = active;
     waterMesh.receiveShadow = active;
+    hullMesh.receiveShadow = active;
     allFrondsInst.castShadow = active;
     allFrondsInst.receiveShadow = active;
     smallFrondsInst.castShadow = active;
@@ -1507,6 +1741,9 @@ export function buildEntebbeLakesideEnvironment(options: {
     waterTimeUniform.value = elapsed;
     weatherWetnessUniform.value = wetness;
     cloudsGroup.position.x = Math.sin(elapsed * 0.012) * 8.0;
+    boatGroup.position.y = boatBaseY + Math.sin(elapsed * 1.45) * 0.032;
+    boatGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.032;
+    boatGroup.rotation.x = Math.cos(elapsed * 0.88) * 0.016;
   };
 
   const dispose = () => {

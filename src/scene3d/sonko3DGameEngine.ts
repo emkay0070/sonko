@@ -200,6 +200,8 @@ export class Sonko3DGameEngine {
   private onlineRematchVotes: [boolean, boolean] = [false, false];
   private onlineCosmetics: [OnlinePlayerCosmetics, OnlinePlayerCosmetics] | null = null;
   private awaitingTossAck = false;
+  private lastClaimSucceeded = false;
+  private pendingClaimEnd = false;
 
   // Stone kinematics (normalized court space + vertical Z)
   private stoneX = 0.5;
@@ -558,6 +560,8 @@ export class Sonko3DGameEngine {
     this.foulSquareId = null;
     this.callouts = [];
     this.slotEmotions.clear();
+    this.lastClaimSucceeded = false;
+    this.pendingClaimEnd = false;
     this.screen = 'PLAYING';
     this.resetTurnToBaseline('TOSS_AIM');
     const leadSlot = this.getSlotForPlayer(0);
@@ -582,6 +586,8 @@ export class Sonko3DGameEngine {
     this.foulFlashTimer = 0;
     this.foulSquareId = null;
     this.callouts = [];
+    this.lastClaimSucceeded = false;
+    this.pendingClaimEnd = false;
     this.screen = 'PLAYING';
     this.resetTurnToBaseline('TOSS_AIM');
     this.pushHud(true);
@@ -1297,6 +1303,7 @@ export class Sonko3DGameEngine {
     this.aimChargeDir = 1;
     this.isCharging = false;
     this.foulReason = null;
+    this.pendingClaimEnd = false;
 
     if (this.mode !== 'ONLINE_1V1') {
       const weatherSpec = WEATHER_SPECS[this.weatherCondition];
@@ -1668,7 +1675,7 @@ export class Sonko3DGameEngine {
 
     this.phase = 'ROUND_CLEAR';
     this.phaseTimer = 0.8;
-    this.statusBanner = `Square cleared! Next target: Square ${nextTarget}`;
+    this.statusBanner = `Square cleared! Keep going — toss into Square ${nextTarget}`;
     sonkoAudio.playRoundClear();
     this.pushHud(true);
   }
@@ -1795,6 +1802,7 @@ export class Sonko3DGameEngine {
               lineTol
             );
             if (res.status === 'CLAIMED' && res.squareId !== null) {
+              this.lastClaimSucceeded = true;
               this.houses[res.squareId] = activePlayer.teamId;
               activePlayer.housesOwned.push(res.squareId);
               activePlayer.score += 180;
@@ -1808,7 +1816,7 @@ export class Sonko3DGameEngine {
                 this.stoneY - 0.04,
                 '#86EFAC'
               );
-              this.statusBanner = `${activePlayer.name} claimed Square ${res.squareId} as a House!`;
+              this.statusBanner = `${activePlayer.name} claimed Square ${res.squareId} as a House! Keep playing!`;
               const activeSlot = this.getSlotForPlayer(this.activePlayerIndex);
               this.setSlotEmotion(activeSlot, 'cheer', 2.4, 'SIDELINE_CHEER');
               sonkoVoice.speakEvent(activeSlot, 'HOUSE_CLAIM', 'cheer', { priority: 'high' });
@@ -1816,9 +1824,10 @@ export class Sonko3DGameEngine {
                 sonkoOnline.sendTossResult('CLAIM_SUCCESS', res.squareId);
               }
             } else {
+              this.lastClaimSucceeded = false;
               sonkoAudio.playFoul();
               this.addCallout('NO HOUSE CLAIMED', this.stoneX, this.stoneY - 0.04, '#FCA5A5');
-              this.statusBanner = `No House claimed (${res.status.replace('_', ' ').toLowerCase()})`;
+              this.statusBanner = `Missed House claim (${res.status.replace('_', ' ').toLowerCase()}) — turn passes`;
               const activeSlot = this.getSlotForPlayer(this.activePlayerIndex);
               this.setSlotEmotion(activeSlot, 'annoyed', 1.6, 'EMOTE_ANNOYED');
               sonkoVoice.speakEvent(activeSlot, 'ANNOYED', 'annoyed', { priority: 'normal' });
@@ -1833,11 +1842,13 @@ export class Sonko3DGameEngine {
               return;
             }
 
+            this.pendingClaimEnd = true;
+
             if (this.mode === 'ONLINE_1V1') {
               this.phase = 'ROUND_CLEAR';
               this.phaseTimer = 999;
               if (this.activePlayerIndex === this.onlineLocalSlot) {
-                sonkoOnline.sendTurnEnd('CLAIM_COMPLETE');
+                sonkoOnline.sendTurnEnd('CLAIM_COMPLETE', undefined, this.lastClaimSucceeded);
               }
               this.pushHud(true);
               return;
@@ -1908,7 +1919,9 @@ export class Sonko3DGameEngine {
             const reason =
               evalRes.status === 'LINE_FOUL'
                 ? 'Stone touched chalk line!'
-                : `Missed Square ${activePlayer.targetSquare}!`;
+                : evalRes.landedSquareId !== null && evalRes.landedSquareId !== activePlayer.targetSquare
+                  ? `Tossed into wrong square (Square ${evalRes.landedSquareId})!`
+                  : `Missed Square ${activePlayer.targetSquare}!`;
             this.triggerFoul(reason, evalRes.landedSquareId);
           }
         }
@@ -1968,7 +1981,7 @@ export class Sonko3DGameEngine {
         }
 
         if (this.balance <= 0) {
-          this.triggerFoul('Lost balance on one foot!');
+          this.triggerFoul('Put both feet down on a 1-foot square!');
           return;
         }
         if (this.balance < 45 && this.time - this.lastWobbleCallAt > 4.5) {
@@ -2125,6 +2138,17 @@ export class Sonko3DGameEngine {
     if (this.phase === 'ROUND_CLEAR') {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0 && this.mode !== 'ONLINE_1V1') {
+        if (this.pendingClaimEnd) {
+          this.pendingClaimEnd = false;
+          if (this.lastClaimSucceeded) {
+            this.resetTurnToBaseline('TOSS_AIM');
+            this.pushHud(true);
+          } else {
+            this.advanceToNextPlayer();
+          }
+          return;
+        }
+
         const midHouseTrigger = this.courtSize === 10 ? 6 : 4;
         const teamHousesCount = Object.values(this.houses).filter(
           (owner) => owner === activePlayer.teamId
@@ -2138,10 +2162,10 @@ export class Sonko3DGameEngine {
 
         if (justEarnedMidHouse || justFinishedSolo) {
           this.resetTurnToBaseline('CLAIM_AIM');
-          this.pushHud(true);
         } else {
-          this.advanceToNextPlayer();
+          this.resetTurnToBaseline('TOSS_AIM');
         }
+        this.pushHud(true);
       }
     }
   }

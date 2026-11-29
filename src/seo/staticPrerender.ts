@@ -133,7 +133,7 @@ export function renderStaticRootMarkup(route: AppRoute): string {
       return renderShell({
         activeRoute: '/play',
         eyebrow: 'Interactive 3D Courtyard',
-        heading: 'Play Sonko — 3D Ugandan Courtyard Hopscotch',
+        heading: 'Sonko',
         intro:
           'Step onto the sunlit red murram court directly in your browser. Choose Solo Practice, VS Bot, 2-Player Local, 2v2 Teams, or Online 1v1 live rooms across five Ugandan venues.',
         bodyHtml: `

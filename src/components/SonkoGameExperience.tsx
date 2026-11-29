@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Crosshair,
   Pause,
@@ -27,6 +33,7 @@ import { AdSimulatorModal } from './AdSimulatorModal';
 import { CharacterCustomizerModal } from './CharacterCustomizerModal';
 import { ConsentBanner } from './ConsentBanner';
 import { CourtyardStallModal, CowrieIcon } from './CourtyardStallModal';
+import { GameLoadingScreen } from './GameLoadingScreen';
 import {
   DailyStreakModal,
   JustClaimedDailyInfo,
@@ -48,6 +55,7 @@ import {
   UgandanCompoundHandle,
   UgandanCompoundViewport,
 } from './UgandanCompoundViewport';
+import { SceneLoadProgress } from '../scene3d/assetProgress';
 import { useDeviceTilt } from '../hooks/useDeviceTilt';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { adService, applyAdConsentPreference } from '../game/adService';
@@ -190,6 +198,10 @@ const ALL_INSPECT_CAMERAS: Array<{ id: CompoundCameraPreset; label: string }> = 
   { id: 'lobby_world', label: 'Wide Yard' },
   { id: 'characters', label: 'Cast Lineup' },
   { id: 'courtyard', label: 'Courtyard' },
+  { id: 'gate_path', label: 'Gate Trail' },
+  { id: 'east_clearing', label: 'East Clearing' },
+  { id: 'forest_ridge', label: 'Forest Ridge' },
+  { id: 'far_overlook', label: 'Far Hills' },
   { id: 'play', label: 'Dynamic' },
   { id: 'eye_view', label: 'Eye View' },
   { id: 'aim_target', label: 'Aim Focus' },
@@ -229,6 +241,7 @@ export function SonkoGameExperience() {
   settingsRef.current = settings;
   const [muted, setMuted] = useState(false);
   const [titlePeekMode, setTitlePeekMode] = useState(false);
+  const [roamPlayingMode, setRoamPlayingMode] = useState(false);
   const [lobbyTab, setLobbyTab] = useState<LobbyTabId>('HOME');
   const lobbyTabRef = useRef<LobbyTabId>('HOME');
   lobbyTabRef.current = lobbyTab;
@@ -248,11 +261,19 @@ export function SonkoGameExperience() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [studioAvailable, setStudioAvailable] = useState(false);
   const [arrivalPlaying, setArrivalPlaying] = useState(false);
+  const [sceneLoading, setSceneLoading] = useState(true);
+  const [loadProgress, setLoadProgress] = useState<SceneLoadProgress>({
+    progress: 4,
+    stageLabel: 'Preparing Courtyard...',
+    loadedItems: 0,
+    totalItems: 1,
+  });
   const [toastAchievements, setToastAchievements] = useState<AchievementSpec[]>([]);
   const [lastMatchBadges, setLastMatchBadges] = useState<AchievementSpec[]>([]);
   const [lastMatchMission, setLastMatchMission] = useState<DailyMissionSpec | null>(null);
   const lastLiveMilestoneRef = useRef<string>('');
   const dailyCheckDoneRef = useRef(false);
+  const autoDailyOpenedRef = useRef(false);
   const toastTimersRef = useRef<number[]>([]);
 
   // Online 1v1 & Global Leaderboard identity state
@@ -464,9 +485,23 @@ export function SonkoGameExperience() {
     );
     if (claimedPayload) {
       setJustClaimedDaily(claimedPayload);
-      setDailyStreakOpen(true);
     }
   }, [updateProgression]);
+
+  useEffect(() => {
+    if (!sceneLoading && justClaimedDaily && !autoDailyOpenedRef.current) {
+      autoDailyOpenedRef.current = true;
+      setDailyStreakOpen(true);
+    }
+  }, [sceneLoading, justClaimedDaily]);
+
+  const handleSceneLoadProgress = useCallback((info: SceneLoadProgress) => {
+    setLoadProgress(info);
+  }, []);
+
+  const handleSceneReady = useCallback(() => {
+    setSceneLoading(false);
+  }, []);
 
   // Preload ad provider adapter & hydrate server monetization state
   useEffect(() => {
@@ -887,6 +922,7 @@ export function SonkoGameExperience() {
     setSelectedMode(mode);
     setQuickMatchOpen(false);
     setTitlePeekMode(false);
+    setRoamPlayingMode(false);
     const cam = settingsRef.current.defaultCamera;
     setMatchCamera(cam);
     compoundRef.current?.startGame(
@@ -904,6 +940,7 @@ export function SonkoGameExperience() {
       setSelectedMode('VS_BOT');
       setTourOpen(false);
       setTitlePeekMode(false);
+      setRoamPlayingMode(false);
       const cam = settingsRef.current.defaultCamera;
       setMatchCamera(cam);
       compoundRef.current?.startGame('VS_BOT', selectedDifficulty, selectedCourtSize, venueId);
@@ -1024,6 +1061,22 @@ export function SonkoGameExperience() {
     setMatchCamera(nextCam);
     compoundRef.current?.setCameraPreset(nextCam);
   }, []);
+
+  useEffect(() => {
+    if (hud.screen !== 'PLAYING' && roamPlayingMode) {
+      setRoamPlayingMode(false);
+    }
+  }, [hud.screen, roamPlayingMode]);
+
+  useEffect(() => {
+    const exploring =
+      (hud.screen === 'TITLE_MENU' && titlePeekMode) ||
+      (hud.screen === 'PLAYING' && roamPlayingMode);
+    compoundRef.current?.setOpenWorldRoam(exploring);
+    if (!exploring) {
+      compoundRef.current?.setRoamPadVector(0, 0, 0);
+    }
+  }, [hud.screen, titlePeekMode, roamPlayingMode]);
 
   const wasWardrobeInspectingRef = useRef(false);
   useEffect(() => {
@@ -1214,7 +1267,7 @@ export function SonkoGameExperience() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0B0908] text-[#FAF3E8]">
-      <h1 className="sr-only">Play Sonko — 3D Ugandan Courtyard Hopscotch</h1>
+      <h1 className="sr-only">Sonko</h1>
       {/* Unified Full-Viewport 3D Ugandan Compound & Game Engine */}
       <UgandanCompoundViewport
         ref={compoundRef}
@@ -1248,6 +1301,14 @@ export function SonkoGameExperience() {
         previewCourtSize={selectedCourtSize}
         onHudChange={handleHudChange}
         onMatchComplete={handleMatchComplete}
+        onLoadProgress={handleSceneLoadProgress}
+        onReady={handleSceneReady}
+      />
+
+      <GameLoadingScreen
+        progress={loadProgress.progress}
+        stageLabel={loadProgress.stageLabel}
+        visible={sceneLoading}
       />
 
       {/* EQUATORIAL STAGE 3D GAME LOBBY (HOME · PLAY · COMPETE · WORLD · SOCIAL) */}
@@ -1289,59 +1350,153 @@ export function SonkoGameExperience() {
           />
 
           {titlePeekMode ? (
-            /* Inspect Full 3D Yard Mode: unobstructed view with quick World & Camera selector bars */
-            <div className="flex-1 flex flex-col items-center justify-end gap-2 px-4 pb-16 md:pb-6 pointer-events-none">
-              <div
-                role="group"
-                aria-label="Inspect 3D world places"
-                className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-3xl shadow-xl`}
-              >
-                <span className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-amber-300">
-                  <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Worlds</span>
-                </span>
-                {WORLD_PLACES.map((pl) => (
-                  <button
-                    key={pl.id}
-                    type="button"
-                    onClick={() => handleSelectPlace(pl.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      selectedPlace === pl.id
-                        ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
-                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {pl.shortName}
-                  </button>
-                ))}
-              </div>
+            /* Explore Open-World Mode: unobstructed view with On-Screen Roam Pad + Keyboard Hints + World & Area Camera bars */
+            <div className="flex-1 flex flex-col justify-end gap-2 px-4 pb-16 md:pb-6 pointer-events-none">
+              <div className="w-full flex flex-col md:flex-row items-center md:items-end justify-between gap-2.5">
+                {/* On-Screen Roam Walk Pad (mouse & touch friendly alongside WASD/Arrows) */}
+                <div
+                  role="group"
+                  aria-label="Walk around open world"
+                  className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-2 flex items-center gap-2 shadow-xl`}
+                >
+                  <div className="grid grid-cols-3 gap-1">
+                    <div />
+                    <button
+                      type="button"
+                      aria-label="Walk forward (W / Up Arrow)"
+                      onPointerDown={() => compoundRef.current?.setRoamPadVector(1, 0, 0)}
+                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                    >
+                      <ArrowUp className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <div />
+                    <button
+                      type="button"
+                      aria-label="Strafe left (A / Left Arrow)"
+                      onPointerDown={() => compoundRef.current?.setRoamPadVector(0, -1, 0)}
+                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                    >
+                      <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Walk backward (S / Down Arrow)"
+                      onPointerDown={() => compoundRef.current?.setRoamPadVector(-1, 0, 0)}
+                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                    >
+                      <ArrowDown className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Strafe right (D / Right Arrow)"
+                      onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 1, 0)}
+                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                    >
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      aria-label="Rise camera (E)"
+                      title="Climb / Rise (E)"
+                      onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, 1)}
+                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                    >
+                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Lower camera (Q)"
+                      title="Lower (Q)"
+                      onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, -1)}
+                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                      className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                    >
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
 
-              <div
-                role="group"
-                aria-label="Inspect 3D courtyard cameras"
-                className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-3xl shadow-xl`}
-              >
-                <span className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-amber-300">
-                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Cameras</span>
-                </span>
-                {ALL_INSPECT_CAMERAS.map((cam) => (
-                  <button
-                    key={cam.id}
-                    type="button"
-                    onClick={() => {
-                      setMatchCamera(cam.id);
-                      compoundRef.current?.setCameraPreset(cam.id);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      matchCamera === cam.id
-                        ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
-                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
-                    }`}
+                {/* Center Controls Hint + World/Areas Stacks */}
+                <div className="flex-1 flex flex-col items-center gap-2">
+                  <div
+                    className={`pointer-events-none ${UI_SURFACE.bar} border ${UI_BORDER.subtle} rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-[#E5D3BE]/90 shadow-lg text-center`}
                   >
-                    {cam.label}
-                  </button>
-                ))}
+                    Drag to look · <span className="text-amber-300 font-semibold">WASD / Arrows</span> or Pad to wander ·{' '}
+                    <span className="text-amber-300 font-semibold">Shift</span> sprint · Scroll zoom
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Inspect 3D world places"
+                    className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-3xl shadow-xl`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-amber-300">
+                      <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Worlds</span>
+                    </span>
+                    {WORLD_PLACES.map((pl) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        onClick={() => handleSelectPlace(pl.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                          selectedPlace === pl.id
+                            ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
+                            : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        {pl.shortName}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Inspect 3D courtyard and open-world areas"
+                    className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-4xl shadow-xl`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-amber-300">
+                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Areas</span>
+                    </span>
+                    {ALL_INSPECT_CAMERAS.map((cam) => (
+                      <button
+                        key={cam.id}
+                        type="button"
+                        onClick={() => {
+                          setMatchCamera(cam.id);
+                          compoundRef.current?.setCameraPreset(cam.id);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                          matchCamera === cam.id
+                            ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
+                            : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        {cam.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           ) : lobbyTab === 'HOME' ? (
@@ -1363,6 +1518,11 @@ export function SonkoGameExperience() {
               onOpenWardrobe={() => setCustomizerOpen(true)}
               onOpenOnlineLobby={handleOpenOnlineLobby}
               onOpenTour={() => setTourOpen(true)}
+              onExploreWorld={() => {
+                setTitlePeekMode(true);
+                setMatchCamera('gate_path');
+                compoundRef.current?.setCameraPreset('gate_path');
+              }}
               onNavigateTab={handleSelectLobbyTab}
             />
           ) : (
@@ -1441,8 +1601,149 @@ export function SonkoGameExperience() {
         </section>
       )}
 
+      {/* ACTIVE PLAYING HUD (or Open-World Roam Overlay when toggled mid-match) */}
+      {hud.screen === 'PLAYING' && roamPlayingMode && (
+        <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+          <div className="flex items-start justify-end gap-2 pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => setRoamPlayingMode(false)}
+              className={`min-h-[40px] px-3.5 flex items-center gap-1.5 rounded-xl text-xs font-semibold cursor-pointer ${UI_CONTROL.primaryCta}`}
+            >
+              <PlayCircle className="w-4 h-4" aria-hidden="true" />
+              <span>Back to Match</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => compoundRef.current?.pauseGame()}
+              aria-label="Pause game"
+              className={`min-w-[40px] min-h-[40px] px-3 flex items-center gap-1.5 rounded-xl ${UI_SURFACE.hudGlass} hover:bg-white/[0.14] border border-white/14 text-xs font-medium text-[#FAF3E8] transition-colors cursor-pointer`}
+            >
+              <Pause className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Pause</span>
+            </button>
+          </div>
+
+          <div className="w-full flex flex-col md:flex-row items-center md:items-end justify-between gap-2.5">
+            <div
+              role="group"
+              aria-label="Walk around open world"
+              className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-2 flex items-center gap-2 shadow-xl`}
+            >
+              <div className="grid grid-cols-3 gap-1">
+                <div />
+                <button
+                  type="button"
+                  aria-label="Walk forward (W / Up Arrow)"
+                  onPointerDown={() => compoundRef.current?.setRoamPadVector(1, 0, 0)}
+                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                >
+                  <ArrowUp className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <div />
+                <button
+                  type="button"
+                  aria-label="Strafe left (A / Left Arrow)"
+                  onPointerDown={() => compoundRef.current?.setRoamPadVector(0, -1, 0)}
+                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Walk backward (S / Down Arrow)"
+                  onPointerDown={() => compoundRef.current?.setRoamPadVector(-1, 0, 0)}
+                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                >
+                  <ArrowDown className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Strafe right (D / Right Arrow)"
+                  onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 1, 0)}
+                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  className="w-9 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-[#FAF3E8] cursor-pointer select-none"
+                >
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  aria-label="Rise camera (E)"
+                  onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, 1)}
+                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                >
+                  <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Lower camera (Q)"
+                  onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, -1)}
+                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                  className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                >
+                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 flex flex-col items-center gap-2">
+              <div
+                className={`pointer-events-none ${UI_SURFACE.bar} border ${UI_BORDER.subtle} rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-[#E5D3BE]/90 shadow-lg text-center`}
+              >
+                Open-World Explore · Drag to look · <span className="text-amber-300 font-semibold">WASD / Arrows</span> or Pad to wander
+              </div>
+              <div
+                role="group"
+                aria-label="Explore open-world areas"
+                className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-2xl p-1.5 flex items-center gap-1 flex-wrap justify-center max-w-4xl shadow-xl`}
+              >
+                <span className="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium text-amber-300">
+                  <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Areas</span>
+                </span>
+                {ALL_INSPECT_CAMERAS.map((cam) => (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    onClick={() => {
+                      setMatchCamera(cam.id);
+                      compoundRef.current?.setCameraPreset(cam.id);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      matchCamera === cam.id
+                        ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
+                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {cam.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ACTIVE PLAYING HUD (Premium minimal player avatar + count top bar) */}
-      {hud.screen === 'PLAYING' && (
+      {hud.screen === 'PLAYING' && !roamPlayingMode && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
           {/* Top Perimeter Clusters */}
           <div className="flex items-start justify-between gap-3">
@@ -1622,6 +1923,21 @@ export function SonkoGameExperience() {
                   )}
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setRoamPlayingMode(true);
+                  setMatchCamera('gate_path');
+                  compoundRef.current?.setCameraPreset('gate_path');
+                }}
+                aria-label="Explore Open World"
+                title="Wander Open World (WASD / Drag)"
+                className={`min-w-[42px] min-h-[42px] px-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/18 hover:bg-amber-500/28 border border-amber-400/45 text-xs font-semibold text-amber-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400`}
+              >
+                <Compass className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                <span className="hidden sm:inline">Roam</span>
+              </button>
 
               <button
                 type="button"

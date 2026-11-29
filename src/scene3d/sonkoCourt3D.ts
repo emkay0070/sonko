@@ -95,6 +95,7 @@ export class SonkoCourt3D {
   private courtPadRimMesh: THREE.Mesh;
   private courtPadBaseColorHex = '#9c785c';
   private padTex: THREE.Texture;
+  public readonly padTexReady: Promise<void>;
 
   // Dynamic chalk pitch canvas
   private chalkCanvas: HTMLCanvasElement;
@@ -132,7 +133,9 @@ export class SonkoCourt3D {
   private dummy = new THREE.Object3D();
 
   // Night lanterns & fireflies (Ndere)
+  private activePlace: WorldPlaceId = 'kampala_compound';
   private nightGroup = new THREE.Group();
+  private nightLanternRigGroup = new THREE.Group();
   private lanternLights: THREE.PointLight[] = [];
   private fireflyGeo: THREE.BufferGeometry;
   private fireflyPhase = new Float32Array(FIREFLY_COUNT);
@@ -160,14 +163,24 @@ export class SonkoCourt3D {
     this.weatherTextures = createWeatherTextureBundle(maxAnisotropy);
 
     // 0. Textured Court Arena Pad (uses uploaded ground/veranda surface texture)
-    this.padTex = new THREE.TextureLoader().load('/assets/textures/veranda_surface.jpg', (t) => {
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(1.8, 4.2);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
-      t.needsUpdate = true;
+    let resolvePadTex!: () => void;
+    this.padTexReady = new Promise<void>((res) => {
+      resolvePadTex = res;
     });
+    this.padTex = new THREE.TextureLoader().load(
+      '/assets/textures/veranda_surface.jpg',
+      (t) => {
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(1.8, 4.2);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
+        t.needsUpdate = true;
+        resolvePadTex();
+      },
+      undefined,
+      () => resolvePadTex()
+    );
     const padAlphaCanvas = document.createElement('canvas');
     padAlphaCanvas.width = 256;
     padAlphaCanvas.height = 512;
@@ -437,6 +450,8 @@ export class SonkoCourt3D {
 
     // 6. Ndere Night Lanterns & Fireflies
     this.nightGroup.name = 'NdereLanternsAndFireflies';
+    this.nightLanternRigGroup.name = 'CourtVenueNightLanternRig';
+    this.nightGroup.add(this.nightLanternRigGroup);
     const lanternPositions: Array<[number, number, number]> = [
       [-1.7, 1.55, 2.5],
       [2.1, 1.55, 0.2],
@@ -456,16 +471,16 @@ export class SonkoCourt3D {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, ly, 8), postMat);
         const gy = groundHeightAt(lx, lz);
         pole.position.set(lx, gy + ly * 0.5, lz);
-        this.nightGroup.add(pole);
+        this.nightLanternRigGroup.add(pole);
       }
       const gy = groundHeightAt(lx, lz);
       const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.14, 10), bulbMat);
       bulb.position.set(lx, gy + ly, lz);
-      this.nightGroup.add(bulb);
+      this.nightLanternRigGroup.add(bulb);
 
       const ptLight = new THREE.PointLight('#ffb74d', 3.4, 9.5, 1.7);
       ptLight.position.set(lx, gy + ly, lz);
-      this.nightGroup.add(ptLight);
+      this.nightLanternRigGroup.add(ptLight);
       this.lanternLights.push(ptLight);
     });
 
@@ -546,21 +561,10 @@ export class SonkoCourt3D {
   }
 
   public setWorldPlace(place: WorldPlaceId) {
-    if (place === 'kampala_compound' || place === 'entebbe_lakeside' || place === 'primary_schoolyard') {
-      this.courtPadMesh.visible = false;
-      this.courtPadRimMesh.visible = false;
-      return;
-    }
-
-    this.courtPadMesh.visible = true;
-    this.courtPadRimMesh.visible = true;
-    if (place === 'trading_centre') {
-      this.courtPadBaseColorHex = '#8f6850';
-    } else if (place === 'ndere_festival') {
-      this.courtPadBaseColorHex = '#643c2c';
-    }
-    this.courtPadMat.color.set(this.courtPadBaseColorHex);
-    this.courtPadMat.needsUpdate = true;
+    this.activePlace = place;
+    // All 5 worlds now provide full seamless PBR ground meshes so chalk renders directly on earth/sand/murram
+    this.courtPadMesh.visible = false;
+    this.courtPadRimMesh.visible = false;
   }
 
   public setCustomStoneModel(normalizedStone: THREE.Object3D | null) {
@@ -914,7 +918,11 @@ export class SonkoCourt3D {
     }
 
     // 2. Venue Night Lanterns/Fireflies & Dynamic Weather Rain + Splash Rings
-    this.nightGroup.visible = state.venue === 'ndere_night';
+    const isNightAtmosphere = state.venue === 'ndere_night' || this.activePlace === 'ndere_festival';
+    this.nightGroup.visible = isNightAtmosphere;
+    // Ndere Festival world provides its own perimeter catenary lanterns & campfire light budget
+    this.nightLanternRigGroup.visible =
+      state.venue === 'ndere_night' && this.activePlace !== 'ndere_festival';
     if (this.nightGroup.visible) {
       const fAttr = this.fireflyGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < FIREFLY_COUNT; i++) {
@@ -923,8 +931,10 @@ export class SonkoCourt3D {
         fAttr.setY(i, 0.65 + Math.sin(elapsed * 1.9 + ph) * 0.35 + ((i * 5) % 9) * 0.14);
       }
       fAttr.needsUpdate = true;
-      for (let i = 0; i < this.lanternLights.length; i++) {
-        this.lanternLights[i].intensity = 3.2 + Math.sin(elapsed * 6.5 + i * 1.7) * 0.25;
+      if (this.nightLanternRigGroup.visible) {
+        for (let i = 0; i < this.lanternLights.length; i++) {
+          this.lanternLights[i].intensity = 3.2 + Math.sin(elapsed * 6.5 + i * 1.7) * 0.25;
+        }
       }
     }
 

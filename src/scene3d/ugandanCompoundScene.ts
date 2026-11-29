@@ -24,6 +24,7 @@ import {
 } from '../game/types';
 import { WEATHER_SPECS } from '../game/weather';
 import { CHARACTER_SLOTS, ChildStyle } from './characters';
+import { SceneLoadProgress, SceneLoadTracker } from './assetProgress';
 import { buildCompoundArchitecture } from './compoundArchitecture';
 import {
   disposeLoadedModel,
@@ -70,7 +71,11 @@ export type CompoundCameraPreset =
   | 'characters'
   | 'ground_low'
   | 'veranda'
-  | 'overhead';
+  | 'overhead'
+  | 'gate_path'
+  | 'east_clearing'
+  | 'forest_ridge'
+  | 'far_overlook';
 export type DaylightPreset = 'auto' | 'morning' | 'midday' | 'golden' | 'night';
 export type { CharacterViewportPose, ModelSlotId, SpeechState };
 
@@ -151,6 +156,22 @@ const CAMERA_PRESETS: Record<CompoundCameraPreset, CameraWaypoint> = {
   overhead: {
     pos: [6.8, 10.5, 9.8],
     lookAt: [-0.5, 0.4, -0.8],
+  },
+  gate_path: {
+    pos: [5.4, 1.75, 3.85],
+    lookAt: [15.5, 1.05, 4.45],
+  },
+  east_clearing: {
+    pos: [12.4, 2.05, 7.6],
+    lookAt: [17.0, 1.15, 4.1],
+  },
+  forest_ridge: {
+    pos: [-14.2, 5.4, -14.8],
+    lookAt: [1.5, 1.2, 0.5],
+  },
+  far_overlook: {
+    pos: [24.5, 4.6, 12.2],
+    lookAt: [2.5, 1.4, 1.0],
   },
 };
 
@@ -321,6 +342,10 @@ const _hitPoint = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _weatherFogTarget = new THREE.Color('#84949f');
 const _weatherSunTarget = new THREE.Color('#d2e1ed');
+const _navForward = new THREE.Vector3();
+const _navRight = new THREE.Vector3();
+const _navMove = new THREE.Vector3();
+const _navUp = new THREE.Vector3(0, 1, 0);
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -371,6 +396,8 @@ export interface UgandanCompoundController {
   triggerArrivalSequence: () => boolean;
   skipArrivalSequence: () => void;
   isArrivalPlaying: () => boolean;
+  setOpenWorldRoam: (enabled: boolean) => void;
+  setRoamPadVector: (fwd: number, right: number, vert?: number) => void;
   dispose: () => void;
 }
 
@@ -386,6 +413,7 @@ export interface MountCompoundOptions {
     meta?: { mode: PlayMode; difficulty: Difficulty }
   ) => void;
   onArrivalStateChange?: (playing: boolean) => void;
+  onLoadProgress?: (info: SceneLoadProgress) => void;
   onReady?: () => void;
 }
 
@@ -393,6 +421,16 @@ export function mountUgandanCompoundScene(
   container: HTMLElement,
   options: MountCompoundOptions
 ): UgandanCompoundController {
+  const loadTracker = new SceneLoadTracker(options.onLoadProgress, options.onReady);
+  loadTracker.registerTask('veranda_tex', 'Painting Courtyard Surfaces...', 1.2);
+  loadTracker.registerTask('court_tex', 'Chalking Murram Court...', 1.0);
+  loadTracker.registerTask('distant_trees', 'Planting Perimeter Trees...', 1.5);
+  loadTracker.registerTask('compound_bicycle', 'Setting Compound Props...', 1.0);
+  loadTracker.registerTask('pine_forest', 'Planting Perimeter Grove...', 1.2);
+  loadTracker.registerTask('kampala_extras', 'Populating Courtyard Life...', 1.2);
+  loadTracker.registerTask('custom_slots', 'Loading Player Characters...', 2.0);
+  loadTracker.registerTask('shader_compile', 'Warming Courtyard Lighting...', 1.0);
+
   const isSoftwareGl = detectSoftwareWebGL();
   const width = Math.max(1, container.clientWidth);
   const height = Math.max(1, container.clientHeight);
@@ -419,6 +457,8 @@ export function mountUgandanCompoundScene(
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
+  renderer.domElement.style.outline = 'none';
+  renderer.domElement.tabIndex = 0;
   container.appendChild(renderer.domElement);
 
   // Floating 3D-projected callout overlay layer (zero React state churn)
@@ -445,7 +485,7 @@ export function mountUgandanCompoundScene(
   controls.dampingFactor = 0.06;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.minDistance = 0.85;
-  controls.maxDistance = 26;
+  controls.maxDistance = 68;
   controls.update();
 
   // Studio + Equatorial Sky Environment Reflections
@@ -475,11 +515,11 @@ export function mountUgandanCompoundScene(
   sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
   sunLight.shadow.mapSize.set(isSoftwareGl ? 1024 : 2048, isSoftwareGl ? 1024 : 2048);
   sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 45;
-  sunLight.shadow.camera.left = -11;
-  sunLight.shadow.camera.right = 11;
-  sunLight.shadow.camera.top = 11;
-  sunLight.shadow.camera.bottom = -11;
+  sunLight.shadow.camera.far = 56;
+  sunLight.shadow.camera.left = -16;
+  sunLight.shadow.camera.right = 16;
+  sunLight.shadow.camera.top = 16;
+  sunLight.shadow.camera.bottom = -16;
   sunLight.shadow.bias = -0.00035;
   sunLight.shadow.normalBias = 0.018;
   sunLight.shadow.radius = 2.5;
@@ -512,13 +552,18 @@ export function mountUgandanCompoundScene(
   const archGroup = buildCompoundArchitecture(textures, maxAniso);
   worldGroup.add(archGroup);
 
-  const vegetation = buildUgandanVegetation(textures);
+  const vegetation = buildUgandanVegetation(textures, {
+    isSoftwareGl,
+    shadowsEnabled: shadowsEnabledSetting,
+    maxAnisotropy: maxAniso,
+  });
   worldGroup.add(vegetation.group);
 
   const pineForest = buildPineForestSurroundings({
     isSoftwareGl,
     shadowsEnabled: () => shadowsEnabledSetting,
     maxAnisotropy: maxAniso,
+    textures,
   });
   worldGroup.add(pineForest.group);
 
@@ -571,6 +616,37 @@ export function mountUgandanCompoundScene(
   // Pure GLB Character Rig & Kinematics Controller (Zero Procedural Dummies!)
   const glbChars = new GLBCharacterController(textures, isSoftwareGl);
   worldGroup.add(glbChars.group);
+
+  const verandaTexPromise =
+    (archGroup.userData.__verandaReadyPromise as Promise<void> | undefined) ?? Promise.resolve();
+  const initialAssetPromises: Promise<unknown>[] = [
+    loadTracker.trackPromise('veranda_tex', 'Painting Courtyard Surfaces...', verandaTexPromise, 1.2),
+    loadTracker.trackPromise('court_tex', 'Chalking Murram Court...', court3D.padTexReady, 1.0),
+    loadTracker.trackPromise(
+      'distant_trees',
+      'Planting Perimeter Trees...',
+      distantWorld.readyPromise,
+      1.5
+    ),
+    loadTracker.trackPromise(
+      'compound_bicycle',
+      'Setting Compound Props...',
+      compoundProps.readyPromise,
+      1.4
+    ),
+    loadTracker.trackPromise(
+      'pine_forest',
+      'Streaming Surrounding Forest...',
+      pineForest.readyPromise,
+      3.5
+    ),
+    loadTracker.trackPromise(
+      'kampala_extras',
+      'Populating Courtyard Life...',
+      worldEnvs.readyPromise,
+      2.2
+    ),
+  ];
 
   scene.add(worldGroup);
 
@@ -752,18 +828,21 @@ export function mountUgandanCompoundScene(
 
   const syncVenueAtmosphere = () => {
     const venue = engine.getActiveVenue();
+    const isNdere = currentWorldPlace === 'ndere_festival';
     const isEntebbe = venue === 'entebbe_sand' || currentWorldPlace === 'entebbe_lakeside';
     const isSchoolyard = currentWorldPlace === 'primary_schoolyard';
     const isLobby = engine.getScreen() === 'TITLE_MENU';
     const key: AtmosphereKey =
       daylightOverride === 'auto'
-        ? isEntebbe
-          ? 'lakeside'
-          : isLobby && (venue === 'kampala_murram' || isSchoolyard)
-            ? 'afternoon'
-            : isSchoolyard
-              ? 'morning'
-              : venueToAtmosphere(venue)
+        ? isNdere
+          ? 'night'
+          : isEntebbe
+            ? 'lakeside'
+            : isLobby && (venue === 'kampala_murram' || isSchoolyard)
+              ? 'afternoon'
+              : isSchoolyard
+                ? 'morning'
+                : venueToAtmosphere(venue)
         : daylightOverride;
     applyAtmosphere(key);
   };
@@ -786,6 +865,7 @@ export function mountUgandanCompoundScene(
 
     renderer.shadowMap.enabled = !isSoftwareGl && shadowsEnabledSetting;
     sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
+    vegetation.setShadowsEnabled(shadowsEnabledSetting);
     pineForest.setShadowsEnabled(shadowsEnabledSetting);
     compoundProps.setShadowsEnabled(shadowsEnabledSetting);
     distantWorld.setShadowsEnabled(shadowsEnabledSetting);
@@ -813,6 +893,10 @@ export function mountUgandanCompoundScene(
   let activePreset: CompoundCameraPreset = 'lobby_home';
   let transitioningCamera = false;
   let userManualOrbit = false;
+  let openWorldRoam = false;
+  let roamPadFwd = 0;
+  let roamPadRight = 0;
+  let roamPadVert = 0;
   let prevScreen = engine.getScreen();
   let prevPhase = engine.getPhase();
   let desiredFov = 45;
@@ -867,6 +951,30 @@ export function mountUgandanCompoundScene(
     transitioningCamera = true;
   };
 
+  const setOpenWorldRoam = (enabled: boolean) => {
+    openWorldRoam = enabled;
+    roamPadFwd = 0;
+    roamPadRight = 0;
+    roamPadVert = 0;
+    if (enabled) {
+      userManualOrbit = true;
+      transitioningCamera = false;
+      renderer.domElement.focus({ preventScroll: true });
+    } else if (engine.getScreen() === 'PLAYING') {
+      setCameraPreset(preferredPlayCamera);
+    }
+  };
+
+  const setRoamPadVector = (fwd: number, right: number, vert = 0) => {
+    roamPadFwd = THREE.MathUtils.clamp(fwd, -1, 1);
+    roamPadRight = THREE.MathUtils.clamp(right, -1, 1);
+    roamPadVert = THREE.MathUtils.clamp(vert, -1, 1);
+    if (fwd !== 0 || right !== 0 || vert !== 0) {
+      transitioningCamera = false;
+      userManualOrbit = true;
+    }
+  };
+
   const setDaylight = (preset: DaylightPreset) => {
     daylightOverride = preset;
     engine.setWeatherConfig(preset, weatherMode, false);
@@ -891,7 +999,7 @@ export function mountUgandanCompoundScene(
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (worldEnvs.isArrivalPlaying() || engine.isLocalInputLocked()) return;
+    if (openWorldRoam || worldEnvs.isArrivalPlaying() || engine.isLocalInputLocked()) return;
     const norm = getCourtNormFromPointer(e.clientX, e.clientY);
     if (norm) {
       engine.handleCourtPointerMove(norm.nx, norm.ny);
@@ -899,11 +1007,12 @@ export function mountUgandanCompoundScene(
   };
 
   const onPointerDown = (e: PointerEvent) => {
+    renderer.domElement.focus({ preventScroll: true });
     if (worldEnvs.isArrivalPlaying()) {
       if (e.button === 0) skipArrivalSequence();
       return;
     }
-    if (e.button !== 0 || engine.isLocalInputLocked()) return;
+    if (openWorldRoam || e.button !== 0 || engine.isLocalInputLocked()) return;
     const norm = getCourtNormFromPointer(e.clientX, e.clientY);
     if (norm) {
       engine.handleCourtPointerDown(norm.nx, norm.ny);
@@ -916,6 +1025,22 @@ export function mountUgandanCompoundScene(
     if (e.button !== 0) return;
     engine.handleCourtPointerUp();
   };
+
+  const pressedNavKeys = new Set<string>();
+  const NAV_KEYS = new Set([
+    'KeyW',
+    'KeyA',
+    'KeyS',
+    'KeyD',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'KeyQ',
+    'KeyE',
+    'ShiftLeft',
+    'ShiftRight',
+  ]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (
@@ -932,14 +1057,25 @@ export function mountUgandanCompoundScene(
       }
       return;
     }
+    if ((openWorldRoam || engine.getScreen() !== 'PLAYING') && NAV_KEYS.has(e.code)) {
+      pressedNavKeys.add(e.code);
+      transitioningCamera = false;
+      userManualOrbit = true;
+      if (e.code.startsWith('Arrow')) {
+        e.preventDefault();
+      }
+      return;
+    }
     engine.handleKeyDown(e);
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
+    pressedNavKeys.delete(e.code);
     engine.handleKeyUp(e);
   };
 
   const onWindowBlur = () => {
+    pressedNavKeys.clear();
     engine.handleWindowBlur();
   };
 
@@ -1163,8 +1299,8 @@ export function mountUgandanCompoundScene(
       prevPhase = camFocus.phase;
     }
 
-    // Reserve Left Mouse Button & 1-finger tap for aiming/hopping during local PLAYING turns; keep Right-drag & 2-finger orbit
-    const lockOrbitLeft = curScreen === 'PLAYING' && !engine.isLocalInputLocked() && !worldEnvs.isArrivalPlaying();
+    // Reserve Left Mouse Button & 1-finger tap for aiming/hopping during local PLAYING turns unless exploring Open World; keep Right-drag & 2-finger orbit
+    const lockOrbitLeft = !openWorldRoam && curScreen === 'PLAYING' && !engine.isLocalInputLocked() && !worldEnvs.isArrivalPlaying();
     if (lockOrbitLeft) {
       controls.mouseButtons.LEFT = null as unknown as THREE.MOUSE;
       controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
@@ -1263,6 +1399,7 @@ export function mountUgandanCompoundScene(
     fovLambda = 3.2;
     const arrivalCam = worldEnvs.getArrivalCameraTarget();
     const isEyeViewActive =
+      !openWorldRoam &&
       curScreen === 'PLAYING' &&
       activePreset === 'eye_view' &&
       !userManualOrbit &&
@@ -1335,7 +1472,7 @@ export function mountUgandanCompoundScene(
       controls.target.y = THREE.MathUtils.damp(controls.target.y, lookY, 11, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, lookZ, 11, dt);
       transitioningCamera = false;
-    } else if (curScreen === 'PLAYING' && activePreset === 'play' && !transitioningCamera && !userManualOrbit) {
+    } else if (!openWorldRoam && curScreen === 'PLAYING' && activePreset === 'play' && !transitioningCamera && !userManualOrbit) {
       let targetCamX = 0.28 + (camFocus.playerWorldX - 0.25) * 0.25;
       let targetCamY = 3.05;
       let targetCamZ = 5.05 + (camFocus.playerWorldZ - 0.35) * 0.38;
@@ -1468,7 +1605,7 @@ export function mountUgandanCompoundScene(
       controls.target.x = THREE.MathUtils.damp(controls.target.x, targetLookX, lookLambda, dt);
       controls.target.y = THREE.MathUtils.damp(controls.target.y, targetLookY, lookLambda, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, targetLookZ, lookLambda, dt);
-    } else if (curScreen === 'PLAYING' && activePreset === 'aim_target' && !userManualOrbit) {
+    } else if (!openWorldRoam && curScreen === 'PLAYING' && activePreset === 'aim_target' && !userManualOrbit) {
       // Dedicated close-up Aim View slightly offset right of the player so Square 1 & 2 stay unobstructed
       const targetCamX = camFocus.playerWorldX + 0.56 - camFocus.aimAngleOffset * 0.45;
       const targetCamY = 1.98;
@@ -1484,7 +1621,7 @@ export function mountUgandanCompoundScene(
       controls.target.y = THREE.MathUtils.damp(controls.target.y, lookY, 6.0, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, lookZ, 6.0, dt);
       transitioningCamera = false;
-    } else if (curScreen === 'PLAYING' && activePreset === 'top_aim' && !userManualOrbit) {
+    } else if (!openWorldRoam && curScreen === 'PLAYING' && activePreset === 'top_aim' && !userManualOrbit) {
       // Dedicated near-overhead view so chalk boundaries and squares are crystal clear
       const wp = CAMERA_PRESETS.top_aim;
       desiredFov = 43;
@@ -1528,6 +1665,82 @@ export function mountUgandanCompoundScene(
     if (Math.abs(nextFov - camera.fov) > 0.02) {
       camera.fov = nextFov;
       camera.updateProjectionMatrix();
+    }
+
+    // Smooth Open-World Terrain-Following Free-Roam Navigation (WASD / Arrows / Q-E / On-Screen Roam Pad)
+    const canRoamNow = (openWorldRoam || curScreen !== 'PLAYING') && !(arrivalCam && arrivalCam.active);
+    if (
+      canRoamNow &&
+      (pressedNavKeys.size > 0 || roamPadFwd !== 0 || roamPadRight !== 0 || roamPadVert !== 0)
+    ) {
+      let f = roamPadFwd;
+      let s = roamPadRight;
+      let u = roamPadVert;
+      if (pressedNavKeys.has('KeyW') || pressedNavKeys.has('ArrowUp')) f += 1;
+      if (pressedNavKeys.has('KeyS') || pressedNavKeys.has('ArrowDown')) f -= 1;
+      if (pressedNavKeys.has('KeyD') || pressedNavKeys.has('ArrowRight')) s += 1;
+      if (pressedNavKeys.has('KeyA') || pressedNavKeys.has('ArrowLeft')) s -= 1;
+      if (pressedNavKeys.has('KeyE')) u += 1;
+      if (pressedNavKeys.has('KeyQ')) u -= 1;
+
+      f = THREE.MathUtils.clamp(f, -1, 1);
+      s = THREE.MathUtils.clamp(s, -1, 1);
+      u = THREE.MathUtils.clamp(u, -1, 1);
+
+      if (f !== 0 || s !== 0 || u !== 0) {
+        camera.getWorldDirection(_navForward);
+        _navForward.y = 0;
+        if (_navForward.lengthSq() > 1e-6) {
+          _navForward.normalize();
+        } else {
+          _navForward.set(0, 0, -1);
+        }
+        _navRight.crossVectors(_navForward, _navUp).normalize();
+
+        const sprint = pressedNavKeys.has('ShiftLeft') || pressedNavKeys.has('ShiftRight') ? 2.2 : 1.0;
+        const speed = 6.2 * sprint;
+
+        _navMove.set(0, 0, 0);
+        if (f !== 0) _navMove.addScaledVector(_navForward, f);
+        if (s !== 0) _navMove.addScaledVector(_navRight, s);
+        if (_navMove.lengthSq() > 1e-6) {
+          _navMove.normalize().multiplyScalar(speed * dt);
+        }
+
+        const prevGroundY = groundHeightAt(controls.target.x, controls.target.z);
+        let nextTargetX = controls.target.x + _navMove.x;
+        let nextTargetZ = controls.target.z + _navMove.z;
+
+        // Clamp exploration radius to scenic 76m open-world compound + far-world hillside forest
+        const maxExploreR = 76;
+        const distSq = nextTargetX * nextTargetX + nextTargetZ * nextTargetZ;
+        if (distSq > maxExploreR * maxExploreR) {
+          const inv = maxExploreR / Math.sqrt(distSq);
+          nextTargetX *= inv;
+          nextTargetZ *= inv;
+        }
+
+        const dxMoved = nextTargetX - controls.target.x;
+        const dzMoved = nextTargetZ - controls.target.z;
+        const nextGroundY = groundHeightAt(nextTargetX, nextTargetZ);
+        const terrainStepY = nextGroundY - prevGroundY;
+        const vertStep = u * 4.4 * dt;
+
+        controls.target.x = nextTargetX;
+        controls.target.z = nextTargetZ;
+        controls.target.y = THREE.MathUtils.clamp(
+          controls.target.y + terrainStepY + vertStep,
+          nextGroundY + 0.15,
+          nextGroundY + 26.0
+        );
+
+        camera.position.x += dxMoved;
+        camera.position.z += dzMoved;
+        camera.position.y = Math.max(
+          groundHeightAt(camera.position.x, camera.position.z) + 0.45,
+          camera.position.y + terrainStepY + vertStep
+        );
+      }
     }
 
     controls.update();
@@ -1790,7 +2003,7 @@ export function mountUgandanCompoundScene(
   const hydratedBlobUrls: string[] = [];
 
   // Hydrate curated Blender GLB / glTF / ZIP models from server manifest AND IndexedDB fallback
-  void (async () => {
+  const customSlotsPromise = (async () => {
     const loadedSlots = new Set<string>();
     try {
       const res = await fetch('/api/models');
@@ -1864,6 +2077,37 @@ export function mountUgandanCompoundScene(
     }
   })();
 
+  initialAssetPromises.push(
+    loadTracker.trackPromise('custom_slots', 'Loading Player Characters...', customSlotsPromise, 2.0)
+  );
+
+  let loadTimeoutId: number | null = window.setTimeout(() => {
+    if (!disposed) {
+      loadTracker.finish();
+    }
+  }, 14000);
+
+  void Promise.allSettled(initialAssetPromises).then(() => {
+    if (loadTimeoutId !== null) {
+      window.clearTimeout(loadTimeoutId);
+      loadTimeoutId = null;
+    }
+    if (disposed) return;
+    if (!isSoftwareGl) {
+      try {
+        renderer.compile(scene, camera);
+      } catch {
+        // Safe shader pre-warm fallback
+      }
+    }
+    loadTracker.completeTask('shader_compile');
+    requestAnimationFrame(() => {
+      if (!disposed) {
+        loadTracker.finish();
+      }
+    });
+  });
+
   const exportGLB = () =>
     new Promise<Blob>((resolve, reject) => {
       const exporter = new GLTFExporter();
@@ -1883,6 +2127,11 @@ export function mountUgandanCompoundScene(
 
   const dispose = () => {
     disposed = true;
+    if (loadTimeoutId !== null) {
+      window.clearTimeout(loadTimeoutId);
+      loadTimeoutId = null;
+    }
+    loadTracker.dispose();
     delete (window as unknown as { __sonkoPerf?: unknown }).__sonkoPerf;
     for (const u of hydratedBlobUrls) {
       URL.revokeObjectURL(u);
@@ -1906,6 +2155,7 @@ export function mountUgandanCompoundScene(
       for (const t of archExtraTex) t.dispose();
     }
     pineForest.dispose();
+    vegetation.dispose();
     compoundProps.dispose();
     distantWorld.dispose();
     worldEnvs.dispose();
@@ -1963,6 +2213,8 @@ export function mountUgandanCompoundScene(
     triggerArrivalSequence,
     skipArrivalSequence,
     isArrivalPlaying: () => worldEnvs.isArrivalPlaying(),
+    setOpenWorldRoam,
+    setRoamPadVector,
     dispose,
   };
 }

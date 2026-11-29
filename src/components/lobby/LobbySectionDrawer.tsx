@@ -108,6 +108,10 @@ const WORLD_CAMERAS: Array<{ id: CompoundCameraPreset; label: string }> = [
   { id: 'lobby_home', label: 'Hero Stage' },
   { id: 'characters', label: 'Cast Lineup' },
   { id: 'courtyard', label: 'Courtyard' },
+  { id: 'gate_path', label: 'Gate Trail' },
+  { id: 'east_clearing', label: 'East Clearing' },
+  { id: 'forest_ridge', label: 'Forest Ridge' },
+  { id: 'far_overlook', label: 'Far Hills' },
   { id: 'veranda', label: 'Veranda' },
   { id: 'ground_low', label: 'Ground Low' },
   { id: 'overhead', label: 'Overhead' },
@@ -589,9 +593,10 @@ export function LobbySectionDrawer({
                 <button
                   type="button"
                   onClick={onInspectFullYard}
-                  className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
+                  className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryButton}`}
                 >
-                  Inspect Full 3D Yard
+                  <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                  <span>Explore Open World (WASD / Roam)</span>
                 </button>
                 {studioAvailable && (
                   <button

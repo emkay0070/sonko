@@ -376,47 +376,52 @@ export function buildCompoundArchitecture(
 
   // Apply the extracted Playground surface finish ONLY onto the veranda deck, steps & column plinths
   const aniso = Math.min(16, Math.max(1, maxAnisotropy));
-  new THREE.TextureLoader().load(
-    '/assets/textures/veranda_surface.jpg',
-    (baseTex) => {
-      if (root.userData.__disposed) {
-        baseTex.dispose();
-        return;
+  root.userData.__verandaReadyPromise = new Promise<void>((resolveVerandaTex) => {
+    new THREE.TextureLoader().load(
+      '/assets/textures/veranda_surface.jpg',
+      (baseTex) => {
+        if (root.userData.__disposed) {
+          baseTex.dispose();
+          resolveVerandaTex();
+          return;
+        }
+        baseTex.wrapS = THREE.RepeatWrapping;
+        baseTex.wrapT = THREE.RepeatWrapping;
+        baseTex.colorSpace = THREE.SRGBColorSpace;
+        baseTex.anisotropy = aniso;
+        baseTex.repeat.set(3.2, 4.9);
+        baseTex.needsUpdate = true;
+
+        const stepTex = baseTex.clone();
+        stepTex.repeat.set(0.55, 1.45);
+        stepTex.needsUpdate = true;
+
+        const plinthTex = baseTex.clone();
+        plinthTex.repeat.set(0.45, 0.45);
+        plinthTex.needsUpdate = true;
+
+        extraTextures.push(baseTex, stepTex, plinthTex);
+
+        verandaDeckMat.map = baseTex;
+        verandaDeckMat.color.set('#ebe5db');
+        verandaDeckMat.needsUpdate = true;
+
+        verandaStepMat.map = stepTex;
+        verandaStepMat.color.set('#e6e0d5');
+        verandaStepMat.needsUpdate = true;
+
+        verandaPlinthMat.map = plinthTex;
+        verandaPlinthMat.color.set('#dfd8ce');
+        verandaPlinthMat.needsUpdate = true;
+        resolveVerandaTex();
+      },
+      undefined,
+      () => {
+        // Retain screed fallback if texture is unavailable
+        resolveVerandaTex();
       }
-      baseTex.wrapS = THREE.RepeatWrapping;
-      baseTex.wrapT = THREE.RepeatWrapping;
-      baseTex.colorSpace = THREE.SRGBColorSpace;
-      baseTex.anisotropy = aniso;
-      baseTex.repeat.set(3.2, 4.9);
-      baseTex.needsUpdate = true;
-
-      const stepTex = baseTex.clone();
-      stepTex.repeat.set(0.55, 1.45);
-      stepTex.needsUpdate = true;
-
-      const plinthTex = baseTex.clone();
-      plinthTex.repeat.set(0.45, 0.45);
-      plinthTex.needsUpdate = true;
-
-      extraTextures.push(baseTex, stepTex, plinthTex);
-
-      verandaDeckMat.map = baseTex;
-      verandaDeckMat.color.set('#ebe5db');
-      verandaDeckMat.needsUpdate = true;
-
-      verandaStepMat.map = stepTex;
-      verandaStepMat.color.set('#e6e0d5');
-      verandaStepMat.needsUpdate = true;
-
-      verandaPlinthMat.map = plinthTex;
-      verandaPlinthMat.color.set('#dfd8ce');
-      verandaPlinthMat.needsUpdate = true;
-    },
-    undefined,
-    () => {
-      // Retain screed fallback if texture is unavailable
-    }
-  );
+    );
+  });
 
   const timberMat = new THREE.MeshStandardMaterial({
     map: tex.timberAlbedo,

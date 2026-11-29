@@ -98,10 +98,11 @@ export function HowToPlayPage() {
               your stone without losing balance.
             </li>
             <li>
-              <strong className="text-[#FAF3E8]">Claim a House:</strong> After clearing key milestone
-              rounds, stand at the baseline and perform a blind over-the-shoulder toss. If your stone
-              lands cleanly on an unclaimed tile, that tile becomes your permanent{' '}
-              <strong>House</strong>. You may rest on your own House, while rivals must skip over it.
+              <strong className="text-[#FAF3E8]">Claim a House &amp; Keep Going:</strong> Clearing a
+              square cleanly lets you <strong>continue playing</strong> onto the next square! After
+              key milestone rounds, stand at the baseline and perform a blind over-the-shoulder toss.
+              If your stone lands cleanly on an unclaimed tile, it becomes your permanent{' '}
+              <strong>House</strong> and your streak continues; only a foul ends your turn.
             </li>
           </ol>
         </section>
@@ -152,9 +153,10 @@ export function HowToPlayPage() {
                 What Counts as a Foul?
               </h3>
               <p className="text-sm leading-relaxed">
-                Stepping on a chalk border line, tossing your stone outside the target square, stepping
-                inside an opponent&apos;s House, or letting your balance meter drop to zero ends your
-                turn and passes play to the next challenger.
+                You keep playing until you foul: tossing your stone into the wrong square or outside
+                the target, touching a chalk line, stepping in your stone&apos;s square or a
+                rival&apos;s House, putting both feet down on a 1-foot square (balance dropping to
+                zero), or missing a House claim passes play to the next challenger.
               </p>
             </div>
           </div>

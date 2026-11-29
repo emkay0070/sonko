@@ -112,3 +112,35 @@
 - **Assembly Square Landmarks & Grounding**:
   - Hand-painted **School Noticeboard & Motto Monument** (with red-earth lower rain-splash & twin slate chalkboards), stepped **Assembly Flagpole with animated waving Ugandan National Flag**, **timber tire-swing frame**, Hero **Mango & Acacia shade trees** (`mangoLeafMap` + wind shader), full-canopy perimeter oaks, embedded murram pebbles, and instanced savannah grass tufts along every plinth and wall footing.
 
+---
+
+## 3. Open-World Vegetation, Biome Zones & Navigation Architecture
+
+> **Architectural Direction**: Transition every Sonko environment from a single-courtyard stage into a **navigable open-world landscape** built from scalable, 100% constructed procedural PBR meshes (`proceduralBiomeCover.ts`)—with zero `.usdz` or world `.glb` dependencies.
+
+### 3.1 Multi-Instance 3D Grass Cover Taxonomy (`buildGrassCoverField`)
+All ground grass is rendered as genuine **3D V-folded, tapered curved blade clumps** via `InstancedMesh` (rather than flat cross-billboards or painted ground alone), rooted into `groundHeightAt(x, z)` and tilted toward `groundNormalAt(x, z)`, animated by shared traveling wind gusts (`SHARED_TREE_WIND_UNIFORMS`):
+
+| Grass Type | Height | Visual Character | Selective Placement Rule |
+| :--- | :--- | :--- | :--- |
+| **`shortLawn`** *(Creeping Couch / Paspalum)* | `0.065m – 0.13m` | Fine, narrow, soft ground-hugging tufts (`14` blades/clump) | **Selectively near homes & yards**: veranda edges, shaded bench corners, mango tree root collar, and interior brick-wall footings. Never tall weeds next to doors. |
+| **`meadow`** *(Countryside Grass)* | `0.22m – 0.36m` | Soft arched savanna blades with natural olive/straw variation | **Perimeter & Clearings**: outer wall verges, *matooke* shamba borders, footpath shoulders, and sunlit East Clearing glade. |
+| **`woodland`** *(Forest Floor Grass)* | `0.28m – 0.46m` | Deeper shade-tolerant emerald-olive blades | **Understory Shade**: beneath mature pine & broadleaf canopies (`r = 10m – 38m`), paired with instanced woodland ferns/shrubs. |
+| **`tallSavanna`** *(Guinea / Elephant Grass)* | `0.68m – 1.22m` | Broad arching blades + golden flowering seed-head plumes | **Strictly away from homes (`r > 13.5m`)**: outer woodland clearings, south hillside slopes, and far-world valleys—kept clear of courtyard walls and house perimeter. |
+
+### 3.2 Procedural Forest Cover & Far-World Hillsides
+- **Pine & Cypress (`getProceduralPinePrototypes`)**: Tapered `CatmullRomCurve3` trunks with fissured reddish-brown bark (`Albedo + Normal`), ascending whorled lateral boughs, and custom `512×512` radiating needle-fascicle sprays (`Albedo + Normal + Roughness`) with baked canopy AO and synced trunk-to-needle wind sway.
+- **Broadleaf Shade Trees (`getProceduralOakTreePrototypes`)**: Sculpted root-buttressed multi-branch canopies interspersed along clearings and distant ridges.
+- **Far-World Forest Belt (`28m – 90m`)**: Multi-instance pine and broadleaf groves plus tall savanna grass drifts extending across `SurroundingKampalaHills` so distant ridges carry real 3D forest silhouettes into the equatorial haze.
+
+### 3.3 Meaningful Explorable Areas & Open-World Navigation
+- **Kampala Compound Pilot Zones** *(rollout pattern for all 5 worlds)*:
+  1. **Homestead Courtyard**: Swept red-murram court, veranda, mango shade, and selective `shortLawn` grass along wall footings.
+  2. **Ajar Slatted Gate & Footpath**: Compacted red-murram trail (`excludePaths` mask) curving cleanly out the open gate (`x = 7.6, z = 3.85`) through wild grass borders.
+  3. **Sunlit East Meadow Clearing (`16.5, 4.6`)**: Walkable glade surrounded by meadow grass, mossy craggy laterite boulders, resting timber log, and a stone-and-timber trail marker overlooking the valley.
+  4. **North/West Pine Woodland & Far Hills Overlook**: Shaded forest understory leading out to the far-world hillside treelines (`r <= 76m`).
+- **Navigation Controls (`Explore World` / Free-Roam)**:
+  - Dedicated **Explore World** toggle available from the Lobby bar, Home overlay, and active HUD.
+  - Supports **WASD / Arrow keys** (`Shift` sprint, `Q`/`E` elevation), **Left-drag orbit + scroll zoom**, **On-screen Roam Walk Pad** for mouse/touch, and **Area Fast-Travel** presets (`Gate Trail`, `East Clearing`, `Forest Ridge`, `Far Hills`) while automatically yielding back to Sonko match controls during active turns.
+
+

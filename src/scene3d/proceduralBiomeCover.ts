@@ -1,0 +1,1181 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { groundHeightAt, groundNormalAt } from './terrain';
+import { applyNaturalWindShader, SHARED_TREE_WIND_UNIFORMS } from './treeWind';
+
+export interface BiomeTreePart {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  isFoliage: boolean;
+}
+
+export type BiomeTreePrototype = BiomeTreePart[];
+
+export type GrassVariantWeights =
+  | [number, number, number]
+  | [number, number, number, number];
+
+export interface GrassZoneCircle {
+  cx: number;
+  cz: number;
+  innerRadius?: number;
+  outerRadius: number;
+  count: number;
+  /** [shortLawn, meadow, woodland, tallSavanna] (or legacy 3-tuple [short, meadow, tall]) */
+  variantWeights: GrassVariantWeights;
+  minScale?: number;
+  maxScale?: number;
+  drynessBias?: number;
+}
+
+export interface GrassZoneBox {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  count: number;
+  variantWeights: GrassVariantWeights;
+  minScale?: number;
+  maxScale?: number;
+  drynessBias?: number;
+}
+
+export interface GrassExclusionCircle {
+  cx: number;
+  cz: number;
+  radius: number;
+}
+
+export interface GrassExclusionBox {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface GrassPathPolyline {
+  points: Array<[number, number]>;
+  halfWidth: number;
+}
+
+export interface GrassFieldConfig {
+  seed?: number;
+  isSoftwareGl?: boolean;
+  receiveShadow?: boolean;
+  circles?: GrassZoneCircle[];
+  boxes?: GrassZoneBox[];
+  excludeCircles?: GrassExclusionCircle[];
+  excludeBoxes?: GrassExclusionBox[];
+  excludePaths?: GrassPathPolyline[];
+  tallGrassExcludeBoxes?: GrassExclusionBox[];
+  minTallGrassRadius?: number;
+  customExclude?: (x: number, z: number) => boolean;
+}
+
+export interface GrassFieldRig {
+  group: THREE.Group;
+  totalClumps: number;
+  setShadowsEnabled: (enabled: boolean) => void;
+  dispose: () => void;
+}
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash2(x: number, z: number): number {
+  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function valueNoise2D(x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz);
+  const b = hash2(ix + 1, iz);
+  const c = hash2(ix, iz + 1);
+  const d = hash2(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+function distToSegmentSq(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 1e-6) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  const cx = ax + abx * t;
+  const cz = az + abz * t;
+  return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+}
+
+// ============================================================================
+// 1. REAL 3D MULTI-BLADE GRASS CLUMP GEOMETRY & INSTANCED MEADOW BUILDER
+// ============================================================================
+
+/**
+ * Builds a single arched 3D V-folded tapered grass blade strip with baked
+ * root-to-tip AO + sunlit chlorophyll gradient vertex colors and UV.y = height fraction.
+ */
+function buildSingleGrassBlade(
+  height: number,
+  baseWidth: number,
+  bend: number,
+  yaw: number,
+  offsetX: number,
+  offsetZ: number,
+  tiltOut: number,
+  segments: number,
+  cRoot: THREE.Color,
+  cMid: THREE.Color,
+  cTip: THREE.Color,
+  withSeedPlume = false
+): THREE.BufferGeometry {
+  const colsPerRow = 3; // Left edge, central V-fold ridge, right edge -> crisp specular crease!
+  const rows = segments + 1;
+  const vertCount = rows * colsPerRow;
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const colors = new Float32Array(vertCount * 3);
+  const indices: number[] = [];
+
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const tmpCol = new THREE.Color();
+
+  for (let r = 0; r < rows; r++) {
+    const t = r / segments;
+    // Taper smoothly to a sharp pointed tip
+    const widthFactor = withSeedPlume
+      ? t > 0.72
+        ? (1 - (t - 0.72) / 0.28) * 1.45 + 0.15
+        : Math.max(0.22, 1 - t * 0.72)
+      : Math.pow(1 - t, 0.78);
+    const halfW = baseWidth * 0.5 * widthFactor;
+
+    // Arch outward smoothly with gravity + natural tilt
+    const forwardArch = Math.pow(t, 1.75) * bend + t * tiltOut;
+    const y = height * t * (1 - 0.14 * Math.pow(t, 2.2) * Math.min(1.6, bend / Math.max(0.15, height)));
+    const creaseDepth = halfW * 0.34;
+
+    if (t < 0.45) {
+      tmpCol.copy(cRoot).lerp(cMid, t / 0.45);
+    } else {
+      tmpCol.copy(cMid).lerp(cTip, (t - 0.45) / 0.55);
+    }
+
+    for (let c = 0; c < colsPerRow; c++) {
+      const side = c - 1; // -1, 0, +1
+      const lx = side * halfW;
+      const lz = forwardArch + (c === 1 ? -creaseDepth : creaseDepth * 0.45);
+
+      const wx = offsetX + lx * cosY + lz * sinY;
+      const wz = offsetZ - lx * sinY + lz * cosY;
+
+      const vIdx = r * colsPerRow + c;
+      positions[vIdx * 3] = wx;
+      positions[vIdx * 3 + 1] = y;
+      positions[vIdx * 3 + 2] = wz;
+
+      uvs[vIdx * 2] = (side + 1) * 0.5;
+      uvs[vIdx * 2 + 1] = t;
+
+      // Darken center crease subtly for lush 3D micro-occlusion
+      const creaseMul = c === 1 ? 1.06 : 0.94;
+      colors[vIdx * 3] = Math.min(1, tmpCol.r * creaseMul);
+      colors[vIdx * 3 + 1] = Math.min(1, tmpCol.g * creaseMul);
+      colors[vIdx * 3 + 2] = Math.min(1, tmpCol.b * creaseMul);
+    }
+  }
+
+  for (let r = 0; r < segments; r++) {
+    const row0 = r * colsPerRow;
+    const row1 = (r + 1) * colsPerRow;
+    // Left half-strip
+    indices.push(row0, row0 + 1, row1);
+    indices.push(row0 + 1, row1 + 1, row1);
+    // Right half-strip
+    indices.push(row0 + 1, row0 + 2, row1 + 1);
+    indices.push(row0 + 2, row1 + 2, row1 + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+type GrassVariantKey = 'shortLawn' | 'meadow' | 'woodland' | 'tallSavanna';
+
+function buildGrassClumpGeometry(variant: GrassVariantKey): THREE.BufferGeometry {
+  const seedMap: Record<GrassVariantKey, number> = {
+    shortLawn: 1103,
+    meadow: 2417,
+    woodland: 3191,
+    tallSavanna: 3881,
+  };
+  const rng = mulberry32(seedMap[variant]);
+  const blades: THREE.BufferGeometry[] = [];
+
+  const cRoot = new THREE.Color(
+    variant === 'woodland' ? '#1f3314' : variant === 'shortLawn' ? '#2b4418' : '#263716'
+  );
+  const cMid = new THREE.Color(
+    variant === 'shortLawn'
+      ? '#537d2b'
+      : variant === 'woodland'
+        ? '#436b24'
+        : '#58802d'
+  );
+  const cTip = new THREE.Color(
+    variant === 'shortLawn'
+      ? '#78a13d'
+      : variant === 'woodland'
+        ? '#688f36'
+        : variant === 'tallSavanna'
+          ? '#a3b856'
+          : '#87ab44'
+  );
+  const cPlumeTip = new THREE.Color('#cbb66a');
+
+  const bladeCount =
+    variant === 'shortLawn' ? 14 : variant === 'meadow' ? 12 : variant === 'woodland' ? 11 : 14;
+  for (let i = 0; i < bladeCount; i++) {
+    const yaw = (i / bladeCount) * Math.PI * 2 + (rng() - 0.5) * 0.48;
+    const ringR =
+      variant === 'shortLawn'
+        ? 0.012 + rng() * 0.066
+        : variant === 'meadow'
+          ? 0.018 + rng() * 0.095
+          : variant === 'woodland'
+            ? 0.02 + rng() * 0.105
+            : 0.022 + rng() * 0.12;
+    const ox = Math.cos(yaw) * ringR;
+    const oz = Math.sin(yaw) * ringR;
+
+    const height =
+      variant === 'shortLawn'
+        ? 0.065 + rng() * 0.065
+        : variant === 'meadow'
+          ? 0.21 + rng() * 0.15
+          : variant === 'woodland'
+            ? 0.28 + rng() * 0.18
+            : 0.54 + rng() * 0.38;
+    const width =
+      variant === 'shortLawn'
+        ? 0.011 + rng() * 0.007
+        : variant === 'meadow'
+          ? 0.022 + rng() * 0.014
+          : variant === 'woodland'
+            ? 0.028 + rng() * 0.016
+            : 0.028 + rng() * 0.018;
+    const bend =
+      variant === 'shortLawn'
+        ? height * (0.48 + rng() * 0.36)
+        : height * (0.28 + rng() * 0.34);
+    const tiltOut =
+      variant === 'shortLawn' ? ringR * 0.72 + rng() * 0.04 : ringR * 0.55 + rng() * 0.05;
+
+    blades.push(
+      buildSingleGrassBlade(
+        height,
+        width,
+        bend,
+        yaw + (rng() - 0.5) * 0.3,
+        ox,
+        oz,
+        tiltOut,
+        variant === 'shortLawn' ? 2 : 3,
+        cRoot,
+        cMid,
+        cTip,
+        false
+      )
+    );
+  }
+
+  // Tall savanna guinea / elephant grass gets 3 graceful golden-tipped seed culms arching above the tuft
+  if (variant === 'tallSavanna') {
+    for (let p = 0; p < 3; p++) {
+      const pyaw = rng() * Math.PI * 2;
+      blades.push(
+        buildSingleGrassBlade(
+          0.84 + rng() * 0.38,
+          0.017,
+          0.26 + rng() * 0.14,
+          pyaw,
+          Math.cos(pyaw) * 0.028,
+          Math.sin(pyaw) * 0.028,
+          0.035,
+          4,
+          cRoot,
+          cMid,
+          cPlumeTip,
+          true
+        )
+      );
+    }
+  }
+
+  const merged = mergeGeometries(blades, false);
+  for (const b of blades) b.dispose();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function createGrassFieldMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.72,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+
+  // Warm sun-through-blade subsurface glow near sunlit blade tips
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying float vGrassBladeH;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        vGrassBladeH = clamp(uv.y, 0.0, 1.0);
+        `
+      );
+    shader.fragmentShader =
+      `varying float vGrassBladeH;\n` +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `
+        #include <emissivemap_fragment>
+        float tipTranslucency = smoothstep(0.32, 1.0, vGrassBladeH);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.11, 0.13, 0.04) * tipTranslucency;
+        `
+      );
+  };
+
+  applyNaturalWindShader(mat, {
+    swayScaleM: 0.095,
+    flutterScaleM: 0.026,
+    heightMode: 'uv',
+    bendExponent: 1.7,
+  });
+  mat.customProgramCacheKey = () => 'sonko-3d-grass-field-v1';
+  return mat;
+}
+
+/**
+ * Builds a multi-instance 3D grass field using actual V-folded tapered 3D grass blade clumps
+ * aligned to terrain normals & heights, excluding paths/courtyard footprints.
+ */
+export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
+  const group = new THREE.Group();
+  group.name = 'ProceduralGrassCoverField';
+
+  const densityScale = config.isSoftwareGl ? 0.36 : 1.0;
+  const rng = mulberry32(config.seed ?? 7391);
+  const receiveShadow = config.receiveShadow ?? true;
+
+  const clumpGeos: Record<GrassVariantKey, THREE.BufferGeometry> = {
+    shortLawn: buildGrassClumpGeometry('shortLawn'),
+    meadow: buildGrassClumpGeometry('meadow'),
+    woodland: buildGrassClumpGeometry('woodland'),
+    tallSavanna: buildGrassClumpGeometry('tallSavanna'),
+  };
+  const grassMat = createGrassFieldMaterial();
+
+  const isExcluded = (x: number, z: number): boolean => {
+    if (config.customExclude?.(x, z)) return true;
+    if (config.excludeCircles) {
+      for (const ec of config.excludeCircles) {
+        const dx = x - ec.cx;
+        const dz = z - ec.cz;
+        if (dx * dx + dz * dz < ec.radius * ec.radius) return true;
+      }
+    }
+    if (config.excludeBoxes) {
+      for (const eb of config.excludeBoxes) {
+        if (x >= eb.minX && x <= eb.maxX && z >= eb.minZ && z <= eb.maxZ) return true;
+      }
+    }
+    if (config.excludePaths) {
+      for (const path of config.excludePaths) {
+        const hwSq = path.halfWidth * path.halfWidth;
+        for (let i = 0; i < path.points.length - 1; i++) {
+          const [ax, az] = path.points[i];
+          const [bx, bz] = path.points[i + 1];
+          if (distToSegmentSq(x, z, ax, az, bx, bz) < hwSq) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const minTallRSq =
+    typeof config.minTallGrassRadius === 'number'
+      ? config.minTallGrassRadius * config.minTallGrassRadius
+      : 0;
+
+  const isTallDisallowed = (x: number, z: number): boolean => {
+    if (minTallRSq > 0 && x * x + z * z < minTallRSq) return true;
+    if (config.tallGrassExcludeBoxes) {
+      for (const tb of config.tallGrassExcludeBoxes) {
+        if (x >= tb.minX && x <= tb.maxX && z >= tb.minZ && z <= tb.maxZ) return true;
+      }
+    }
+    return false;
+  };
+
+  interface GrassInstanceData {
+    x: number;
+    z: number;
+    scaleX: number;
+    scaleY: number;
+    rotY: number;
+    dryness: number;
+  }
+
+  const buckets: Record<GrassVariantKey, GrassInstanceData[]> = {
+    shortLawn: [],
+    meadow: [],
+    woodland: [],
+    tallSavanna: [],
+  };
+
+  const pushSample = (
+    x: number,
+    z: number,
+    weights: GrassVariantWeights,
+    minScale: number,
+    maxScale: number,
+    drynessBias: number
+  ) => {
+    if (isExcluded(x, z)) return;
+    const w0 = weights[0];
+    const w1 = weights[1];
+    const w2 = weights.length === 4 ? weights[2] : 0;
+    const w3 = weights.length === 4 ? weights[3] : weights[2];
+    const totalW = w0 + w1 + w2 + w3;
+    const roll = rng() * Math.max(0.0001, totalW);
+    let kind: GrassVariantKey =
+      roll < w0
+        ? 'shortLawn'
+        : roll < w0 + w1
+          ? 'meadow'
+          : roll < w0 + w1 + w2
+            ? 'woodland'
+            : 'tallSavanna';
+
+    if (kind === 'tallSavanna' && isTallDisallowed(x, z)) {
+      kind = 'meadow';
+    }
+
+    // Coherent world-space patch clumping
+    const patch = valueNoise2D(x * 0.22 + 11.4, z * 0.22 - 7.1);
+    const finePatch = valueNoise2D(x * 0.58 - 3.2, z * 0.58 + 5.7);
+    const sc = THREE.MathUtils.lerp(minScale, maxScale, rng()) * (0.82 + patch * 0.36);
+
+    buckets[kind].push({
+      x,
+      z,
+      scaleX: sc * (0.88 + rng() * 0.26),
+      scaleY: sc * (0.86 + finePatch * 0.32),
+      rotY: rng() * Math.PI * 2,
+      dryness: THREE.MathUtils.clamp(drynessBias + (patch - 0.5) * 0.55 + (rng() - 0.5) * 0.22, 0, 1),
+    });
+  };
+
+  if (config.circles) {
+    for (const zone of config.circles) {
+      const target = Math.max(1, Math.round(zone.count * densityScale));
+      const innerR = zone.innerRadius ?? 0;
+      const minS = zone.minScale ?? 0.8;
+      const maxS = zone.maxScale ?? 1.3;
+      const dry = zone.drynessBias ?? 0.32;
+      let attempts = 0;
+      let placedHere = 0;
+      while (placedHere < target && attempts < target * 4) {
+        attempts++;
+        const u = rng();
+        const r = Math.sqrt(THREE.MathUtils.lerp(innerR * innerR, zone.outerRadius * zone.outerRadius, u));
+        const a = rng() * Math.PI * 2;
+        const x = zone.cx + Math.cos(a) * r;
+        const z = zone.cz + Math.sin(a) * r;
+        if (isExcluded(x, z)) continue;
+        pushSample(x, z, zone.variantWeights, minS, maxS, dry);
+        placedHere++;
+      }
+    }
+  }
+
+  if (config.boxes) {
+    for (const box of config.boxes) {
+      const target = Math.max(1, Math.round(box.count * densityScale));
+      const minS = box.minScale ?? 0.85;
+      const maxS = box.maxScale ?? 1.35;
+      const dry = box.drynessBias ?? 0.34;
+      let attempts = 0;
+      let placedHere = 0;
+      while (placedHere < target && attempts < target * 4) {
+        attempts++;
+        const x = THREE.MathUtils.lerp(box.minX, box.maxX, rng());
+        const z = THREE.MathUtils.lerp(box.minZ, box.maxZ, rng());
+        if (isExcluded(x, z)) continue;
+        pushSample(x, z, box.variantWeights, minS, maxS, dry);
+        placedHere++;
+      }
+    }
+  }
+
+  const instancedMeshes: THREE.InstancedMesh[] = [];
+  const dummy = new THREE.Object3D();
+  const up = new THREE.Vector3(0, 1, 0);
+  const surfNrm = new THREE.Vector3();
+  const blendNrm = new THREE.Vector3();
+  const qSlope = new THREE.Quaternion();
+  const qSpin = new THREE.Quaternion();
+  const cLush = new THREE.Color('#7ca345');
+  const cMid = new THREE.Color('#92b053');
+  const cDry = new THREE.Color('#baa562');
+  const cInst = new THREE.Color();
+
+  let totalClumps = 0;
+  for (const kind of ['shortLawn', 'meadow', 'woodland', 'tallSavanna'] as const) {
+    const items = buckets[kind];
+    if (items.length === 0) continue;
+    totalClumps += items.length;
+
+    const im = new THREE.InstancedMesh(clumpGeos[kind], grassMat, items.length);
+    im.name = `GrassField_${kind}`;
+    im.castShadow = false;
+    im.receiveShadow = receiveShadow;
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const gy = groundHeightAt(it.x, it.z);
+      groundNormalAt(it.x, it.z, surfNrm);
+      blendNrm.copy(up).lerp(surfNrm, 0.55).normalize();
+
+      dummy.position.set(it.x, gy - 0.015, it.z);
+      qSlope.setFromUnitVectors(up, blendNrm);
+      qSpin.setFromAxisAngle(up, it.rotY);
+      dummy.quaternion.copy(qSlope).multiply(qSpin);
+      dummy.scale.set(it.scaleX, it.scaleY, it.scaleX);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+
+      if (it.dryness < 0.5) {
+        cInst.copy(cLush).lerp(cMid, it.dryness * 2);
+      } else {
+        cInst.copy(cMid).lerp(cDry, (it.dryness - 0.5) * 2);
+      }
+      im.setColorAt(i, cInst);
+    }
+
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    group.add(im);
+    instancedMeshes.push(im);
+  }
+
+  return {
+    group,
+    totalClumps,
+    setShadowsEnabled: (enabled: boolean) => {
+      const active = !config.isSoftwareGl && enabled;
+      for (const im of instancedMeshes) {
+        im.receiveShadow = active;
+      }
+    },
+    dispose: () => {
+      for (const im of instancedMeshes) im.dispose();
+      instancedMeshes.length = 0;
+      clumpGeos.shortLawn.dispose();
+      clumpGeos.meadow.dispose();
+      clumpGeos.woodland.dispose();
+      clumpGeos.tallSavanna.dispose();
+      grassMat.dispose();
+    },
+  };
+}
+
+// ============================================================================
+// 2. PHOTOREALISTIC PROCEDURAL EAST AFRICAN PINE / CYPRESS PROTOTYPES
+// ============================================================================
+
+function buildNormalFromHeights(
+  heights: Float32Array,
+  w: number,
+  h: number,
+  strength: number,
+  maxAniso: number
+): THREE.DataTexture {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const ym = (y - 1 + h) % h;
+    const yp = (y + 1) % h;
+    for (let x = 0; x < w; x++) {
+      const xm = (x - 1 + w) % w;
+      const xp = (x + 1) % w;
+      const dx = (heights[y * w + xm] - heights[y * w + xp]) * strength;
+      const dy = (heights[ym * w + x] - heights[yp * w + x]) * strength;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildPineBarkTextures(maxAniso: number) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const heights = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const plate = Math.sin(u * Math.PI * 16 + Math.sin(v * Math.PI * 8) * 1.1) * 0.5 + 0.5;
+      const fissure = Math.abs(Math.sin(u * Math.PI * 8 + v * Math.PI * 4)) < 0.14 ? 0.25 : 0.72;
+      const flake = valueNoise2D(u * 18, v * 28) * 0.35;
+      const h = plate * 0.45 + fissure * 0.35 + flake * 0.2;
+      heights[y * size + x] = h;
+
+      // Ugandan Pinus patula bark: warm reddish-sienna bark plates with deep charcoal crevices
+      const base = 54 + h * 64;
+      const idx = (y * size + x) * 4;
+      img.data[idx] = Math.min(255, Math.round(base * 1.18));
+      img.data[idx + 1] = Math.min(255, Math.round(base * 0.84));
+      img.data[idx + 2] = Math.min(255, Math.round(base * 0.62));
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const albedoMap = new THREE.CanvasTexture(canvas);
+  albedoMap.wrapS = THREE.RepeatWrapping;
+  albedoMap.wrapT = THREE.RepeatWrapping;
+  albedoMap.colorSpace = THREE.SRGBColorSpace;
+  albedoMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  albedoMap.needsUpdate = true;
+
+  return {
+    albedoMap,
+    normalMap: buildNormalFromHeights(heights, size, size, 3.1, maxAniso),
+  };
+}
+
+function buildPineNeedleClusterTextures(maxAniso: number) {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  const rng = mulberry32(6823);
+
+  // Woody central twig & fine lateral branchlets
+  ctx.strokeStyle = '#4e3927';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(size * 0.5, size * 0.96);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.55, size * 0.51, size * 0.2);
+  ctx.stroke();
+
+  const shootNodes: Array<[number, number, number]> = [
+    [size * 0.5, size * 0.8, 0],
+    [size * 0.34, size * 0.66, -0.55],
+    [size * 0.66, size * 0.64, 0.58],
+    [size * 0.26, size * 0.45, -0.78],
+    [size * 0.74, size * 0.43, 0.74],
+    [size * 0.38, size * 0.28, -0.42],
+    [size * 0.62, size * 0.27, 0.44],
+    [size * 0.5, size * 0.19, 0],
+  ];
+
+  ctx.lineWidth = 4;
+  for (const [nx, ny] of shootNodes) {
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, ny + size * 0.11);
+    ctx.lineTo(nx, ny);
+    ctx.stroke();
+  }
+
+  // Paint ~420 fine radiating pine needle fascicles in dark-core to sunlit-tip layers
+  for (const [nx, ny, baseAng] of shootNodes) {
+    const needlesHere = 54;
+    for (let i = 0; i < needlesHere; i++) {
+      const fanAng = baseAng - Math.PI * 0.5 + (rng() - 0.5) * 2.15;
+      const len = size * (0.11 + rng() * 0.14);
+      const sx = nx + (rng() - 0.5) * 18;
+      const sy = ny + (rng() - 0.5) * 18;
+      const ex = sx + Math.cos(fanAng) * len;
+      const ey = sy + Math.sin(fanAng) * len;
+      const ctrlX = (sx + ex) * 0.5 + (rng() - 0.5) * 10;
+      const ctrlY = (sy + ey) * 0.5 + 8 + rng() * 10; // Slight drooping Pinus patula needle arch
+
+      const grad = ctx.createLinearGradient(sx, sy, ex, ey);
+      const tone = rng();
+      grad.addColorStop(0, tone < 0.4 ? '#223819' : '#2c4620');
+      grad.addColorStop(0.55, tone < 0.4 ? '#365827' : '#466c2f');
+      grad.addColorStop(1, tone < 0.5 ? '#5b8337' : '#739a45');
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.0 + rng() * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, ex, ey);
+      ctx.stroke();
+    }
+  }
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  const heights = new Float32Array(size * size);
+  const rough = new Float32Array(size * size);
+  for (let i = 0; i < size * size; i++) {
+    const r = imgData.data[i * 4];
+    const g = imgData.data[i * 4 + 1];
+    const b = imgData.data[i * 4 + 2];
+    const a = imgData.data[i * 4 + 3] / 255;
+    if (a > 0.1) {
+      const lum = (r * 0.25 + g * 0.6 + b * 0.15) / 255;
+      heights[i] = lum * 0.85;
+      rough[i] = g > r * 1.08 ? 0.64 : 0.88;
+    } else {
+      heights[i] = 0;
+      rough[i] = 0.78;
+    }
+  }
+
+  const albedoMap = new THREE.CanvasTexture(canvas);
+  albedoMap.colorSpace = THREE.SRGBColorSpace;
+  albedoMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  albedoMap.needsUpdate = true;
+
+  const normalMap = buildNormalFromHeights(heights, size, size, 2.3, maxAniso);
+  const roughData = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const v = Math.max(0, Math.min(255, Math.round(rough[i] * 255)));
+    roughData[i * 4] = v;
+    roughData[i * 4 + 1] = v;
+    roughData[i * 4 + 2] = v;
+    roughData[i * 4 + 3] = 255;
+  }
+  const roughnessMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughnessMap.generateMipmaps = true;
+  roughnessMap.minFilter = THREE.LinearMipmapLinearFilter;
+  roughnessMap.magFilter = THREE.LinearFilter;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  roughnessMap.needsUpdate = true;
+
+  return { albedoMap, normalMap, roughnessMap };
+}
+
+function buildTaperedLimbGeo(
+  points: THREE.Vector3[],
+  rStart: number,
+  rEnd: number,
+  radialSegs: number,
+  tubularSegs: number
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geo = new THREE.TubeGeometry(curve, tubularSegs, rStart, radialSegs, false);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const center = new THREE.Vector3();
+  const vert = new THREE.Vector3();
+  const vertsPerRing = radialSegs + 1;
+
+  for (let i = 0; i <= tubularSegs; i++) {
+    const t = i / tubularSegs;
+    curve.getPointAt(t, center);
+    const scale = THREE.MathUtils.lerp(1.0, rEnd / rStart, t);
+    for (let j = 0; j < vertsPerRing; j++) {
+      const idx = i * vertsPerRing + j;
+      vert.fromBufferAttribute(pos, idx);
+      vert.sub(center).multiplyScalar(scale).add(center);
+      pos.setXYZ(idx, vert.x, vert.y, vert.z);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildCrossedPineSprayGeometry(): THREE.BufferGeometry {
+  const p1 = new THREE.PlaneGeometry(1.0, 1.0);
+  p1.rotateX(-0.34);
+  const p2 = new THREE.PlaneGeometry(1.0, 1.0);
+  p2.rotateY(Math.PI * 0.5);
+  p2.rotateX(-0.34);
+  const p3 = new THREE.PlaneGeometry(0.9, 0.9);
+  p3.rotateX(Math.PI * 0.42);
+  p3.rotateY(0.6);
+  const merged = mergeGeometries([p1, p2, p3], false);
+  p1.dispose();
+  p2.dispose();
+  p3.dispose();
+  return merged;
+}
+
+let cachedPinePrototypes: BiomeTreePrototype[] | null = null;
+const persistentBiomeGeos = new Set<THREE.BufferGeometry>();
+const persistentBiomeMats = new Set<THREE.Material>();
+const persistentBiomeTexs = new Set<THREE.Texture>();
+
+/**
+ * Generates 4 normalized (~1.0m unit height so existing `scale: 3.4..4.4` yields 3.4..4.4m+ trees,
+ * actually scaled to ~1.35m normalized height for commanding skyline!) procedural Pinus patula
+ * conifer prototypes with curved tapered trunks, real whorled branches, and multi-layered needle sprays.
+ */
+export function getProceduralPinePrototypes(maxAnisotropy: number): BiomeTreePrototype[] {
+  if (cachedPinePrototypes) return cachedPinePrototypes;
+
+  const aniso = Math.min(4, Math.max(1, maxAnisotropy));
+  const barkTex = buildPineBarkTextures(aniso);
+  const needleTex = buildPineNeedleClusterTextures(aniso);
+  persistentBiomeTexs.add(barkTex.albedoMap);
+  persistentBiomeTexs.add(barkTex.normalMap);
+  persistentBiomeTexs.add(needleTex.albedoMap);
+  persistentBiomeTexs.add(needleTex.normalMap);
+  persistentBiomeTexs.add(needleTex.roughnessMap);
+
+  const barkMat = new THREE.MeshStandardMaterial({
+    map: barkTex.albedoMap,
+    normalMap: barkTex.normalMap,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  applyNaturalWindShader(barkMat, {
+    swayScaleM: 0.088,
+    flutterScaleM: 0,
+    heightMode: 'worldMeters',
+    heightBaseM: 0.2,
+    refHeightM: 5.5,
+    useModelRoot: false,
+    bendExponent: 1.6,
+  });
+
+  const foliageMat = new THREE.MeshStandardMaterial({
+    map: needleTex.albedoMap,
+    normalMap: needleTex.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: needleTex.roughnessMap,
+    roughness: 0.68,
+    metalness: 0.02,
+    alphaTest: 0.36,
+    side: THREE.DoubleSide,
+    depthWrite: true,
+    vertexColors: true,
+  });
+  foliageMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec2 vPineUv;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        vPineUv = uv;
+        `
+      );
+    shader.fragmentShader =
+      `varying vec2 vPineUv;\n` +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * 0.08 * smoothstep(0.25, 0.95, vPineUv.y);
+        `
+      );
+  };
+  applyNaturalWindShader(foliageMat, {
+    swayScaleM: 0.088,
+    flutterScaleM: 0.022,
+    heightMode: 'worldMeters',
+    heightBaseM: 0.2,
+    refHeightM: 5.5,
+    useModelRoot: false,
+    bendExponent: 1.6,
+  });
+  foliageMat.customProgramCacheKey = () => 'procedural-pine-foliage-v1';
+
+  persistentBiomeMats.add(barkMat);
+  persistentBiomeMats.add(foliageMat);
+
+  const baseSpray = buildCrossedPineSprayGeometry();
+  const prototypes: BiomeTreePrototype[] = [];
+  const tmpMat = new THREE.Matrix4();
+  const tmpEuler = new THREE.Euler();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpPos = new THREE.Vector3();
+  const tmpScale = new THREE.Vector3();
+  const cCore = new THREE.Color('#4a5f33');
+  const cSun = new THREE.Color('#c2d68d');
+  const cVert = new THREE.Color();
+
+  // Normalized height ~1.25m so placement scale ~3.5-4.4 produces realistic 4.4-5.5m highland pines
+  for (let v = 0; v < 4; v++) {
+    const rng = mulberry32(4720 + v * 211);
+    const branchGeos: THREE.BufferGeometry[] = [];
+    const foliageGeos: THREE.BufferGeometry[] = [];
+
+    const leanX = (rng() - 0.5) * 0.07;
+    const leanZ = (rng() - 0.5) * 0.07;
+    const topY = 1.24 + rng() * 0.14;
+
+    // 1. Gently curved tapered pine trunk
+    const trunkPts = [
+      new THREE.Vector3(0, -0.04, 0),
+      new THREE.Vector3(leanX * 0.35, topY * 0.34, leanZ * 0.35),
+      new THREE.Vector3(leanX * 0.72, topY * 0.68, leanZ * 0.72),
+      new THREE.Vector3(leanX, topY * 0.96, leanZ),
+    ];
+    branchGeos.push(buildTaperedLimbGeo(trunkPts, 0.052, 0.012, 8, 12));
+
+    // Root flare buttresses
+    for (let r = 0; r < 4; r++) {
+      const a = (r / 4) * Math.PI * 2 + rng() * 0.5;
+      branchGeos.push(
+        buildTaperedLimbGeo(
+          [
+            new THREE.Vector3(Math.cos(a) * 0.025, 0.06, Math.sin(a) * 0.025),
+            new THREE.Vector3(Math.cos(a) * 0.085, -0.02, Math.sin(a) * 0.085),
+          ],
+          0.022,
+          0.008,
+          5,
+          4
+        )
+      );
+    }
+
+    // 2. Whorls of ascending curved lateral boughs from 34% height up to crown
+    const whorlHeights = [0.38, 0.52, 0.65, 0.78, 0.9, 1.02];
+    const sprayTargets: Array<{ pos: THREE.Vector3; radius: number; hFrac: number }> = [];
+
+    for (let w = 0; w < whorlHeights.length; w++) {
+      const hFrac = whorlHeights[w];
+      const yBase = topY * hFrac;
+      const crownRadius = (0.44 - hFrac * 0.27) * (0.9 + rng() * 0.22);
+      const limbsInWhorl = w < 3 ? 4 : 3;
+
+      for (let b = 0; b < limbsInWhorl; b++) {
+        const az = (b / limbsInWhorl) * Math.PI * 2 + w * 0.72 + (rng() - 0.5) * 0.4;
+        const reach = crownRadius * (0.85 + rng() * 0.3);
+        const start = new THREE.Vector3(leanX * hFrac, yBase, leanZ * hFrac);
+        const mid = new THREE.Vector3(
+          start.x + Math.cos(az) * reach * 0.52,
+          yBase + 0.02 + rng() * 0.03,
+          start.z + Math.sin(az) * reach * 0.52
+        );
+        const tip = new THREE.Vector3(
+          start.x + Math.cos(az) * reach,
+          yBase + 0.07 + hFrac * 0.06 + (rng() - 0.5) * 0.03,
+          start.z + Math.sin(az) * reach
+        );
+        branchGeos.push(buildTaperedLimbGeo([start, mid, tip], 0.021 * (1 - hFrac * 0.45), 0.006, 5, 6));
+        sprayTargets.push({ pos: mid, radius: 0.16, hFrac });
+        sprayTargets.push({ pos: tip, radius: 0.21, hFrac });
+      }
+    }
+    // Crown apex tuft
+    sprayTargets.push({ pos: new THREE.Vector3(leanX, topY * 0.98, leanZ), radius: 0.18, hFrac: 1.0 });
+
+    const barkGeo = mergeGeometries(branchGeos, false);
+    for (const bg of branchGeos) bg.dispose();
+
+    // 3. Clustered needle sprays along bough mids & tips with AO shading
+    for (const target of sprayTargets) {
+      const countHere = 2;
+      for (let k = 0; k < countHere; k++) {
+        tmpPos.set(
+          target.pos.x + (rng() - 0.5) * target.radius * 0.65,
+          target.pos.y + (rng() - 0.35) * 0.09,
+          target.pos.z + (rng() - 0.5) * target.radius * 0.65
+        );
+        tmpEuler.set((rng() - 0.5) * 0.55, rng() * Math.PI * 2, (rng() - 0.5) * 0.55);
+        tmpQuat.setFromEuler(tmpEuler);
+        const sc = (0.34 - target.hFrac * 0.12) * (0.85 + rng() * 0.38);
+        tmpScale.set(sc, sc * 0.86, sc);
+        tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+
+        const spray = baseSpray.clone();
+        spray.applyMatrix4(tmpMat);
+
+        const radialDist = Math.hypot(tmpPos.x, tmpPos.z);
+        const expose = THREE.MathUtils.clamp(target.hFrac * 0.6 + radialDist * 1.15, 0.12, 1.0);
+        cVert.copy(cCore).lerp(cSun, expose);
+        const vCount = spray.attributes.position.count;
+        const cols = new Float32Array(vCount * 3);
+        for (let vi = 0; vi < vCount; vi++) {
+          cols[vi * 3] = cVert.r;
+          cols[vi * 3 + 1] = cVert.g;
+          cols[vi * 3 + 2] = cVert.b;
+        }
+        spray.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        foliageGeos.push(spray);
+      }
+    }
+
+    const foliageGeo = mergeGeometries(foliageGeos, false);
+    for (const fg of foliageGeos) fg.dispose();
+
+    barkGeo.computeBoundingSphere();
+    foliageGeo.computeBoundingSphere();
+    barkGeo.userData.__sharedCacheResource = true;
+    foliageGeo.userData.__sharedCacheResource = true;
+    persistentBiomeGeos.add(barkGeo);
+    persistentBiomeGeos.add(foliageGeo);
+
+    prototypes.push([
+      { geometry: barkGeo, material: barkMat, isFoliage: false },
+      { geometry: foliageGeo, material: foliageMat, isFoliage: true },
+    ]);
+  }
+
+  baseSpray.dispose();
+  cachedPinePrototypes = prototypes;
+  return prototypes;
+}
+
+// ============================================================================
+// 3. WOODLAND UNDERSTORY FERNS / SHRUBS & MOSSY LATERITE BOULDERS
+// ============================================================================
+
+export function buildWoodlandShrubGeometry(): THREE.BufferGeometry {
+  const rng = mulberry32(9912);
+  const fronds: THREE.BufferGeometry[] = [];
+  const cRoot = new THREE.Color('#1f3213');
+  const cMid = new THREE.Color('#3b6221');
+  const cTip = new THREE.Color('#699034');
+
+  const frondCount = 14;
+  for (let i = 0; i < frondCount; i++) {
+    const yaw = (i / frondCount) * Math.PI * 2 + (rng() - 0.5) * 0.3;
+    const isOuter = i % 2 === 0;
+    const h = isOuter ? 0.36 + rng() * 0.18 : 0.48 + rng() * 0.2;
+    const w = isOuter ? 0.095 : 0.08;
+    const bend = isOuter ? 0.34 + rng() * 0.14 : 0.22 + rng() * 0.12;
+    fronds.push(
+      buildSingleGrassBlade(
+        h,
+        w,
+        bend,
+        yaw,
+        Math.cos(yaw) * 0.03,
+        Math.sin(yaw) * 0.03,
+        isOuter ? 0.1 : 0.04,
+        4,
+        cRoot,
+        cMid,
+        cTip,
+        false
+      )
+    );
+  }
+  const merged = mergeGeometries(fronds, false);
+  for (const f of fronds) f.dispose();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+export function createWoodlandShrubMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.64,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+  applyNaturalWindShader(mat, {
+    swayScaleM: 0.055,
+    flutterScaleM: 0.022,
+    heightMode: 'uv',
+    bendExponent: 1.5,
+  });
+  mat.customProgramCacheKey = () => 'sonko-woodland-shrub-v1';
+  return mat;
+}
+
+export function buildMossyLateriteBoulderGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(0.45, 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const cols = new Float32Array(pos.count * 3);
+  const cRockDark = new THREE.Color('#5a4337');
+  const cRockWarm = new THREE.Color('#7f6454');
+  const cMoss = new THREE.Color('#526932');
+  const cTmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const crag =
+      0.78 +
+      0.22 * valueNoise2D(vx * 3.8 + 4.1, vz * 3.8 - 2.7) +
+      0.14 * Math.sin(vx * 6.5 + vy * 5.2 + vz * 4.9);
+    const nx = vx * crag * 1.24;
+    const ny = (vy * 0.68 + 0.14) * crag;
+    const nz = vz * crag * 1.1;
+    pos.setXYZ(i, nx, ny, nz);
+
+    const rockVar = valueNoise2D(nx * 5.0 + 1.2, nz * 5.0 - 3.4);
+    cTmp.copy(cRockDark).lerp(cRockWarm, rockVar);
+    // Moss clings organically to upper sunlit rock faces
+    const mossMask = THREE.MathUtils.clamp((ny - 0.16) * 2.8 + (rockVar - 0.45) * 0.6, 0, 0.72);
+    cTmp.lerp(cMoss, mossMask);
+    cols[i * 3] = cTmp.r;
+    cols[i * 3 + 1] = cTmp.g;
+    cols[i * 3 + 2] = cTmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+export function getSharedBiomeWindTimeUniform() {
+  return SHARED_TREE_WIND_UNIFORMS.uWindTime;
+}

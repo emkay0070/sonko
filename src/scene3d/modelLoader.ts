@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { GLTFLoader, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTF, GLTFLoader, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { USDLoader } from 'three/addons/loaders/USDLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { notifyModelByteProgress } from './assetProgress';
 
 export interface Loaded3DModel {
   scene: THREE.Object3D;
@@ -373,7 +374,22 @@ async function loadRawModelFromUrl(
 ): Promise<Loaded3DModel> {
   if (isUsdAssetUrl(url, fileNameHint)) {
     const loader = new USDLoader();
-    const group = await loader.loadAsync(url);
+    const group = await new Promise<THREE.Group>((resolve, reject) => {
+      loader.load(
+        url,
+        (loaded) => {
+          notifyModelByteProgress(url, 1, 1, true);
+          resolve(loaded);
+        },
+        (xhr) => {
+          notifyModelByteProgress(url, xhr.loaded, xhr.total, false);
+        },
+        (err) => {
+          notifyModelByteProgress(url, 1, 1, true);
+          reject(err);
+        }
+      );
+    });
     normalizeLoadedModelMaterials(group, maxAnisotropy);
     return {
       scene: group,
@@ -384,7 +400,22 @@ async function loadRawModelFromUrl(
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   loader.register((parser) => createSpecGlossPlugin(parser));
-  const gltf = await loader.loadAsync(url);
+  const gltf = await new Promise<GLTF>((resolve, reject) => {
+    loader.load(
+      url,
+      (loaded) => {
+        notifyModelByteProgress(url, 1, 1, true);
+        resolve(loaded);
+      },
+      (xhr) => {
+        notifyModelByteProgress(url, xhr.loaded, xhr.total, false);
+      },
+      (err) => {
+        notifyModelByteProgress(url, 1, 1, true);
+        reject(err);
+      }
+    );
+  });
   normalizeLoadedModelMaterials(gltf.scene, maxAnisotropy);
   return {
     scene: gltf.scene,
