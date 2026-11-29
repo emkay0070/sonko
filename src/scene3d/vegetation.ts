@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getProceduralOakTreePrototypes } from './distantWorld';
+import { isInsideAnyCleanCompound, isOnMurramRoad } from './murramRoads';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { buildGrassCoverField } from './proceduralBiomeCover';
 import { groundHeightAt } from './terrain';
@@ -453,90 +453,72 @@ export function buildUgandanVegetation(
     group.add(bananaClump);
   };
 
-  // Primary Matooke clump + rear-left corner clump + outer-gate accent clump
+  // Primary Matooke clump + rear-left corner clump + inner corner clump (all neatly inside clean compound walls)
   spawnMatookeClump(5.9, -6.9, 3101, 1.0);
   spawnMatookeClump(-5.7, -7.8, 3207, 0.92);
-  spawnMatookeClump(8.3, 6.4, 3319, 0.86);
+  spawnMatookeClump(5.95, 8.15, 3319, 0.86);
 
   // =========================================================================
-  // 3. SELECTIVE 4-SPECIES 3D MULTI-INSTANCE GRASS COVER
-  //    - shortLawn: creeping soft turf strictly near house edges, wall footings & mango apron
-  //    - meadow: sunlit East Clearing & footpath borders
-  //    - woodland: shade-tolerant forest-floor tufts beneath pine/broadleaf canopy
-  //    - tallSavanna: wild elephant/guinea grass plumes strictly away from homes (r > 14.2m) & far world
+  // 3. FAR-WORLD MULTI-INSTANCE 3D GRASS COVER (Clean Compounds & Roads Preserved!)
+  //    - Main compound & neighbor homestead perimeters remain swept red murram free of grass & forest
+  //    - Murram road network stays completely clear of grass
+  //    - Dense 15,000+ instanced 3D clumps carpet terraced hills, valleys & far woodlands (r = 18m .. 120m)
   // =========================================================================
   const grassField = buildGrassCoverField({
     seed: 202608,
     isSoftwareGl,
     receiveShadow: shadowsActive,
-    minTallGrassRadius: 14.2,
-    tallGrassExcludeBoxes: [
-      { minX: -12.5, maxX: 11.5, minZ: -12.0, maxZ: 12.0 },
-    ],
+    minTallGrassRadius: 23.0,
+    customExclude: (x, z) =>
+      isInsideAnyCleanCompound(x, z, 2.2) || isOnMurramRoad(x, z, 0.45),
     circles: [
-      // Selective short creeping turf hugging mango root collar & shaded bench edge
-      { cx: -5.4, cz: 4.4, innerRadius: 0.72, outerRadius: 2.55, count: 210, variantWeights: [0.92, 0.08, 0, 0], minScale: 0.72, maxScale: 1.08, drynessBias: 0.34 },
-      { cx: -3.85, cz: 4.65, innerRadius: 0.78, outerRadius: 1.55, count: 65, variantWeights: [0.95, 0.05, 0, 0], minScale: 0.7, maxScale: 1.0, drynessBias: 0.36 },
-      // Inner matooke banana shambas (tidy short-to-meadow turf, zero tall grass)
-      { cx: 5.9, cz: -6.9, innerRadius: 0.55, outerRadius: 2.45, count: 190, variantWeights: [0.68, 0.32, 0, 0], minScale: 0.78, maxScale: 1.18, drynessBias: 0.22 },
-      { cx: -5.7, cz: -7.8, innerRadius: 0.5, outerRadius: 2.15, count: 150, variantWeights: [0.7, 0.3, 0, 0], minScale: 0.78, maxScale: 1.15, drynessBias: 0.24 },
-      { cx: 8.3, cz: 6.4, innerRadius: 0.5, outerRadius: 2.35, count: 170, variantWeights: [0.35, 0.55, 0.1, 0], minScale: 0.85, maxScale: 1.25, drynessBias: 0.25 },
-      // Sunlit East Meadow Clearing carpet
-      { cx: 16.5, cz: 4.6, innerRadius: 1.4, outerRadius: 8.4, count: 1650, variantWeights: [0.18, 0.6, 0.12, 0.1], minScale: 0.85, maxScale: 1.38, drynessBias: 0.32 },
-      // Far-World Rolling Hillside Savanna & Woodland Grass Drifts (25.5m - 48m)
-      { cx: 0, cz: 0, innerRadius: 25.5, outerRadius: 36.5, count: 1450, variantWeights: [0.04, 0.34, 0.24, 0.38], minScale: 0.95, maxScale: 1.55, drynessBias: 0.38 },
-      { cx: 0, cz: 0, innerRadius: 36.5, outerRadius: 48.0, count: 1150, variantWeights: [0.02, 0.3, 0.24, 0.44], minScale: 1.02, maxScale: 1.68, drynessBias: 0.44 },
-    ],
-    boxes: [
-      // Veranda South & North gable foundation soft lawn collars
-      { minX: -7.6, maxX: -4.18, minZ: 2.36, maxZ: 3.7, count: 95, variantWeights: [0.95, 0.05, 0, 0], minScale: 0.7, maxScale: 1.02, drynessBias: 0.35 },
-      { minX: -7.6, maxX: -4.18, minZ: -7.35, maxZ: -6.36, count: 75, variantWeights: [0.94, 0.06, 0, 0], minScale: 0.7, maxScale: 1.02, drynessBias: 0.35 },
-      // Compound back brick wall & right wall interior selective short turf verges
-      { minX: -6.2, maxX: 7.35, minZ: -8.45, maxZ: -7.42, count: 250, variantWeights: [0.9, 0.1, 0, 0], minScale: 0.74, maxScale: 1.12, drynessBias: 0.36 },
-      { minX: 6.72, maxX: 7.42, minZ: -8.2, maxZ: 2.35, count: 185, variantWeights: [0.9, 0.1, 0, 0], minScale: 0.74, maxScale: 1.12, drynessBias: 0.38 },
-      { minX: 6.72, maxX: 7.42, minZ: 5.25, maxZ: 9.75, count: 120, variantWeights: [0.88, 0.12, 0, 0], minScale: 0.76, maxScale: 1.15, drynessBias: 0.36 },
-      // East outer meadow & footpath flanks (x: 7.85..27.5, tall savanna kicks in smoothly past r > 14.2m)
-      { minX: 7.85, maxX: 27.5, minZ: -10.5, maxZ: 14.5, count: 1850, variantWeights: [0.12, 0.44, 0.16, 0.28], minScale: 0.88, maxScale: 1.45, drynessBias: 0.34 },
-      // North Pine-and-Broadleaf forest floor behind brick wall (rich shade woodland grass)
-      { minX: -27.0, maxX: 26.5, minZ: -27.0, maxZ: -8.85, count: 2150, variantWeights: [0.06, 0.28, 0.54, 0.12], minScale: 0.88, maxScale: 1.48, drynessBias: 0.26 },
-      // West Homestead Woodland Belt behind house & veranda
-      { minX: -27.0, maxX: -8.8, minZ: -9.0, maxZ: 14.5, count: 1200, variantWeights: [0.06, 0.28, 0.52, 0.14], minScale: 0.86, maxScale: 1.42, drynessBias: 0.28 },
-      // South Rolling Savanna Slope (tall guinea grass away from home)
-      { minX: -24.5, maxX: 25.5, minZ: 10.1, maxZ: 27.0, count: 1800, variantWeights: [0.05, 0.38, 0.12, 0.45], minScale: 0.9, maxScale: 1.52, drynessBias: 0.42 },
-    ],
-    excludeBoxes: [
-      // House & veranda plinth + front steps footprint
-      { minX: -9.8, maxX: -4.15, minZ: -6.35, maxZ: 2.35 },
-      // Swept red-murram Sonko courtyard & player staging area
-      { minX: -4.15, maxX: 6.6, minZ: -7.35, maxZ: 9.4 },
-      // Brick wall thickness clearance
-      { minX: -6.5, maxX: 7.8, minZ: -8.8, maxZ: -8.4 },
-      { minX: 7.42, maxX: 7.82, minZ: -8.7, maxZ: 2.65 },
-      { minX: 7.42, maxX: 7.82, minZ: 5.05, maxZ: 9.9 },
-    ],
-    excludeCircles: [
-      // Bench & shaded mango trunk base
-      { cx: -3.85, cz: 4.65, radius: 0.78 },
-      { cx: -5.4, cz: 4.4, radius: 0.65 },
-      // Black Mamba bicycle
-      { cx: 7.26, cz: 1.48, radius: 0.72 },
-      // East Clearing resting log & trail marker cairn
-      { cx: 16.4, cz: 3.1, radius: 0.8 },
-      { cx: 16.9, cz: 6.2, radius: 0.6 },
-      { cx: 16.5, cz: 4.6, radius: 1.35 },
-    ],
-    excludePaths: [
-      // Walkable red-murram trail through the open slatted gate into the East Clearing & outer hillside
+      // Outer meadow transition beyond clean home perimeter (18.5m - 34m)
       {
-        points: [
-          [6.4, 3.85],
-          [7.6, 3.85],
-          [11.6, 4.1],
-          [16.5, 4.6],
-          [22.5, 6.0],
-          [32.0, 8.2],
-        ],
-        halfWidth: 1.02,
+        cx: 0,
+        cz: 0,
+        innerRadius: 18.5,
+        outerRadius: 34.0,
+        count: 2600,
+        variantWeights: [0.06, 0.46, 0.22, 0.26],
+        minScale: 0.9,
+        maxScale: 1.44,
+        drynessBias: 0.34,
+      },
+      // Rolling terraced hillsides & savanna groves (34m - 62m)
+      {
+        cx: 0,
+        cz: 0,
+        innerRadius: 34.0,
+        outerRadius: 62.0,
+        count: 5400,
+        variantWeights: [0.02, 0.34, 0.22, 0.42],
+        minScale: 1.05,
+        maxScale: 1.66,
+        drynessBias: 0.38,
+      },
+      // Far hillside slopes, ridge terraces & forest floor (62m - 92m)
+      {
+        cx: 0,
+        cz: 0,
+        innerRadius: 62.0,
+        outerRadius: 92.0,
+        count: 4800,
+        variantWeights: [0, 0.28, 0.24, 0.48],
+        minScale: 1.24,
+        maxScale: 1.92,
+        drynessBias: 0.42,
+      },
+      // Outer horizon highland grass sweep for drone flights (92m - 120m)
+      {
+        cx: 0,
+        cz: 0,
+        innerRadius: 92.0,
+        outerRadius: 120.0,
+        count: 2600,
+        variantWeights: [0, 0.22, 0.22, 0.56],
+        minScale: 1.38,
+        maxScale: 2.15,
+        drynessBias: 0.46,
       },
     ],
   });
@@ -600,62 +582,6 @@ export function buildUgandanVegetation(
   fallenLeavesInst.computeBoundingSphere();
   group.add(fallenLeavesInst);
 
-  // =========================================================================
-  // 4. NEIGHBORHOOD BROADLEAF TREES OUTSIDE COMPOUND WALLS (Procedural Oak/Shade)
-  // =========================================================================
-  const oakPrototypes = getProceduralOakTreePrototypes(maxAniso);
-  const outerPositions = [
-    { x: 22.5, z: -18.5, s: 1.25, v: 0 },
-    { x: 26.5, z: -3.5, s: 1.2, v: 1 },
-    { x: 24.5, z: 14.5, s: 1.18, v: 2 },
-    { x: -3.5, z: -24.5, s: 1.38, v: 3 },
-    { x: -22.5, z: -19.5, s: 1.28, v: 4 },
-    { x: -22.5, z: 14.5, s: 1.25, v: 5 },
-    { x: 10.5, z: -25.0, s: 1.42, v: 1 },
-    { x: 27.5, z: -21.0, s: 1.48, v: 3 },
-    { x: -25.5, z: -5.0, s: 1.38, v: 0 },
-    { x: 3.5, z: 22.5, s: 1.32, v: 2 },
-    { x: -13.5, z: 21.0, s: 1.28, v: 4 },
-    { x: 18.0, z: 21.5, s: 1.24, v: 5 },
-  ];
-
-  const outerTreeInsts: THREE.InstancedMesh[] = [];
-  const byProto = new Map<number, typeof outerPositions>();
-  for (const op of outerPositions) {
-    const vIdx = op.v % oakPrototypes.length;
-    const arr = byProto.get(vIdx) ?? [];
-    arr.push(op);
-    byProto.set(vIdx, arr);
-  }
-  for (const [vIdx, list] of byProto.entries()) {
-    const proto = oakPrototypes[vIdx];
-    for (let pIdx = 0; pIdx < proto.length; pIdx++) {
-      const part = proto[pIdx];
-      const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-      im.name = `NeighborhoodBroadleaf_V${vIdx}_P${pIdx}`;
-      im.castShadow = false;
-      im.receiveShadow = !part.isFoliage;
-
-      list.forEach((op, idx) => {
-        const gy = groundHeightAt(op.x, op.z) - 0.1;
-        dummy.position.set(op.x, gy, op.z);
-        dummy.rotation.set(0, hashAngle(op.x, op.z), 0);
-        dummy.scale.setScalar(op.s);
-        dummy.updateMatrix();
-        im.setMatrixAt(idx, dummy.matrix);
-        if (part.isFoliage) {
-          cLeaf.set('#dfe8c8').lerp(new THREE.Color('#c2d397'), ((vIdx + idx) % 4) * 0.25);
-          im.setColorAt(idx, cLeaf);
-        }
-      });
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.computeBoundingSphere();
-      group.add(im);
-      outerTreeInsts.push(im);
-    }
-  }
-
   return {
     group,
     updateWind: (timeSec: number) => {
@@ -666,7 +592,6 @@ export function buildUgandanVegetation(
     },
     dispose: () => {
       grassField.dispose();
-      for (const im of outerTreeInsts) im.dispose();
       fallenLeavesInst.dispose();
       fallenLeafGeo.dispose();
       fallenLeafMat.dispose();
@@ -686,9 +611,4 @@ export function buildUgandanVegetation(
       bellGeo.dispose();
     },
   };
-}
-
-function hashAngle(x: number, z: number): number {
-  const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-  return (s - Math.floor(s)) * Math.PI * 2;
 }

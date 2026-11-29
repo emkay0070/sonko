@@ -114,33 +114,30 @@
 
 ---
 
-## 3. Open-World Vegetation, Biome Zones & Navigation Architecture
+## 3. Open-World Vegetation, Terraces, Murram Roads & Dual Navigation
 
-> **Architectural Direction**: Transition every Sonko environment from a single-courtyard stage into a **navigable open-world landscape** built from scalable, 100% constructed procedural PBR meshes (`proceduralBiomeCover.ts`)—with zero `.usdz` or world `.glb` dependencies.
+> **Architectural Direction**: Transition every Sonko environment from a single-courtyard stage into a **navigable open-world landscape** built from scalable, 100% constructed procedural PBR meshes (`proceduralBiomeCover.ts`, `murramRoads.ts`)—with zero `.usdz` or world `.glb` dependencies.
 
-### 3.1 Multi-Instance 3D Grass Cover Taxonomy (`buildGrassCoverField`)
-All ground grass is rendered as genuine **3D V-folded, tapered curved blade clumps** via `InstancedMesh` (rather than flat cross-billboards or painted ground alone), rooted into `groundHeightAt(x, z)` and tilted toward `groundNormalAt(x, z)`, animated by shared traveling wind gusts (`SHARED_TREE_WIND_UNIFORMS`):
+### 3.1 Clean Compound Perimeters & Far-World Multi-Instance Grass (`buildGrassCoverField`)
+All ground grass is rendered as genuine **3D V-folded, tapered curved blade clumps** via `InstancedMesh` rooted into `groundHeightAt(x, z)` and tilted toward `groundNormalAt(x, z)`, animated by shared traveling wind gusts (`SHARED_TREE_WIND_UNIFORMS`), while keeping home yards and village roads cleanly swept:
+- **Clean Home & Neighbour Yards (`isInsideAnyCleanCompound`)**: Both the main family compound (`MAIN_COMPOUND_CLEAN_BOX` / `MAIN_COMPOUND_CLEAN_RADIUS = 17.5m`) and every visited neighboring homestead yard (`cleanRadius = 9.2–9.6m`) remain swept red laterite murram—free of wild grass tufts and forest trees.
+- **Dense Far-World Grass Rings (`r = 18.5m – 120m`, `~15,400` clumps)**: Multi-instance rings carpet the outer valleys, terraced benches, and woodland slopes while automatically thinning on steep earthen terrace risers (`slope > 0.5`) and clearing all murram roads.
 
 | Grass Type | Height | Visual Character | Selective Placement Rule |
 | :--- | :--- | :--- | :--- |
-| **`shortLawn`** *(Creeping Couch / Paspalum)* | `0.065m – 0.13m` | Fine, narrow, soft ground-hugging tufts (`14` blades/clump) | **Selectively near homes & yards**: veranda edges, shaded bench corners, mango tree root collar, and interior brick-wall footings. Never tall weeds next to doors. |
-| **`meadow`** *(Countryside Grass)* | `0.22m – 0.36m` | Soft arched savanna blades with natural olive/straw variation | **Perimeter & Clearings**: outer wall verges, *matooke* shamba borders, footpath shoulders, and sunlit East Clearing glade. |
-| **`woodland`** *(Forest Floor Grass)* | `0.28m – 0.46m` | Deeper shade-tolerant emerald-olive blades | **Understory Shade**: beneath mature pine & broadleaf canopies (`r = 10m – 38m`), paired with instanced woodland ferns/shrubs. |
-| **`tallSavanna`** *(Guinea / Elephant Grass)* | `0.68m – 1.22m` | Broad arching blades + golden flowering seed-head plumes | **Strictly away from homes (`r > 13.5m`)**: outer woodland clearings, south hillside slopes, and far-world valleys—kept clear of courtyard walls and house perimeter. |
+| **`shortLawn`** *(Creeping Couch)* | `0.065m – 0.13m` | Fine, low ground-hugging tufts | Light perimeter verge edging well outside swept compound yards. |
+| **`meadow`** *(Countryside Grass)* | `0.22m – 0.36m` | Soft arched savanna blades | Sunlit hillside benches and road shoulder margins beyond home yards. |
+| **`woodland`** *(Forest Floor Grass)* | `0.28m – 0.46m` | Deeper shade-tolerant emerald blades | Understory beneath far pine and broadleaf groves, paired with ferns/shrubs. |
+| **`tallSavanna`** *(Guinea / Elephant Grass)* | `0.68m – 1.22m` | Broad arching blades + golden plumes | Outer valleys, far hillsides, and distant ridge slopes (`r >= 23m`). |
 
-### 3.2 Procedural Forest Cover & Far-World Hillsides
-- **Pine & Cypress (`getProceduralPinePrototypes`)**: Tapered `CatmullRomCurve3` trunks with fissured reddish-brown bark (`Albedo + Normal`), ascending whorled lateral boughs, and custom `512×512` radiating needle-fascicle sprays (`Albedo + Normal + Roughness`) with baked canopy AO and synced trunk-to-needle wind sway.
-- **Broadleaf Shade Trees (`getProceduralOakTreePrototypes`)**: Sculpted root-buttressed multi-branch canopies interspersed along clearings and distant ridges.
-- **Far-World Forest Belt (`28m – 90m`)**: Multi-instance pine and broadleaf groves plus tall savanna grass drifts extending across `SurroundingKampalaHills` so distant ridges carry real 3D forest silhouettes into the equatorial haze.
+### 3.2 Procedural Far-World Forests, Rocky Hills & Terraces
+- **Pine & Broadleaf Woodlands (`r = 23m – 140m`)**: Over `300+` instanced *Pinus patula* pines, saplings, and broadleaf shade trees plus `~260` understory shrubs concentrated across outer ridges and valleys—never crowding home perimeters.
+- **Organized Agricultural Terraces & Rocky Escarpments**: Contour-stepped hillside terraces (`stepH = 1.65m`) beyond `r > 26m` with exposed terracotta riser shading (`terrain.ts`), paired with `~130` multi-rock laterite boulder clusters (`FarWorldRockyOutcrops`) along steeper ridges and slopes.
 
-### 3.3 Meaningful Explorable Areas & Open-World Navigation
-- **Kampala Compound Pilot Zones** *(rollout pattern for all 5 worlds)*:
-  1. **Homestead Courtyard**: Swept red-murram court, veranda, mango shade, and selective `shortLawn` grass along wall footings.
-  2. **Ajar Slatted Gate & Footpath**: Compacted red-murram trail (`excludePaths` mask) curving cleanly out the open gate (`x = 7.6, z = 3.85`) through wild grass borders.
-  3. **Sunlit East Meadow Clearing (`16.5, 4.6`)**: Walkable glade surrounded by meadow grass, mossy craggy laterite boulders, resting timber log, and a stone-and-timber trail marker overlooking the valley.
-  4. **North/West Pine Woodland & Far Hills Overlook**: Shaded forest understory leading out to the far-world hillside treelines (`r <= 76m`).
-- **Navigation Controls (`Explore World` / Free-Roam)**:
-  - Dedicated **Explore World** toggle available from the Lobby bar, Home overlay, and active HUD.
-  - Supports **WASD / Arrow keys** (`Shift` sprint, `Q`/`E` elevation), **Left-drag orbit + scroll zoom**, **On-screen Roam Walk Pad** for mouse/touch, and **Area Fast-Travel** presets (`Gate Trail`, `East Clearing`, `Forest Ridge`, `Far Hills`) while automatically yielding back to Sonko match controls during active turns.
+### 3.3 Murram Road Network & Visited Neighborhoods (`murramRoads.ts`)
+- **Village Murram Roads**: Continuous 5-column crowned red-laterite road ribbons (`village_spine`, `south_loop`, and hill spurs) curving cleanly out of the open slatted courtyard gate (`x = 7.6, z = 3.85`) with darker wheel ruts and dusty turf shoulders.
+- **Visited Neighboring Homesteads (`NEIGHBORHOOD_COMPOUNDS`)**: Five leveled, cleanly swept red-murram village compounds (`east_homestead`, `northeast_ridge`, `south_valley`, `west_hillside`, `north_ridge`) featuring plastered homes, *mabati* roofs, wooden benches, jerrycans, and border shade oaks.
 
-
+### 3.4 Dual-Mode Open-World Navigation (`Walk Avatar` | `Drone Cam`)
+- **Walk Avatar (`roamMode === 'walk'`)**: Control Kato directly in third-person (`WASD` / Arrows / On-screen Pad + `Shift` sprint) out the slatted gate onto the murram road system and into neighboring compounds, with terrain-following gait animation and solid sliding collision against courtyard walls, houses, and trees.
+- **Drone Cam (`roamMode === 'drone'`)**: Free-flying aerial camera (`WASD` / Arrows cruise + `Q`/`E` altitude + `Shift` boost up to `r <= 132m`) for surveying terraced hills, rocky escarpments, far forests, and village roads, plus fast-travel area presets (`Gate Trail`, `East Clearing`, `East Neighbour`, `Terraced Hills`, `Forest Ridge`, `Far Hills`, `Drone Vista`).

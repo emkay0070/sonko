@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { WorldPlaceId } from '../game/progression';
+import {
+  distanceToMurramRoad,
+  getNeighborhoodBenchGrade,
+  MAIN_COMPOUND_CLEAN_BOX,
+} from './murramRoads';
 
 /**
  * Deterministic heightfield for the Ugandan compound and surrounding Kampala hills.
  * Courtyard center (where Sonko chalk court sits) is compact, gently swept red murram soil
- * with subtle realistic foot-wear undulations (±1.5cm), grading smoothly into natural terrain outside.
+ * with subtle realistic foot-wear undulations (±1.5cm), grading smoothly into terraced hills & roads outside.
  */
 export function groundHeightAt(x: number, z: number): number {
   // Distance from active courtyard oval
@@ -31,24 +36,51 @@ export function groundHeightAt(x: number, z: number): number {
     return micro + sweptDip + rootHeave;
   }
 
-  // Smooth transition past perimeter compound walls into rolling red-earth & lush hills
+  // Smooth transition past clean compound perimeter into rolling Kampala hills & organized terraces
   const beyond = Math.max(0, radial - 1.1);
-  const hillMask = Math.min(1, beyond * 0.22);
-  let rollingHills =
-    (Math.sin(x * 0.065 + 0.9) * Math.cos(z * 0.055 - 0.5) * 3.8 +
-      Math.sin(x * 0.028 - z * 0.032) * 5.2 +
-      Math.max(0, beyond - 1.2) * 0.55) *
+  const hillMask = Math.min(1, beyond * 0.2);
+  const distCenter = Math.hypot(x, z);
+
+  let baseHill =
+    (Math.sin(x * 0.052 + 0.85) * Math.cos(z * 0.048 - 0.45) * 4.4 +
+      Math.sin(x * 0.024 - z * 0.029) * 5.8 +
+      Math.max(0, distCenter - 22) * 0.085) *
     hillMask;
 
-  // Gently grade the sunlit East Meadow Clearing (x ~ 16.5, z ~ 4.6) & slatted gate footpath
-  // so exploring past the gate leads into a natural, walkable woodland glade
-  const dClearing = Math.hypot(x - 16.5, z - 4.6);
-  if (dClearing < 6.8) {
-    const clearWeight = Math.pow(1 - dClearing / 6.8, 1.5);
-    rollingHills = THREE.MathUtils.lerp(rollingHills, 0.35 + Math.sin(x * 0.25) * 0.08, clearWeight * 0.72);
+  // Organized agricultural & hillside terraces beyond r > 27m (suppressed smoothly along murram roads & home pads)
+  if (distCenter > 26) {
+    const roadInfo = distanceToMurramRoad(x, z);
+    const roadSuppress = THREE.MathUtils.smoothstep(roadInfo.edgeDist, 0.2, 4.4);
+    const terraceBlend =
+      THREE.MathUtils.smoothstep(distCenter, 26, 44) * 0.72 * roadSuppress;
+    if (terraceBlend > 0.01) {
+      const stepH = 1.65;
+      const q = baseHill / stepH;
+      const f = q - Math.floor(q);
+      // Flat cultivated bench for ~70% of each contour step, crisp earthen riser for ~30%
+      const terraced = (Math.floor(q) + THREE.MathUtils.smoothstep(f, 0.7, 0.96)) * stepH;
+      baseHill = THREE.MathUtils.lerp(baseHill, terraced, terraceBlend);
+    }
   }
 
-  return micro + rootHeave + rollingHills;
+  // Keep the sunlit East gateway road corridor gentle & inviting just outside the slatted gate
+  const dGateCorridor = Math.hypot(x - 16.5, z - 4.6);
+  if (dGateCorridor < 7.2) {
+    const clearWeight = Math.pow(1 - dGateCorridor / 7.2, 1.5);
+    baseHill = THREE.MathUtils.lerp(
+      baseHill,
+      0.32 + Math.sin(x * 0.2) * 0.06,
+      clearWeight * 0.72
+    );
+  }
+
+  // Smoothly level hillside benches for visited neighboring homestead compounds
+  const bench = getNeighborhoodBenchGrade(x, z);
+  if (bench.weight > 0.001) {
+    baseHill = THREE.MathUtils.lerp(baseHill, bench.benchY, bench.weight);
+  }
+
+  return micro * (1 - bench.weight * 0.75) + rootHeave + baseHill;
 }
 
 /**
@@ -73,16 +105,16 @@ export interface TerrainTextures {
 
 /**
  * Builds the continuous terrain geometry:
- * 1) High-detail compound terrain (38m x 38m, 180x180 grid) with world-space macro compacted clay variation
- *    on top of 1024x1024 pebble/soil PBR maps + AO cavities.
- * 2) Distant hillside horizon ring fading naturally into atmospheric haze.
+ * 1) High-detail compound terrain (56m x 56m, 104x104 grid) with world-space macro compacted clay variation
+ *    on top of 1024x1024 pebble/soil PBR maps + AO cavities, keeping home perimeters clean red murram.
+ * 2) High-resolution terraced hillside horizon ring (27.5m -> 162m) with terrace risers & murram road beds.
  * 3) Embedded 3D murram gravel pebbles.
  */
 export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   const group = new THREE.Group();
   group.name = 'UgandanCompoundTerrain';
 
-  // 1. Inner High-Resolution Compound & Surrounding Meadow Mesh (56m x 56m, 104x104 grid)
+  // 1. Inner High-Resolution Compound & Clean Perimeter Mesh (56m x 56m, 104x104 grid)
   const innerSize = 56;
   const innerSegs = 104;
   const innerGeo = new THREE.PlaneGeometry(innerSize, innerSize, innerSegs, innerSegs);
@@ -96,31 +128,9 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   const cWear = new THREE.Color('#f0ded4'); // Sunlit compacted dust along court
   const cLeafAO = new THREE.Color('#ab8370'); // Organic leaf-litter shade under mango tree
   const cWallAO = new THREE.Color('#a48575'); // Contact shadow darkening along veranda & brick walls
-  const cMeadowSoil = new THREE.Color('#6f8249'); // Lush soil-moss base beneath dense 3D meadow grass
-  const cForestFloor = new THREE.Color('#5a6b3b'); // Darker shaded humus under pine canopy
+  const cMeadowSoil = new THREE.Color('#6f8249'); // Lush soil-moss base beneath far-world grass
+  const cForestFloor = new THREE.Color('#5a6b3b'); // Darker shaded humus under forest canopy
   const tmpColor = new THREE.Color();
-
-  const footpathDist = (px: number, pz: number): number => {
-    const pts: Array<[number, number]> = [
-      [7.2, 3.85],
-      [11.6, 4.1],
-      [16.5, 4.6],
-      [22.5, 6.0],
-    ];
-    let minSq = 9999;
-    for (let k = 0; k < pts.length - 1; k++) {
-      const [ax, az] = pts[k];
-      const [bx, bz] = pts[k + 1];
-      const abx = bx - ax;
-      const abz = bz - az;
-      const lenSq = abx * abx + abz * abz;
-      const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / Math.max(1e-5, lenSq)));
-      const dx = px - (ax + abx * t);
-      const dz = pz - (az + abz * t);
-      minSq = Math.min(minSq, dx * dx + dz * dz);
-    }
-    return Math.sqrt(minSq);
-  };
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -163,27 +173,27 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
       tmpColor.lerp(cWallAO, (1 - dBackWall / 1.15) * 0.46);
     }
 
-    // Grass & forest floor transition outside compound walls (keeping gate footpath warm red murram)
-    const outsideEast = x - 7.75;
-    const outsideNorth = -8.75 - z;
-    const outsideSouth = z - 9.95;
-    const outsideWest = -8.6 - x;
-    const outEdge = Math.max(outsideEast, outsideNorth, outsideSouth, outsideWest);
+    // Keep main compound & outer home perimeter cleanly swept murram; fade into far-world grass past MAIN_COMPOUND_CLEAN_BOX
+    const outEast = x - MAIN_COMPOUND_CLEAN_BOX.maxX;
+    const outWest = MAIN_COMPOUND_CLEAN_BOX.minX - x;
+    const outNorth = MAIN_COMPOUND_CLEAN_BOX.minZ - z;
+    const outSouth = z - MAIN_COMPOUND_CLEAN_BOX.maxZ;
+    const outEdge = Math.max(outEast, outWest, outNorth, outSouth);
     if (outEdge > 0) {
-      let vegFactor = Math.min(1, outEdge / 2.8);
-      // Carve warm red-murram trail out through the slatted gate & clearing path
-      const trailD = footpathDist(x, z);
-      if (trailD < 1.45) {
-        vegFactor *= THREE.MathUtils.smoothstep(trailD, 0.55, 1.45);
+      let vegFactor = Math.min(1, outEdge / 3.8);
+      // Keep murram road network warm laterite soil
+      const roadInfo = distanceToMurramRoad(x, z);
+      if (roadInfo.edgeDist < 1.65) {
+        vegFactor *= THREE.MathUtils.smoothstep(roadInfo.edgeDist, 0.25, 1.65);
       }
-      // Clearing glade center has subtle compacted sunlit ochre earth patch
-      const clearingD = Math.hypot(x - 16.5, z - 4.6);
-      if (clearingD < 2.1) {
-        vegFactor *= 0.45 + 0.55 * (clearingD / 2.1);
+      // Keep neighboring homestead yards clean murram
+      const bench = getNeighborhoodBenchGrade(x, z);
+      if (bench.yardWeight > 0) {
+        vegFactor *= 1 - bench.yardWeight;
       }
-      const deepForest = Math.min(1, Math.max(0, (Math.hypot(x, z) - 13.5) / 10));
+      const deepForest = Math.min(1, Math.max(0, (Math.hypot(x, z) - 18.0) / 10));
       tmpColor.lerp(cMeadowSoil, vegFactor * 0.72);
-      tmpColor.lerp(cForestFloor, vegFactor * deepForest * 0.45);
+      tmpColor.lerp(cForestFloor, vegFactor * deepForest * 0.44);
     }
 
     colors[i * 3] = tmpColor.r;
@@ -260,14 +270,16 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   innerMesh.receiveShadow = true;
   group.add(innerMesh);
 
-  // 2. Surrounding Rolling Hills Skirt (inner 27.5m -> outer 155m, smooth 72x18 grid for far-world forest grounding)
-  const outerGeo = new THREE.RingGeometry(27.5, 155, 72, 18);
+  // 2. Surrounding Terraced Hills Skirt (inner 27.5m -> outer 162m, dense 128x42 grid for crisp terraces & roadbeds)
+  const outerGeo = new THREE.RingGeometry(27.5, 162, 128, 42);
   outerGeo.rotateX(-Math.PI / 2);
   const oPos = outerGeo.attributes.position as THREE.BufferAttribute;
   const oColors = new Float32Array(oPos.count * 3);
-  const redClayColor = new THREE.Color('#7a3e28');
-  const hillsideGrass = new THREE.Color('#5a6a38');
-  const distantTreeTone = new THREE.Color('#3f512a');
+  const redClayColor = new THREE.Color('#84442b');
+  const terraceRiserClay = new THREE.Color('#77432a');
+  const hillsideGrass = new THREE.Color('#5a6f35');
+  const distantTreeTone = new THREE.Color('#3f532a');
+  const oNorm = new THREE.Vector3();
 
   for (let i = 0; i < oPos.count; i++) {
     const x = oPos.getX(i);
@@ -275,11 +287,28 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
     const y = groundHeightAt(x, z);
     oPos.setY(i, y);
 
+    groundNormalAt(x, z, oNorm);
+    const slope = Math.hypot(oNorm.x, oNorm.z);
+
     const dist = Math.hypot(x, z);
-    const vegBlend = Math.min(1, Math.max(0, (dist - 24) / 22));
-    tmpColor.copy(redClayColor).lerp(hillsideGrass, vegBlend * 0.88);
-    const patch = 0.5 + 0.5 * Math.sin(x * 0.09 + z * 0.07);
-    tmpColor.lerp(distantTreeTone, patch * vegBlend * 0.55);
+    let vegBlend = Math.min(1, Math.max(0, (dist - 24) / 14));
+
+    const roadInfo = distanceToMurramRoad(x, z);
+    if (roadInfo.edgeDist < 1.8) {
+      vegBlend *= THREE.MathUtils.smoothstep(roadInfo.edgeDist, 0.15, 1.8);
+    }
+    const bench = getNeighborhoodBenchGrade(x, z);
+    if (bench.yardWeight > 0) {
+      vegBlend *= 1 - bench.yardWeight;
+    }
+
+    tmpColor.copy(redClayColor).lerp(hillsideGrass, vegBlend * 0.9);
+    const patch = 0.5 + 0.5 * Math.sin(x * 0.08 + z * 0.065);
+    tmpColor.lerp(distantTreeTone, patch * vegBlend * 0.52);
+
+    // Reveal exposed warm laterite soil on steeper terrace escarpment risers
+    const riserMask = THREE.MathUtils.smoothstep(slope, 0.24, 0.52) * vegBlend;
+    tmpColor.lerp(terraceRiserClay, riserMask * 0.75);
 
     oColors[i * 3] = tmpColor.r;
     oColors[i * 3 + 1] = tmpColor.g;

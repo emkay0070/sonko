@@ -52,10 +52,13 @@ import {
 } from './terrain';
 import { buildCompoundProps } from './compoundProps';
 import { buildDistantWorldSurroundings } from './distantWorld';
+import { buildMurramRoadSystem, NEIGHBORHOOD_COMPOUNDS } from './murramRoads';
 import { buildPineForestSurroundings } from './pineForestEnvironment';
 import { SHARED_TREE_WIND_STATE, updateGlobalTreeWind } from './treeWind';
 import { buildUgandanVegetation } from './vegetation';
 import { buildWorldEnvironments } from './worldEnvironments';
+
+export type RoamNavMode = 'walk' | 'drone';
 
 export type CompoundCameraPreset =
   | 'lobby_home'
@@ -74,8 +77,11 @@ export type CompoundCameraPreset =
   | 'overhead'
   | 'gate_path'
   | 'east_clearing'
+  | 'east_neighbor'
+  | 'terraced_hills'
   | 'forest_ridge'
-  | 'far_overlook';
+  | 'far_overlook'
+  | 'drone_vista';
 export type DaylightPreset = 'auto' | 'morning' | 'midday' | 'golden' | 'night';
 export type { CharacterViewportPose, ModelSlotId, SpeechState };
 
@@ -158,20 +164,32 @@ const CAMERA_PRESETS: Record<CompoundCameraPreset, CameraWaypoint> = {
     lookAt: [-0.5, 0.4, -0.8],
   },
   gate_path: {
-    pos: [5.4, 1.75, 3.85],
-    lookAt: [15.5, 1.05, 4.45],
+    pos: [4.6, 1.85, 3.85],
+    lookAt: [17.5, 1.05, 5.2],
   },
   east_clearing: {
-    pos: [12.4, 2.05, 7.6],
-    lookAt: [17.0, 1.15, 4.1],
+    pos: [12.5, 2.35, 7.6],
+    lookAt: [24.0, 1.35, 7.4],
+  },
+  east_neighbor: {
+    pos: [30.2, 3.25, 14.8],
+    lookAt: [38.5, 2.45, 10.5],
+  },
+  terraced_hills: {
+    pos: [52.0, 14.5, 44.0],
+    lookAt: [16.0, 2.8, 8.0],
   },
   forest_ridge: {
-    pos: [-14.2, 5.4, -14.8],
-    lookAt: [1.5, 1.2, 0.5],
+    pos: [-38.0, 14.2, -34.0],
+    lookAt: [-12.0, 2.6, -12.0],
   },
   far_overlook: {
-    pos: [24.5, 4.6, 12.2],
-    lookAt: [2.5, 1.4, 1.0],
+    pos: [64.0, 22.0, 26.0],
+    lookAt: [6.0, 2.4, 4.0],
+  },
+  drone_vista: {
+    pos: [4.0, 32.0, 74.0],
+    lookAt: [4.0, 2.8, 0.0],
   },
 };
 
@@ -397,6 +415,8 @@ export interface UgandanCompoundController {
   skipArrivalSequence: () => void;
   isArrivalPlaying: () => boolean;
   setOpenWorldRoam: (enabled: boolean) => void;
+  setRoamMode: (mode: RoamNavMode) => void;
+  getRoamMode: () => RoamNavMode;
   setRoamPadVector: (fwd: number, right: number, vert?: number) => void;
   dispose: () => void;
 }
@@ -485,7 +505,7 @@ export function mountUgandanCompoundScene(
   controls.dampingFactor = 0.06;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.minDistance = 0.85;
-  controls.maxDistance = 68;
+  controls.maxDistance = 128;
   controls.update();
 
   // Studio + Equatorial Sky Environment Reflections
@@ -581,6 +601,9 @@ export function mountUgandanCompoundScene(
   });
   worldGroup.add(distantWorld.group);
 
+  const murramRoads = buildMurramRoadSystem(textures, groundHeightAt);
+  worldGroup.add(murramRoads.group);
+
   const worldEnvs = buildWorldEnvironments({
     textures,
     isSoftwareGl,
@@ -591,6 +614,7 @@ export function mountUgandanCompoundScene(
       vegetation.group.visible = isKampala;
       pineForest.group.visible = isKampala;
       compoundProps.group.visible = isKampala;
+      murramRoads.group.visible = isKampala;
     },
     onOuterHillsToggle: (showHills) => {
       const hills = terrainGroup.getObjectByName('SurroundingKampalaHills');
@@ -889,11 +913,15 @@ export function mountUgandanCompoundScene(
     renderer.compile(scene, camera);
   }
 
-  // Camera Preset & Interactive Gameplay Tracking
+  // Camera Preset, Interactive Gameplay Tracking & Dual Walk/Drone Open-World State
   let activePreset: CompoundCameraPreset = 'lobby_home';
   let transitioningCamera = false;
   let userManualOrbit = false;
   let openWorldRoam = false;
+  let roamMode: RoamNavMode = 'walk';
+  const walkPos = { x: 5.8, z: 3.85 };
+  let walkYaw = Math.PI * 0.5;
+  let walkIsMoving = false;
   let roamPadFwd = 0;
   let roamPadRight = 0;
   let roamPadVert = 0;
@@ -908,6 +936,84 @@ export function mountUgandanCompoundScene(
   let lastStoneCamZ = 1.85;
   let lastStoneLookX = 0.25;
   let lastStoneLookZ = 0.1;
+
+  // Solid architectural & homestead circle colliders for Walk Avatar mode (slatted gate z=[2.6, 5.1] stays open!)
+  const WALK_SOLID_BOXES = [
+    { minX: -9.9, maxX: -4.1, minZ: -6.5, maxZ: 2.4 }, // Main house & veranda
+    { minX: -6.5, maxX: 7.75, minZ: -8.85, maxZ: -8.35 }, // North brick wall
+    { minX: 7.38, maxX: 7.82, minZ: -8.7, maxZ: 2.6 }, // East wall north of gate
+    { minX: 7.38, maxX: 7.82, minZ: 5.1, maxZ: 9.9 }, // East wall south of gate
+  ];
+
+  const resolveWalkCollisions = (px: number, pz: number): [number, number] => {
+    let x = px;
+    let z = pz;
+    const playerR = 0.42;
+
+    if (currentWorldPlace === 'kampala_compound') {
+      for (const b of WALK_SOLID_BOXES) {
+        const cx = THREE.MathUtils.clamp(x, b.minX, b.maxX);
+        const cz = THREE.MathUtils.clamp(z, b.minZ, b.maxZ);
+        const dx = x - cx;
+        const dz = z - cz;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < playerR * playerR) {
+          const d = Math.sqrt(dSq);
+          if (d > 1e-4) {
+            const push = playerR - d;
+            x += (dx / d) * push;
+            z += (dz / d) * push;
+          } else {
+            // Inside box center: push toward nearest edge
+            const dL = Math.abs(x - b.minX);
+            const dR = Math.abs(b.maxX - x);
+            const dT = Math.abs(z - b.minZ);
+            const dB = Math.abs(b.maxZ - z);
+            const m = Math.min(dL, dR, dT, dB);
+            if (m === dR) x = b.maxX + playerR;
+            else if (m === dL) x = b.minX - playerR;
+            else if (m === dB) z = b.maxZ + playerR;
+            else z = b.minZ - playerR;
+          }
+        }
+      }
+
+      // Mango trunk
+      {
+        const dx = x - -5.4;
+        const dz = z - 4.4;
+        const minR = 0.65 + playerR;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minR * minR && dSq > 1e-6) {
+          const d = Math.sqrt(dSq);
+          x = -5.4 + (dx / d) * minR;
+          z = 4.4 + (dz / d) * minR;
+        }
+      }
+
+      // Visited neighboring homestead cottages
+      for (const h of NEIGHBORHOOD_COMPOUNDS) {
+        const dx = x - h.x;
+        const dz = z - h.z;
+        const minR = 2.75 + playerR;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minR * minR && dSq > 1e-6) {
+          const d = Math.sqrt(dSq);
+          x = h.x + (dx / d) * minR;
+          z = h.z + (dz / d) * minR;
+        }
+      }
+    }
+
+    const maxWalkR = 118;
+    const distSq = x * x + z * z;
+    if (distSq > maxWalkR * maxWalkR) {
+      const inv = maxWalkR / Math.sqrt(distSq);
+      x *= inv;
+      z *= inv;
+    }
+    return [x, z];
+  };
 
   controls.addEventListener('start', () => {
     transitioningCamera = false;
@@ -942,23 +1048,105 @@ export function mountUgandanCompoundScene(
     notifyArrivalIfChanged();
   };
 
+  const placeThirdPersonCamOnWalkPos = (instant: boolean) => {
+    const gy = groundHeightAt(walkPos.x, walkPos.z);
+    const backX = -Math.sin(walkYaw);
+    const backZ = -Math.cos(walkYaw);
+    _desiredTarget.set(walkPos.x, gy + 1.15, walkPos.z);
+    _desiredCamPos.set(walkPos.x + backX * 4.8, gy + 2.45, walkPos.z + backZ * 4.8);
+    if (instant) {
+      camera.position.copy(_desiredCamPos);
+      controls.target.copy(_desiredTarget);
+      transitioningCamera = false;
+    } else {
+      transitioningCamera = true;
+    }
+  };
+
   const setCameraPreset = (preset: CompoundCameraPreset) => {
     activePreset = preset;
     userManualOrbit = false;
+
+    if (openWorldRoam && roamMode === 'walk') {
+      if (preset === 'gate_path') {
+        walkPos.x = 5.8;
+        walkPos.z = 3.85;
+        walkYaw = Math.PI * 0.5;
+        placeThirdPersonCamOnWalkPos(false);
+        return;
+      }
+      if (preset === 'east_clearing') {
+        walkPos.x = 16.5;
+        walkPos.z = 4.9;
+        walkYaw = Math.PI * 0.45;
+        placeThirdPersonCamOnWalkPos(false);
+        return;
+      }
+      if (preset === 'east_neighbor') {
+        walkPos.x = 33.4;
+        walkPos.z = 9.5;
+        walkYaw = Math.PI * 0.42;
+        placeThirdPersonCamOnWalkPos(false);
+        return;
+      }
+      if (preset === 'courtyard') {
+        walkPos.x = 2.4;
+        walkPos.z = 3.1;
+        walkYaw = -Math.PI * 0.45;
+        placeThirdPersonCamOnWalkPos(false);
+        return;
+      }
+    }
+
     const wp = CAMERA_PRESETS[preset];
     _desiredCamPos.set(...wp.pos);
     _desiredTarget.set(...wp.lookAt);
     transitioningCamera = true;
   };
 
+  const setRoamMode = (mode: RoamNavMode) => {
+    if (roamMode === mode) return;
+    roamMode = mode;
+    walkIsMoving = false;
+    roamPadFwd = 0;
+    roamPadRight = 0;
+    roamPadVert = 0;
+
+    if (openWorldRoam) {
+      if (mode === 'walk') {
+        const [rx, rz] = resolveWalkCollisions(controls.target.x, controls.target.z);
+        walkPos.x = rx;
+        walkPos.z = rz;
+        placeThirdPersonCamOnWalkPos(false);
+      } else {
+        // Lift into smooth drone cruise elevation above current view target
+        const gy = groundHeightAt(controls.target.x, controls.target.z);
+        _desiredTarget.set(controls.target.x, gy + 2.2, controls.target.z);
+        _desiredCamPos.set(
+          camera.position.x,
+          Math.max(camera.position.y, gy + 11.5),
+          camera.position.z
+        );
+        transitioningCamera = true;
+      }
+    }
+  };
+
   const setOpenWorldRoam = (enabled: boolean) => {
     openWorldRoam = enabled;
+    walkIsMoving = false;
     roamPadFwd = 0;
     roamPadRight = 0;
     roamPadVert = 0;
     if (enabled) {
       userManualOrbit = true;
       transitioningCamera = false;
+      if (roamMode === 'walk') {
+        const [rx, rz] = resolveWalkCollisions(walkPos.x, walkPos.z);
+        walkPos.x = rx;
+        walkPos.z = rz;
+        placeThirdPersonCamOnWalkPos(false);
+      }
       renderer.domElement.focus({ preventScroll: true });
     } else if (engine.getScreen() === 'PLAYING') {
       setCameraPreset(preferredPlayCamera);
@@ -1321,6 +1509,27 @@ export function mountUgandanCompoundScene(
 
     // 3. Drive GLB characters (animations, morph blink/smile, skeleton kinematics, stone socket)
     const poses = engine.getCharacterPoses(elapsed);
+    if (openWorldRoam && roamMode === 'walk') {
+      const prevKato = poses.kato;
+      poses.kato = {
+        worldX: walkPos.x,
+        worldZ: walkPos.z,
+        zLift: 0,
+        facingYaw: walkYaw,
+        mode: walkIsMoving ? 'WALK_STRIDE' : 'SIDELINE_IDLE',
+        emotion: 'happy',
+        speechIntensity: 0,
+        speechState: prevKato?.speechState,
+        hopProgress: 0,
+        aimPower: 0,
+        aimAngleOffset: 0,
+        balanceSway: 0,
+        actionTimer: elapsed,
+        stoneInHand: false,
+        isClaimPose: false,
+        activeColor: prevKato?.activeColor,
+      };
+    }
     glbChars.updateCharacters(elapsed, dt, poses, curScreen === 'TITLE_MENU');
 
     // 4. Dynamic Weather Breeze, Fog/Mist Intensity, Rain Sync & Animated World Props
@@ -1667,27 +1876,30 @@ export function mountUgandanCompoundScene(
       camera.updateProjectionMatrix();
     }
 
-    // Smooth Open-World Terrain-Following Free-Roam Navigation (WASD / Arrows / Q-E / On-Screen Roam Pad)
+    // Smooth Dual-Mode Open-World Navigation:
+    // 1) 'walk': Grounded 3rd-person walking avatar along murram roads & neighbor compounds
+    // 2) 'drone': Unconstrained aerial camera over terraced hills, rocky ridges & dense forests
     const canRoamNow = (openWorldRoam || curScreen !== 'PLAYING') && !(arrivalCam && arrivalCam.active);
-    if (
-      canRoamNow &&
-      (pressedNavKeys.size > 0 || roamPadFwd !== 0 || roamPadRight !== 0 || roamPadVert !== 0)
-    ) {
-      let f = roamPadFwd;
-      let s = roamPadRight;
-      let u = roamPadVert;
-      if (pressedNavKeys.has('KeyW') || pressedNavKeys.has('ArrowUp')) f += 1;
-      if (pressedNavKeys.has('KeyS') || pressedNavKeys.has('ArrowDown')) f -= 1;
-      if (pressedNavKeys.has('KeyD') || pressedNavKeys.has('ArrowRight')) s += 1;
-      if (pressedNavKeys.has('KeyA') || pressedNavKeys.has('ArrowLeft')) s -= 1;
-      if (pressedNavKeys.has('KeyE')) u += 1;
-      if (pressedNavKeys.has('KeyQ')) u -= 1;
+    const isPlayerWalkActive = openWorldRoam && roamMode === 'walk' && !(arrivalCam && arrivalCam.active);
+    controls.maxDistance = isPlayerWalkActive ? 16 : 128;
 
-      f = THREE.MathUtils.clamp(f, -1, 1);
-      s = THREE.MathUtils.clamp(s, -1, 1);
-      u = THREE.MathUtils.clamp(u, -1, 1);
+    let f = roamPadFwd;
+    let s = roamPadRight;
+    let u = roamPadVert;
+    if (pressedNavKeys.has('KeyW') || pressedNavKeys.has('ArrowUp')) f += 1;
+    if (pressedNavKeys.has('KeyS') || pressedNavKeys.has('ArrowDown')) f -= 1;
+    if (pressedNavKeys.has('KeyD') || pressedNavKeys.has('ArrowRight')) s += 1;
+    if (pressedNavKeys.has('KeyA') || pressedNavKeys.has('ArrowLeft')) s -= 1;
+    if (pressedNavKeys.has('KeyE')) u += 1;
+    if (pressedNavKeys.has('KeyQ')) u -= 1;
 
-      if (f !== 0 || s !== 0 || u !== 0) {
+    f = THREE.MathUtils.clamp(f, -1, 1);
+    s = THREE.MathUtils.clamp(s, -1, 1);
+    u = THREE.MathUtils.clamp(u, -1, 1);
+
+    walkIsMoving = false;
+    if (isPlayerWalkActive) {
+      if (f !== 0 || s !== 0) {
         camera.getWorldDirection(_navForward);
         _navForward.y = 0;
         if (_navForward.lengthSq() > 1e-6) {
@@ -1697,55 +1909,106 @@ export function mountUgandanCompoundScene(
         }
         _navRight.crossVectors(_navForward, _navUp).normalize();
 
-        const sprint = pressedNavKeys.has('ShiftLeft') || pressedNavKeys.has('ShiftRight') ? 2.2 : 1.0;
-        const speed = 6.2 * sprint;
+        const isSprint = pressedNavKeys.has('ShiftLeft') || pressedNavKeys.has('ShiftRight');
+        const speed = isSprint ? 7.4 : 4.2;
 
         _navMove.set(0, 0, 0);
         if (f !== 0) _navMove.addScaledVector(_navForward, f);
         if (s !== 0) _navMove.addScaledVector(_navRight, s);
         if (_navMove.lengthSq() > 1e-6) {
-          _navMove.normalize().multiplyScalar(speed * dt);
+          _navMove.normalize();
+          walkYaw = Math.atan2(_navMove.x, _navMove.z);
+          walkIsMoving = true;
+
+          const prevX = walkPos.x;
+          const prevZ = walkPos.z;
+          const prevGroundY = groundHeightAt(prevX, prevZ);
+          const [nextX, nextZ] = resolveWalkCollisions(
+            prevX + _navMove.x * speed * dt,
+            prevZ + _navMove.z * speed * dt
+          );
+          walkPos.x = nextX;
+          walkPos.z = nextZ;
+
+          const dxMoved = nextX - prevX;
+          const dzMoved = nextZ - prevZ;
+          const nextGroundY = groundHeightAt(nextX, nextZ);
+          const stepY = nextGroundY - prevGroundY;
+
+          if (!transitioningCamera) {
+            camera.position.x += dxMoved;
+            camera.position.z += dzMoved;
+            camera.position.y = Math.max(
+              groundHeightAt(camera.position.x, camera.position.z) + 0.55,
+              camera.position.y + stepY
+            );
+          }
         }
-
-        const prevGroundY = groundHeightAt(controls.target.x, controls.target.z);
-        let nextTargetX = controls.target.x + _navMove.x;
-        let nextTargetZ = controls.target.z + _navMove.z;
-
-        // Clamp exploration radius to scenic 76m open-world compound + far-world hillside forest
-        const maxExploreR = 76;
-        const distSq = nextTargetX * nextTargetX + nextTargetZ * nextTargetZ;
-        if (distSq > maxExploreR * maxExploreR) {
-          const inv = maxExploreR / Math.sqrt(distSq);
-          nextTargetX *= inv;
-          nextTargetZ *= inv;
-        }
-
-        const dxMoved = nextTargetX - controls.target.x;
-        const dzMoved = nextTargetZ - controls.target.z;
-        const nextGroundY = groundHeightAt(nextTargetX, nextTargetZ);
-        const terrainStepY = nextGroundY - prevGroundY;
-        const vertStep = u * 4.4 * dt;
-
-        controls.target.x = nextTargetX;
-        controls.target.z = nextTargetZ;
-        controls.target.y = THREE.MathUtils.clamp(
-          controls.target.y + terrainStepY + vertStep,
-          nextGroundY + 0.15,
-          nextGroundY + 26.0
-        );
-
-        camera.position.x += dxMoved;
-        camera.position.z += dzMoved;
-        camera.position.y = Math.max(
-          groundHeightAt(camera.position.x, camera.position.z) + 0.45,
-          camera.position.y + terrainStepY + vertStep
-        );
       }
+
+      if (!transitioningCamera) {
+        const avatarY = groundHeightAt(walkPos.x, walkPos.z) + 1.15;
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, walkPos.x, 12, dt);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, avatarY, 12, dt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, walkPos.z, 12, dt);
+      }
+    } else if (canRoamNow && (f !== 0 || s !== 0 || u !== 0)) {
+      camera.getWorldDirection(_navForward);
+      _navForward.y = 0;
+      if (_navForward.lengthSq() > 1e-6) {
+        _navForward.normalize();
+      } else {
+        _navForward.set(0, 0, -1);
+      }
+      _navRight.crossVectors(_navForward, _navUp).normalize();
+
+      const sprint = pressedNavKeys.has('ShiftLeft') || pressedNavKeys.has('ShiftRight') ? 2.3 : 1.0;
+      const speed = 10.5 * sprint;
+
+      _navMove.set(0, 0, 0);
+      if (f !== 0) _navMove.addScaledVector(_navForward, f);
+      if (s !== 0) _navMove.addScaledVector(_navRight, s);
+      if (_navMove.lengthSq() > 1e-6) {
+        _navMove.normalize().multiplyScalar(speed * dt);
+      }
+
+      const prevGroundY = groundHeightAt(controls.target.x, controls.target.z);
+      let nextTargetX = controls.target.x + _navMove.x;
+      let nextTargetZ = controls.target.z + _navMove.z;
+
+      const maxExploreR = 132;
+      const distSq = nextTargetX * nextTargetX + nextTargetZ * nextTargetZ;
+      if (distSq > maxExploreR * maxExploreR) {
+        const inv = maxExploreR / Math.sqrt(distSq);
+        nextTargetX *= inv;
+        nextTargetZ *= inv;
+      }
+
+      const dxMoved = nextTargetX - controls.target.x;
+      const dzMoved = nextTargetZ - controls.target.z;
+      const nextGroundY = groundHeightAt(nextTargetX, nextTargetZ);
+      const terrainStepY = nextGroundY - prevGroundY;
+      const vertStep = u * 8.5 * sprint * dt;
+
+      controls.target.x = nextTargetX;
+      controls.target.z = nextTargetZ;
+      controls.target.y = THREE.MathUtils.clamp(
+        controls.target.y + terrainStepY + vertStep,
+        nextGroundY + 0.15,
+        nextGroundY + 48.0
+      );
+
+      camera.position.x += dxMoved;
+      camera.position.z += dzMoved;
+      camera.position.y = Math.max(
+        groundHeightAt(camera.position.x, camera.position.z) + 0.55,
+        camera.position.y + terrainStepY + vertStep
+      );
     }
 
     controls.update();
 
-    const floorY = groundHeightAt(camera.position.x, camera.position.z) + 0.34;
+    const floorY = groundHeightAt(camera.position.x, camera.position.z) + 0.38;
     if (camera.position.y < floorY) {
       camera.position.y = floorY;
     }
@@ -2158,6 +2421,7 @@ export function mountUgandanCompoundScene(
     vegetation.dispose();
     compoundProps.dispose();
     distantWorld.dispose();
+    murramRoads.dispose();
     worldEnvs.dispose();
     (terrainGroup.userData.__stonePlazaTex as THREE.Texture | undefined)?.dispose();
     disposeCustomSurfaceTextures();
@@ -2214,6 +2478,8 @@ export function mountUgandanCompoundScene(
     skipArrivalSequence,
     isArrivalPlaying: () => worldEnvs.isArrivalPlaying(),
     setOpenWorldRoam,
+    setRoamMode,
+    getRoamMode: () => roamMode,
     setRoamPadVector,
     dispose,
   };

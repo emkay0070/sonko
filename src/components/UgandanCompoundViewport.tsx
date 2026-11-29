@@ -58,11 +58,12 @@ import {
   GraphicsSettingsPayload,
   ModelSlotId,
   mountUgandanCompoundScene,
+  RoamNavMode,
   SurfaceTextureSet,
   UgandanCompoundController,
 } from '../scene3d/ugandanCompoundScene';
 
-export type { CharacterViewportPose, CompoundCameraPreset, DaylightPreset, SpeechState };
+export type { CharacterViewportPose, CompoundCameraPreset, DaylightPreset, RoamNavMode, SpeechState };
 
 export interface UgandanCompoundHandle {
   startGame: (mode: PlayMode, difficulty: Difficulty, courtSize: CourtSize, venue?: CourtVenueId) => void;
@@ -87,6 +88,7 @@ export interface UgandanCompoundHandle {
   playArrivalSequence: () => boolean;
   skipArrivalSequence: () => void;
   setOpenWorldRoam: (enabled: boolean) => void;
+  setRoamMode: (mode: RoamNavMode) => void;
   setRoamPadVector: (fwd: number, right: number, vert?: number) => void;
 }
 
@@ -147,8 +149,11 @@ const CAMERA_OPTIONS: Array<{ id: CompoundCameraPreset; label: string }> = [
   { id: 'veranda', label: 'Veranda' },
   { id: 'gate_path', label: 'Gate Trail' },
   { id: 'east_clearing', label: 'East Clearing' },
+  { id: 'east_neighbor', label: 'East Neighbour' },
+  { id: 'terraced_hills', label: 'Terraced Hills' },
   { id: 'forest_ridge', label: 'Forest Ridge' },
   { id: 'far_overlook', label: 'Far Hills' },
+  { id: 'drone_vista', label: 'Drone Vista' },
   { id: 'overhead', label: 'Overhead' },
 ];
 
@@ -453,6 +458,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       playArrivalSequence: () => controllerRef.current?.triggerArrivalSequence() ?? false,
       skipArrivalSequence: () => controllerRef.current?.skipArrivalSequence(),
       setOpenWorldRoam: (enabled) => controllerRef.current?.setOpenWorldRoam(enabled),
+      setRoamMode: (mode) => controllerRef.current?.setRoamMode(mode),
       setRoamPadVector: (fwd, right, vert = 0) =>
         controllerRef.current?.setRoamPadVector(fwd, right, vert),
     }));

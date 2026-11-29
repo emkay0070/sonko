@@ -722,35 +722,48 @@ export class GLBCharacterController {
       const dxMove = cmd.worldX - entry.wrapper.position.x;
       const dzMove = cmd.worldZ - entry.wrapper.position.z;
       const moveDist = Math.hypot(dxMove, dzMove);
+      const isDirectWalk = cmd.mode === 'WALK_STRIDE';
       const isSidelineOrWalk =
-        cmd.mode === 'WALK_STRIDE' ||
+        isDirectWalk ||
         cmd.mode === 'SIDELINE_IDLE' ||
         cmd.mode === 'VICTORY_DANCE' ||
         (cmd.mode === 'IDLE_AIM' && moveDist > 0.08);
-      const isCurrentlyWalking = isSidelineOrWalk && moveDist > 0.06;
+      const isCurrentlyWalking = isDirectWalk || (isSidelineOrWalk && moveDist > 0.06);
 
-      const posLambda = cmd.mode === 'VICTORY_DANCE' ? 5.6 : isSidelineOrWalk ? 4.3 : 18;
+      const posLambda = isDirectWalk
+        ? 24
+        : cmd.mode === 'VICTORY_DANCE'
+          ? 5.6
+          : isSidelineOrWalk
+            ? 4.3
+            : 18;
       entry.wrapper.position.x = THREE.MathUtils.damp(entry.wrapper.position.x, cmd.worldX, posLambda, dt);
       entry.wrapper.position.z = THREE.MathUtils.damp(entry.wrapper.position.z, cmd.worldZ, posLambda, dt);
-      const walkStepBounce =
-        isCurrentlyWalking ? Math.abs(Math.sin(t * 7.2)) * 0.028 * Math.min(1, moveDist * 2.2) : 0;
+      const walkStepBounce = isCurrentlyWalking
+        ? Math.abs(Math.sin(t * (isDirectWalk ? 8.6 : 7.2))) *
+          (isDirectWalk ? 0.032 : 0.028 * Math.min(1, moveDist * 2.2))
+        : 0;
       const gy = groundHeightAt(entry.wrapper.position.x, entry.wrapper.position.z);
       entry.wrapper.position.y = gy + cmd.zLift + walkStepBounce;
 
       entry.walkBlend = THREE.MathUtils.damp(
         entry.walkBlend,
-        isCurrentlyWalking ? Math.min(1, moveDist * 2.4) : 0,
-        10,
+        isDirectWalk ? 1 : isCurrentlyWalking ? Math.min(1, moveDist * 2.4) : 0,
+        isDirectWalk ? 14 : 10,
         dt
       );
 
-      // Face walking direction naturally while crossing the courtyard, then turn smoothly to target yaw
-      const desiredYaw =
-        isCurrentlyWalking && moveDist > 0.16 ? Math.atan2(dxMove, dzMove) : cmd.facingYaw;
+      // Face walking direction directly during player walk mode, or towards target yaw on sideline
+      const desiredYaw = isDirectWalk
+        ? cmd.facingYaw
+        : isCurrentlyWalking && moveDist > 0.16
+          ? Math.atan2(dxMove, dzMove)
+          : cmd.facingYaw;
       let diffYaw = desiredYaw - entry.wrapper.rotation.y;
       while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
       while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
-      entry.wrapper.rotation.y += diffYaw * (1 - Math.exp(-(isCurrentlyWalking ? 9 : 14) * dt));
+      entry.wrapper.rotation.y +=
+        diffYaw * (1 - Math.exp(-(isDirectWalk ? 14 : isCurrentlyWalking ? 9 : 14) * dt));
 
       if (cmd.mode !== 'VICTORY_DANCE' && Math.abs(entry.model.rotation.y) > 0.001) {
         entry.model.rotation.y = THREE.MathUtils.damp(entry.model.rotation.y, 0, 12, dt);
@@ -777,8 +790,9 @@ export class GLBCharacterController {
           : 0;
 
       if (cmd.mode === 'WALK_STRIDE' || entry.walkBlend > 0.14) {
-        const w = THREE.MathUtils.clamp(Math.max(entry.walkBlend, cmd.mode === 'WALK_STRIDE' ? 0.75 : 0), 0, 1);
-        const stride = Math.sin(t * 7.2);
+        const w = THREE.MathUtils.clamp(Math.max(entry.walkBlend, cmd.mode === 'WALK_STRIDE' ? 0.85 : 0), 0, 1);
+        const gaitRate = isDirectWalk ? 8.6 : 7.2;
+        const stride = Math.sin(t * gaitRate);
         const oppStride = -stride;
         setHipsOffset(0.025);
 
@@ -793,8 +807,8 @@ export class GLBCharacterController {
         applyBoneOffset(bones.foreArmR, bindQuats, -0.32 - Math.max(0, stride) * 0.18 * w, 0, 0, dt, 14);
 
         // Natural alternating leg & knee stride
-        const kneeLiftL = Math.max(0, Math.cos(t * 7.2)) * 0.48 * w;
-        const kneeLiftR = Math.max(0, -Math.cos(t * 7.2)) * 0.48 * w;
+        const kneeLiftL = Math.max(0, Math.cos(t * gaitRate)) * 0.48 * w;
+        const kneeLiftR = Math.max(0, -Math.cos(t * gaitRate)) * 0.48 * w;
         applyBoneOffset(bones.thighL, bindQuats, stride * 0.42 * w - 0.04, 0, 0.03, dt, 16);
         applyBoneOffset(bones.shinL, bindQuats, 0.14 + kneeLiftL, 0, 0, dt, 16);
         applyBoneOffset(bones.footL, bindQuats, -0.08 - kneeLiftL * 0.35, 0, 0, dt, 16);

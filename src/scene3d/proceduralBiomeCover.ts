@@ -572,10 +572,16 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
     im.castShadow = false;
     im.receiveShadow = receiveShadow;
 
+    let actualPlaced = 0;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       const gy = groundHeightAt(it.x, it.z);
       groundNormalAt(it.x, it.z, surfNrm);
+      const slope = Math.hypot(surfNrm.x, surfNrm.z);
+      // Leave very steep earthen terrace risers / craggy rock slopes partly exposed for natural terracing
+      if (slope > 0.5 && (i % 5) !== 0) {
+        continue;
+      }
       blendNrm.copy(up).lerp(surfNrm, 0.55).normalize();
 
       dummy.position.set(it.x, gy - 0.015, it.z);
@@ -584,16 +590,18 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
       dummy.quaternion.copy(qSlope).multiply(qSpin);
       dummy.scale.set(it.scaleX, it.scaleY, it.scaleX);
       dummy.updateMatrix();
-      im.setMatrixAt(i, dummy.matrix);
+      im.setMatrixAt(actualPlaced, dummy.matrix);
 
       if (it.dryness < 0.5) {
         cInst.copy(cLush).lerp(cMid, it.dryness * 2);
       } else {
         cInst.copy(cMid).lerp(cDry, (it.dryness - 0.5) * 2);
       }
-      im.setColorAt(i, cInst);
+      im.setColorAt(actualPlaced, cInst);
+      actualPlaced++;
     }
 
+    im.count = actualPlaced;
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();

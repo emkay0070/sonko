@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WorldPlaceId } from '../game/progression';
 import { isSharedResource, markAsSharedResource } from './modelLoader';
+import {
+  isInsideAnyCleanCompound,
+  isOnMurramRoad,
+  NEIGHBORHOOD_COMPOUNDS,
+} from './murramRoads';
 import { groundHeightAt } from './terrain';
 import { applyNaturalWindShader } from './treeWind';
 
@@ -782,9 +787,9 @@ export function buildDistantWorldSurroundings(options: {
   });
   trackedMats.add(rockMat);
 
-  const rockCount = 34;
+  const rockCount = 46;
   const landRocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
-  const northRocks = new THREE.InstancedMesh(rockGeo, rockMat, 16);
+  const northRocks = new THREE.InstancedMesh(rockGeo, rockMat, 28);
   landRocks.castShadow = false;
   landRocks.receiveShadow = false;
   northRocks.castShadow = false;
@@ -795,23 +800,24 @@ export function buildDistantWorldSurroundings(options: {
 
   let lrIdx = 0;
   let nrIdx = 0;
-  for (let i = 0; i < 56 && (lrIdx < rockCount || nrIdx < 16); i++) {
-    const angle = (i / 56) * Math.PI * 2 + hash(i * 5) * 0.25;
-    const radius = 20 + hash(i * 9 + 1) * 24;
+  for (let i = 0; i < 140 && (lrIdx < rockCount || nrIdx < 28); i++) {
+    const angle = (i / 140) * Math.PI * 2 + hash(i * 5) * 0.35;
+    const radius = 26 + hash(i * 9 + 1) * 62;
     const rx = Math.cos(angle) * radius;
     const rz = Math.sin(angle) * radius;
+    if (isInsideAnyCleanCompound(rx, rz, 2.5) || isOnMurramRoad(rx, rz, 1.8)) continue;
     const ry = groundHeightAt(rx, rz);
 
-    dummy.position.set(rx, ry - 0.15, rz);
-    dummy.rotation.set(hash(i * 3) * 0.3, hash(i * 7) * Math.PI * 2, hash(i * 11) * 0.3);
-    const sc = 0.95 + hash(i * 13) * 2.2;
-    dummy.scale.set(sc * (0.9 + hash(i) * 0.4), sc * (0.65 + hash(i + 2) * 0.5), sc);
+    dummy.position.set(rx, ry - 0.18, rz);
+    dummy.rotation.set(hash(i * 3) * 0.35, hash(i * 7) * Math.PI * 2, hash(i * 11) * 0.35);
+    const sc = 1.25 + hash(i * 13) * 2.85;
+    dummy.scale.set(sc * (0.9 + hash(i) * 0.45), sc * (0.65 + hash(i + 2) * 0.5), sc);
     dummy.updateMatrix();
 
     cRock.set('#6f645c').lerp(new THREE.Color('#928274'), hash(i * 19));
 
     if (rz < -10) {
-      if (nrIdx < 16) {
+      if (nrIdx < 28) {
         northRocks.setMatrixAt(nrIdx, dummy.matrix);
         northRocks.setColorAt(nrIdx, cRock);
         nrIdx++;
@@ -835,21 +841,32 @@ export function buildDistantWorldSurroundings(options: {
   landPropsGroup.add(landRocks);
   northSectorGroup.add(northRocks);
 
-  // 3. Shared-Geometry Neighboring Homestead Houses (5 shared geometries, pooled materials, zero distant shadow cast)
-  const housePlinthGeo = new THREE.BoxGeometry(4.8, 0.35, 3.8);
+  // 3. Visited Neighboring Homestead Compounds (clean yards connected by murram road network)
+  const housePlinthGeo = new THREE.BoxGeometry(4.8, 0.36, 3.8);
   const houseBodyGeo = new THREE.BoxGeometry(4.4, 2.35, 3.4);
-  const houseRoofGeo = new THREE.ConeGeometry(3.45, 1.35, 4);
+  const houseRoofGeo = new THREE.ConeGeometry(3.5, 1.38, 4);
   houseRoofGeo.rotateY(Math.PI / 4);
-  houseRoofGeo.scale(1.12, 1.0, 0.92);
+  houseRoofGeo.scale(1.14, 1.0, 0.94);
   const housePostGeo = new THREE.BoxGeometry(0.12, 2.1, 0.12);
   const houseWinGeo = new THREE.BoxGeometry(0.75, 0.72, 0.08);
+  const doorGeo = new THREE.BoxGeometry(0.76, 1.65, 0.08);
+  const benchSeatGeo = new THREE.BoxGeometry(1.3, 0.08, 0.34);
+  const benchLegGeo = new THREE.BoxGeometry(0.1, 0.36, 0.3);
+  const jerryGeo = new THREE.BoxGeometry(0.26, 0.36, 0.18);
+
   trackedGeos.add(housePlinthGeo);
   trackedGeos.add(houseBodyGeo);
   trackedGeos.add(houseRoofGeo);
   trackedGeos.add(housePostGeo);
   trackedGeos.add(houseWinGeo);
+  trackedGeos.add(doorGeo);
+  trackedGeos.add(benchSeatGeo);
+  trackedGeos.add(benchLegGeo);
+  trackedGeos.add(jerryGeo);
 
   const trimMat = new THREE.MeshStandardMaterial({ color: '#4a3022', roughness: 0.85 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: '#5b3924', roughness: 0.78 });
+  const jerryMat = new THREE.MeshStandardMaterial({ color: '#e5a922', roughness: 0.48 });
   const litWinMat = new THREE.MeshStandardMaterial({
     color: '#ffcf7d',
     emissive: '#ff9d2e',
@@ -857,97 +874,137 @@ export function buildDistantWorldSurroundings(options: {
     roughness: 0.35,
   });
   const darkWinMat = new THREE.MeshStandardMaterial({ color: '#2b3e4c', roughness: 0.35 });
-  const wallMats = ['#e8d8c3', '#dfd0bc', '#e5d5bf', '#d8c5ae'].map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0.02 })
-  );
-  const roofMats = ['#8f3b28', '#7c3222', '#6f777a'].map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.58, metalness: 0.42 })
-  );
+
   trackedMats.add(trimMat);
+  trackedMats.add(doorMat);
+  trackedMats.add(jerryMat);
   trackedMats.add(litWinMat);
   trackedMats.add(darkWinMat);
-  for (const m of wallMats) trackedMats.add(m);
-  for (const m of roofMats) trackedMats.add(m);
 
-  const houseSpecs: Array<{
-    x: number;
-    z: number;
-    rotY: number;
-    wallIdx: number;
-    roofIdx: number;
-    warmLit: boolean;
-  }> = [
-    { x: -24, z: -18, rotY: 0.72, wallIdx: 0, roofIdx: 0, warmLit: true },
-    { x: 22, z: -16, rotY: -0.85, wallIdx: 1, roofIdx: 1, warmLit: true },
-    { x: 25, z: 7, rotY: -1.85, wallIdx: 2, roofIdx: 2, warmLit: false },
-    { x: -25, z: 14, rotY: 1.45, wallIdx: 3, roofIdx: 0, warmLit: true },
-    { x: 16, z: -28, rotY: -0.35, wallIdx: 0, roofIdx: 1, warmLit: false },
-    { x: -12, z: -31, rotY: 0.28, wallIdx: 1, roofIdx: 2, warmLit: true },
-    { x: 30, z: -4, rotY: -1.55, wallIdx: 2, roofIdx: 0, warmLit: false },
-    { x: -29, z: -3, rotY: 1.25, wallIdx: 0, roofIdx: 1, warmLit: true },
-    { x: 19, z: 24, rotY: -2.45, wallIdx: 1, roofIdx: 2, warmLit: false },
-    { x: -18, z: 27, rotY: 2.35, wallIdx: 3, roofIdx: 0, warmLit: true },
-  ];
+  const neighborShadeTrees: Array<{ x: number; z: number; scale: number; variant: number }> = [];
 
-  for (const h of houseSpecs) {
+  for (let hIdx = 0; hIdx < NEIGHBORHOOD_COMPOUNDS.length; hIdx++) {
+    const h = NEIGHBORHOOD_COMPOUNDS[hIdx];
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: h.wallColor,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: h.roofColor,
+      roughness: 0.56,
+      metalness: 0.42,
+    });
+    trackedMats.add(wallMat);
+    trackedMats.add(roofMat);
+
     const house = new THREE.Group();
+    house.name = `NeighborHomestead_${h.id}`;
+
     const plinth = new THREE.Mesh(housePlinthGeo, trimMat);
-    plinth.position.y = 0.175;
+    plinth.position.y = 0.18;
     house.add(plinth);
 
-    const body = new THREE.Mesh(houseBodyGeo, wallMats[h.wallIdx]);
+    const body = new THREE.Mesh(houseBodyGeo, wallMat);
     body.position.y = 1.35;
     house.add(body);
 
-    const roof = new THREE.Mesh(houseRoofGeo, roofMats[h.roofIdx]);
-    roof.position.y = 3.15;
+    const roof = new THREE.Mesh(houseRoofGeo, roofMat);
+    roof.position.y = 3.16;
     house.add(roof);
 
     for (const px of [-1.75, 1.75]) {
       const post = new THREE.Mesh(housePostGeo, trimMat);
-      post.position.set(px, 1.25, 1.85);
+      post.position.set(px, 1.25, 1.86);
       house.add(post);
     }
 
+    const door = new THREE.Mesh(doorGeo, doorMat);
+    door.position.set(0, 1.02, 1.71);
+    house.add(door);
+
     const wMat = h.warmLit ? litWinMat : darkWinMat;
-    for (const wx of [-1.1, 1.1]) {
+    for (const wx of [-1.2, 1.2]) {
       const w = new THREE.Mesh(houseWinGeo, wMat);
       w.position.set(wx, 1.48, 1.71);
       house.add(w);
     }
 
-    house.position.set(h.x, groundHeightAt(h.x, h.z) - 0.1, h.z);
+    // Front veranda wooden bench & yellow jerrycan
+    const bench = new THREE.Mesh(benchSeatGeo, doorMat);
+    bench.position.set(-1.15, 0.4, 2.35);
+    house.add(bench);
+    for (const bx of [-1.62, -0.68]) {
+      const bLeg = new THREE.Mesh(benchLegGeo, trimMat);
+      bLeg.position.set(bx, 0.19, 2.35);
+      house.add(bLeg);
+    }
+    const jerry = new THREE.Mesh(jerryGeo, jerryMat);
+    jerry.position.set(1.38, 0.22, 2.15);
+    jerry.rotation.y = 0.4;
+    house.add(jerry);
+
+    house.position.set(h.x, groundHeightAt(h.x, h.z) - 0.04, h.z);
     house.rotation.y = h.rotY;
     if (h.z < -10) {
       northSectorGroup.add(house);
     } else {
       landPropsGroup.add(house);
     }
+
+    // Plant 2 shade oaks safely OUTSIDE the clean compound perimeter & clear of murram roads
+    for (let t = 0; t < 2; t++) {
+      const ang = h.rotY + Math.PI * (0.72 + t * 0.56);
+      const rad = h.cleanRadius + 2.8 + t * 1.4;
+      const tx = h.x + Math.cos(ang) * rad;
+      const tz = h.z + Math.sin(ang) * rad;
+      if (!isOnMurramRoad(tx, tz, 2.4) && !isInsideAnyCleanCompound(tx, tz, 2.0)) {
+        neighborShadeTrees.push({
+          x: tx,
+          z: tz,
+          scale: 6.2 + ((hIdx + t) % 3) * 0.9,
+          variant: (hIdx * 2 + t) % 6,
+        });
+      }
+    }
   }
 
-  // 4. Instanced Procedural Perimeter Broadleaf Shade Trees (Zero GLB import, 2 draw calls per variant!)
+  // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (r = 55..138m)
   const perimeterInstancedTrees: THREE.InstancedMesh[] = [];
   const treeProtos = getProceduralOakTreePrototypes(options.maxAnisotropy);
   const southByVar = new Map<number, THREE.Matrix4[]>();
   const northByVar = new Map<number, THREE.Matrix4[]>();
   const td = new THREE.Object3D();
 
-  for (let i = 0; i < 32; i++) {
-    const ang = (i / 32) * Math.PI * 2 + hash(i * 41) * 0.18;
-    const rad = 19.0 + hash(i * 43) * 25.0;
+  for (const nt of neighborShadeTrees) {
+    const ty = groundHeightAt(nt.x, nt.z) - 0.16;
+    td.position.set(nt.x, ty, nt.z);
+    td.rotation.set(0, hash(nt.x * 13 + nt.z) * Math.PI * 2, 0);
+    td.scale.setScalar(nt.scale);
+    td.updateMatrix();
+    const varIdx = nt.variant % treeProtos.length;
+    const mapTarget = nt.z < -10 ? northByVar : southByVar;
+    const list = mapTarget.get(varIdx) ?? [];
+    list.push(td.matrix.clone());
+    mapTarget.set(varIdx, list);
+  }
+
+  for (let i = 0; i < 64; i++) {
+    const ang = (i / 64) * Math.PI * 2 + hash(i * 41) * 0.24;
+    const rad = 54.0 + hash(i * 43) * 82.0;
     const tx = Math.cos(ang) * rad;
     const tz = Math.sin(ang) * rad;
-    if (Math.abs(tx) < 8 && Math.abs(tz) < 12) continue;
+    if (isInsideAnyCleanCompound(tx, tz, 3.0) || isOnMurramRoad(tx, tz, 2.2)) continue;
 
-    const ty = groundHeightAt(tx, tz) - 0.12;
-    const height = 5.4 + hash(i * 53) * 3.6;
+    const ty = groundHeightAt(tx, tz) - 0.18;
+    const height = 6.2 + hash(i * 53) * 4.2;
     td.position.set(tx, ty, tz);
     td.rotation.set(0, hash(i * 47) * Math.PI * 2, 0);
     td.scale.setScalar(height);
     td.updateMatrix();
 
-    const varIdx = i % Math.min(3, treeProtos.length);
-    const mapTarget = tz < -9 ? northByVar : southByVar;
+    const varIdx = i % treeProtos.length;
+    const mapTarget = tz < -10 ? northByVar : southByVar;
     const list = mapTarget.get(varIdx) ?? [];
     list.push(td.matrix.clone());
     mapTarget.set(varIdx, list);

@@ -51,6 +51,7 @@ import { PlayerHudAvatar, UI_BORDER, UI_CONTROL, UI_SURFACE } from './ui';
 import {
   CharacterViewportPose,
   CompoundCameraPreset,
+  RoamNavMode,
   SpeechState,
   UgandanCompoundHandle,
   UgandanCompoundViewport,
@@ -200,8 +201,11 @@ const ALL_INSPECT_CAMERAS: Array<{ id: CompoundCameraPreset; label: string }> = 
   { id: 'courtyard', label: 'Courtyard' },
   { id: 'gate_path', label: 'Gate Trail' },
   { id: 'east_clearing', label: 'East Clearing' },
+  { id: 'east_neighbor', label: 'East Neighbour' },
+  { id: 'terraced_hills', label: 'Terraced Hills' },
   { id: 'forest_ridge', label: 'Forest Ridge' },
   { id: 'far_overlook', label: 'Far Hills' },
+  { id: 'drone_vista', label: 'Drone Vista' },
   { id: 'play', label: 'Dynamic' },
   { id: 'eye_view', label: 'Eye View' },
   { id: 'aim_target', label: 'Aim Focus' },
@@ -242,6 +246,7 @@ export function SonkoGameExperience() {
   const [muted, setMuted] = useState(false);
   const [titlePeekMode, setTitlePeekMode] = useState(false);
   const [roamPlayingMode, setRoamPlayingMode] = useState(false);
+  const [roamMode, setRoamMode] = useState<RoamNavMode>('walk');
   const [lobbyTab, setLobbyTab] = useState<LobbyTabId>('HOME');
   const lobbyTabRef = useRef<LobbyTabId>('HOME');
   lobbyTabRef.current = lobbyTab;
@@ -1068,15 +1073,45 @@ export function SonkoGameExperience() {
     }
   }, [hud.screen, roamPlayingMode]);
 
+  const handleSelectRoamMode = useCallback((nextMode: RoamNavMode) => {
+    setRoamMode(nextMode);
+    compoundRef.current?.setRoamMode(nextMode);
+  }, []);
+
+  const handleSelectInspectCamera = useCallback((cam: CompoundCameraPreset) => {
+    if (
+      cam === 'terraced_hills' ||
+      cam === 'forest_ridge' ||
+      cam === 'far_overlook' ||
+      cam === 'drone_vista' ||
+      cam === 'overhead'
+    ) {
+      setRoamMode('drone');
+      compoundRef.current?.setRoamMode('drone');
+    } else if (
+      cam === 'gate_path' ||
+      cam === 'east_clearing' ||
+      cam === 'east_neighbor' ||
+      cam === 'courtyard'
+    ) {
+      setRoamMode('walk');
+      compoundRef.current?.setRoamMode('walk');
+    }
+    setMatchCamera(cam);
+    compoundRef.current?.setCameraPreset(cam);
+  }, []);
+
   useEffect(() => {
     const exploring =
       (hud.screen === 'TITLE_MENU' && titlePeekMode) ||
       (hud.screen === 'PLAYING' && roamPlayingMode);
     compoundRef.current?.setOpenWorldRoam(exploring);
-    if (!exploring) {
+    if (exploring) {
+      compoundRef.current?.setRoamMode(roamMode);
+    } else {
       compoundRef.current?.setRoamPadVector(0, 0, 0);
     }
-  }, [hud.screen, titlePeekMode, roamPlayingMode]);
+  }, [hud.screen, titlePeekMode, roamPlayingMode, roamMode]);
 
   const wasWardrobeInspectingRef = useRef(false);
   useEffect(() => {
@@ -1407,41 +1442,88 @@ export function SonkoGameExperience() {
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <button
-                      type="button"
-                      aria-label="Rise camera (E)"
-                      title="Climb / Rise (E)"
-                      onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, 1)}
-                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                      className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
-                    >
-                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Lower camera (Q)"
-                      title="Lower (Q)"
-                      onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, -1)}
-                      onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                      onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                      onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                      className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
-                    >
-                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
+                  {roamMode === 'drone' && (
+                    <div className="flex flex-col gap-1">
+                      <button
+                        type="button"
+                        aria-label="Rise camera (E)"
+                        title="Climb / Rise (E)"
+                        onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, 1)}
+                        onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                        onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                        onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                        className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                      >
+                        <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Lower camera (Q)"
+                        title="Lower (Q)"
+                        onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, -1)}
+                        onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                        onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                        onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                        className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                      >
+                        <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {/* Center Controls Hint + World/Areas Stacks */}
+                {/* Center Controls Hint + Mode Switcher + World/Areas Stacks */}
                 <div className="flex-1 flex flex-col items-center gap-2">
-                  <div
-                    className={`pointer-events-none ${UI_SURFACE.bar} border ${UI_BORDER.subtle} rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-[#E5D3BE]/90 shadow-lg text-center`}
-                  >
-                    Drag to look · <span className="text-amber-300 font-semibold">WASD / Arrows</span> or Pad to wander ·{' '}
-                    <span className="text-amber-300 font-semibold">Shift</span> sprint · Scroll zoom
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <div
+                      role="group"
+                      aria-label="Open world navigation mode"
+                      className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-xl p-1 flex items-center gap-1 shadow-lg`}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={roamMode === 'walk'}
+                        onClick={() => handleSelectRoamMode('walk')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          roamMode === 'walk'
+                            ? 'bg-[#F59E0B] text-[#140B06]'
+                            : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        <Footprints className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Walk Avatar</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={roamMode === 'drone'}
+                        onClick={() => handleSelectRoamMode('drone')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          roamMode === 'drone'
+                            ? 'bg-sky-300 text-[#071520]'
+                            : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Drone Cam</span>
+                      </button>
+                    </div>
+
+                    <div
+                      className={`pointer-events-none ${UI_SURFACE.bar} border ${UI_BORDER.subtle} rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-[#E5D3BE]/90 shadow-lg text-center`}
+                    >
+                      {roamMode === 'walk' ? (
+                        <>
+                          Drag orbit · <span className="text-amber-300 font-semibold">WASD / Arrows</span> or Pad to walk ·{' '}
+                          <span className="text-amber-300 font-semibold">Shift</span> sprint · Scroll zoom
+                        </>
+                      ) : (
+                        <>
+                          Drag look · <span className="text-amber-300 font-semibold">WASD / Arrows</span> fly ·{' '}
+                          <span className="text-sky-300 font-semibold">Q/E</span> altitude ·{' '}
+                          <span className="text-amber-300 font-semibold">Shift</span> boost
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <div
@@ -1482,10 +1564,7 @@ export function SonkoGameExperience() {
                       <button
                         key={cam.id}
                         type="button"
-                        onClick={() => {
-                          setMatchCamera(cam.id);
-                          compoundRef.current?.setCameraPreset(cam.id);
-                        }}
+                        onClick={() => handleSelectInspectCamera(cam.id)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                           matchCamera === cam.id
                             ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
@@ -1678,38 +1757,84 @@ export function SonkoGameExperience() {
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-              <div className="flex flex-col gap-1">
-                <button
-                  type="button"
-                  aria-label="Rise camera (E)"
-                  onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, 1)}
-                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                  className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
-                >
-                  <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Lower camera (Q)"
-                  onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, -1)}
-                  onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                  onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                  onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
-                  className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
-                >
-                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
+              {roamMode === 'drone' && (
+                <div className="flex flex-col gap-1">
+                  <button
+                    type="button"
+                    aria-label="Rise camera (E)"
+                    onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, 1)}
+                    onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                    onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                    onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                    className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                  >
+                    <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Lower camera (Q)"
+                    onPointerDown={() => compoundRef.current?.setRoamPadVector(0, 0, -1)}
+                    onPointerUp={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                    onPointerLeave={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                    onPointerCancel={() => compoundRef.current?.setRoamPadVector(0, 0, 0)}
+                    className="w-8 h-9 rounded-lg bg-white/10 hover:bg-amber-500/25 active:bg-amber-500/40 border border-white/15 flex items-center justify-center text-amber-200 cursor-pointer select-none"
+                  >
+                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="flex-1 flex flex-col items-center gap-2">
-              <div
-                className={`pointer-events-none ${UI_SURFACE.bar} border ${UI_BORDER.subtle} rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-[#E5D3BE]/90 shadow-lg text-center`}
-              >
-                Open-World Explore · Drag to look · <span className="text-amber-300 font-semibold">WASD / Arrows</span> or Pad to wander
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Open world navigation mode"
+                  className={`pointer-events-auto ${UI_SURFACE.bar} border ${UI_BORDER.default} rounded-xl p-1 flex items-center gap-1 shadow-lg`}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={roamMode === 'walk'}
+                    onClick={() => handleSelectRoamMode('walk')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      roamMode === 'walk'
+                        ? 'bg-[#F59E0B] text-[#140B06]'
+                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <Footprints className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Walk Avatar</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={roamMode === 'drone'}
+                    onClick={() => handleSelectRoamMode('drone')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      roamMode === 'drone'
+                        ? 'bg-sky-300 text-[#071520]'
+                        : 'text-[#E5D3BE]/85 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Drone Cam</span>
+                  </button>
+                </div>
+
+                <div
+                  className={`pointer-events-none ${UI_SURFACE.bar} border ${UI_BORDER.subtle} rounded-xl px-3.5 py-1.5 text-[11px] font-medium text-[#E5D3BE]/90 shadow-lg text-center`}
+                >
+                  {roamMode === 'walk' ? (
+                    <>
+                      Walk Avatar · Drag orbit · <span className="text-amber-300 font-semibold">WASD / Arrows</span> or Pad · Shift sprint
+                    </>
+                  ) : (
+                    <>
+                      Drone Cam · Drag look · <span className="text-amber-300 font-semibold">WASD / Arrows</span> fly · Q/E altitude
+                    </>
+                  )}
+                </div>
               </div>
+
               <div
                 role="group"
                 aria-label="Explore open-world areas"
@@ -1723,10 +1848,7 @@ export function SonkoGameExperience() {
                   <button
                     key={cam.id}
                     type="button"
-                    onClick={() => {
-                      setMatchCamera(cam.id);
-                      compoundRef.current?.setCameraPreset(cam.id);
-                    }}
+                    onClick={() => handleSelectInspectCamera(cam.id)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       matchCamera === cam.id
                         ? 'bg-[#F59E0B] text-[#140B06] font-semibold'
