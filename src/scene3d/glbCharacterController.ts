@@ -15,12 +15,24 @@ import {
 import { autoRigHumanoidIfNeeded } from './humanoidAutoRig';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { createProceduralChildCharacter } from './proceduralCharacter';
+import {
+  CharacterAnimationRig,
+  createCharacterAnimationRig,
+  LocomotionClipName,
+  stepCharacterAnimationRig,
+} from './characterAnimations';
 import { groundHeightAt } from './terrain';
 import { readBuiltInAppearances } from '../game/modelPersistence';
 
 export type ModelSlotId = ChildStyle | 'prop' | 'stone' | 'surface';
 
-export type CharacterViewportPose = 'idle' | 'hopping' | 'balancing' | 'landing' | 'victory';
+export type CharacterViewportPose =
+  | 'idle'
+  | 'hopping'
+  | 'balancing'
+  | 'landing'
+  | 'bending'
+  | 'victory';
 
 export type CharacterActionMode =
   | 'IDLE_AIM'
@@ -86,6 +98,7 @@ interface LoadedGLBSlot {
   bindQuats: Map<THREE.Bone, THREE.Quaternion>;
   hipsRestY: number;
   mixer?: THREE.AnimationMixer;
+  animRig?: CharacterAnimationRig;
   morphState?: AnimatedGLBMorphState;
   handStoneSocket: THREE.Group;
   handStoneMesh: THREE.Mesh;
@@ -296,7 +309,7 @@ export class GLBCharacterController {
 
     this.clearSlot(slot, false);
 
-    const model = createProceduralChildCharacter(slot, this.isSoftwareGl);
+    const model = createProceduralChildCharacter(slot, this.isSoftwareGl, this.textures);
     const wrapper = new THREE.Group();
     wrapper.name = `BuiltInActor_${slot}`;
     wrapper.add(model);
@@ -331,6 +344,8 @@ export class GLBCharacterController {
     applyGLBCharacterAppearance(model, resolvedAppearance, this.textures, customColors);
 
     const { bones, bindQuats, hipsRestY } = extractSkeletonBones(model);
+    const morphState = createGLBMorphState(model, slotSpec.phase);
+    const animRig = createCharacterAnimationRig(model, bones, bindQuats, hipsRestY);
 
     const handStoneSocket = new THREE.Group();
     handStoneSocket.name = `StoneSocket_${slot}`;
@@ -359,6 +374,9 @@ export class GLBCharacterController {
       bones,
       bindQuats,
       hipsRestY,
+      mixer: animRig.mixer,
+      animRig,
+      morphState,
       handStoneSocket,
       handStoneMesh,
       appearance: resolvedAppearance,
@@ -405,6 +423,7 @@ export class GLBCharacterController {
   public clearSlot(slot: ModelSlotId, restoreBuiltIn = true) {
     const existing = this.slots.get(slot);
     if (existing) {
+      existing.animRig?.mixer.stopAllAction();
       existing.mixer?.stopAllAction();
       this.group.remove(existing.wrapper);
       disposeLoadedModel(existing.wrapper);
@@ -556,8 +575,18 @@ export class GLBCharacterController {
     handStoneSocket.visible = false;
 
     const animNames: string[] = [];
+    const hasSkeleton = Object.values(bones).some(Boolean);
+    let animRig: CharacterAnimationRig | undefined;
     let mixer: THREE.AnimationMixer | undefined;
-    if (gltf.animations.length > 0) {
+
+    if (slotSpec && hasSkeleton) {
+      animRig = createCharacterAnimationRig(model, bones, bindQuats, hipsRestY, gltf.animations);
+      mixer = animRig.mixer;
+      for (const clip of gltf.animations) animNames.push(clip.name || 'Animation');
+      for (const c of animRig.clips) {
+        if (!animNames.includes(c.name)) animNames.push(c.name);
+      }
+    } else if (gltf.animations.length > 0) {
       mixer = new THREE.AnimationMixer(model);
       const preferred =
         gltf.animations.find((c) => /idle|stand|breath|play|wait/i.test(c.name)) ??
@@ -575,6 +604,7 @@ export class GLBCharacterController {
       bindQuats,
       hipsRestY,
       mixer,
+      animRig,
       morphState,
       handStoneSocket,
       handStoneMesh,
@@ -639,6 +669,16 @@ export class GLBCharacterController {
             zLift: inHop ? Math.sin(p * Math.PI) * 0.15 : 0,
             balanceSway: 0,
           };
+        } else if (this.previewPose === 'bending') {
+          cmd = {
+            ...cmd,
+            mode: 'BEND_PICKUP',
+            emotion: 'focused',
+            hopProgress: 0,
+            zLift: 0,
+            balanceSway: 0,
+            stoneInHand: false,
+          };
         } else if (this.previewPose === 'victory') {
           cmd = {
             ...cmd,
@@ -695,9 +735,6 @@ export class GLBCharacterController {
       if (!entry) continue;
       entry.wrapper.visible = slotSpec.id !== this.firstPersonHiddenSlot;
 
-      if (entry.mixer) {
-        entry.mixer.update(dt);
-      }
       if (entry.morphState) {
         updateGLBMorphAndBreath(
           entry.morphState,
@@ -713,8 +750,14 @@ export class GLBCharacterController {
 
       if (!cmd) {
         entry.handStoneSocket.visible = slotSpec.id === 'kato';
-        applyBoneOffset(bones.spine, bindQuats, Math.sin(t * 1.4) * 0.03, 0, 0, dt, 8);
-        applyBoneOffset(bones.head, bindQuats, 0, Math.sin(t * 0.65) * 0.09, 0, dt, 8);
+        if (entry.animRig) {
+          stepCharacterAnimationRig(entry.animRig, 'idle', dt, 0.25, 1.0);
+        } else if (entry.mixer) {
+          entry.mixer.update(dt);
+        } else {
+          applyBoneOffset(bones.spine, bindQuats, Math.sin(t * 1.4) * 0.03, 0, 0, dt, 8);
+          applyBoneOffset(bones.head, bindQuats, 0, Math.sin(t * 0.65) * 0.09, 0, dt, 8);
+        }
         continue;
       }
 
@@ -773,10 +816,11 @@ export class GLBCharacterController {
 
       const hasBones = Boolean(bones.spine || bones.upperArmR || bones.thighL);
       if (!hasBones) {
+        entry.mixer?.update(dt);
         continue;
       }
 
-      // Smooth hip vertical position damping
+      // Smooth hip vertical position damping (used by procedural emote/throw/straddle overrides)
       const setHipsOffset = (dropFrac: number) => {
         if (!bones.hips) return;
         const targetY = entry.hipsRestY * (1 - dropFrac);
@@ -789,34 +833,58 @@ export class GLBCharacterController {
           ? Math.sin(t * 11) * (spState === 'laughing' ? 0.08 : 0.045) * Math.max(cmd.speechIntensity, 0.4)
           : 0;
 
-      if (cmd.mode === 'WALK_STRIDE' || entry.walkBlend > 0.14) {
-        const w = THREE.MathUtils.clamp(Math.max(entry.walkBlend, cmd.mode === 'WALK_STRIDE' ? 0.85 : 0), 0, 1);
-        const gaitRate = isDirectWalk ? 8.6 : 7.2;
-        const stride = Math.sin(t * gaitRate);
-        const oppStride = -stride;
-        setHipsOffset(0.025);
+      // Determine if current state is driven natively by the THREE.AnimationMixer loop
+      const isWalkActive = cmd.mode === 'WALK_STRIDE' || entry.walkBlend > 0.16;
+      const isHopFootActive = cmd.mode === 'HOP_LEFT_FOOT' || cmd.mode === 'HOP_RIGHT_FOOT';
+      const isBendActive = cmd.mode === 'BEND_PICKUP';
+      const isIdleMixerActive =
+        !isWalkActive &&
+        (cmd.mode === 'SIDELINE_IDLE' ||
+          (cmd.mode === 'IDLE_AIM' && cmd.aimPower <= 0.06 && !cmd.isClaimPose));
 
-        applyBoneOffset(bones.spine, bindQuats, 0.07 * w, stride * 0.06 * w, 0, dt, 14);
-        applyBoneOffset(bones.chest, bindQuats, 0.03 * w, -stride * 0.08 * w, 0, dt, 14);
-        applyBoneOffset(bones.head, bindQuats, -0.02 + talkBob, stride * 0.03 * w, 0, dt, 14);
+      if (entry.animRig && (isWalkActive || isHopFootActive || isBendActive || isIdleMixerActive)) {
+        let clipName: LocomotionClipName = 'idle';
+        let fade = 0.18;
+        let speed = 1.0;
+        let syncHop: number | undefined;
 
-        // Natural opposite-arm walking swing
-        applyBoneOffset(bones.upperArmL, bindQuats, oppStride * 0.36 * w, 0, -0.28, dt, 14);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.32 - Math.max(0, oppStride) * 0.18 * w, 0, 0, dt, 14);
-        applyBoneOffset(bones.upperArmR, bindQuats, stride * 0.36 * w, 0, 0.28, dt, 14);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.32 - Math.max(0, stride) * 0.18 * w, 0, 0, dt, 14);
+        if (isWalkActive) {
+          clipName = 'walk';
+          fade = 0.14;
+          speed = isDirectWalk ? 1.15 : 0.92;
+        } else if (isBendActive) {
+          clipName = 'bend';
+          fade = 0.15;
+          speed = 1.0;
+        } else if (isHopFootActive) {
+          clipName = cmd.mode === 'HOP_RIGHT_FOOT' ? 'hop_right' : 'hop';
+          fade = 0.12;
+          speed = 1.05;
+          if (cmd.zLift > 0.015 && cmd.hopProgress > 0.01) {
+            syncHop = THREE.MathUtils.clamp(cmd.hopProgress, 0, 1);
+          }
+        } else {
+          clipName = 'idle';
+          fade = 0.24;
+          speed = 1.0;
+        }
 
-        // Natural alternating leg & knee stride
-        const kneeLiftL = Math.max(0, Math.cos(t * gaitRate)) * 0.48 * w;
-        const kneeLiftR = Math.max(0, -Math.cos(t * gaitRate)) * 0.48 * w;
-        applyBoneOffset(bones.thighL, bindQuats, stride * 0.42 * w - 0.04, 0, 0.03, dt, 16);
-        applyBoneOffset(bones.shinL, bindQuats, 0.14 + kneeLiftL, 0, 0, dt, 16);
-        applyBoneOffset(bones.footL, bindQuats, -0.08 - kneeLiftL * 0.35, 0, 0, dt, 16);
+        stepCharacterAnimationRig(entry.animRig, clipName, dt, fade, speed, syncHop);
 
-        applyBoneOffset(bones.thighR, bindQuats, oppStride * 0.42 * w - 0.04, 0, -0.03, dt, 16);
-        applyBoneOffset(bones.shinR, bindQuats, 0.14 + kneeLiftR, 0, 0, dt, 16);
-        applyBoneOffset(bones.footR, bindQuats, -0.08 - kneeLiftR * 0.35, 0, 0, dt, 16);
-      } else if (cmd.mode === 'IDLE_AIM') {
+        // Layer subtle live crosswind balance sway & talk nod smoothly over AnimationMixer pose
+        if (isHopFootActive && Math.abs(cmd.balanceSway) > 0.02) {
+          const sway = THREE.MathUtils.clamp(cmd.balanceSway, -1, 1);
+          applyBoneOffset(bones.spine, bindQuats, 0.12, 0, sway * 0.24, dt, 16);
+          applyBoneOffset(bones.upperArmL, bindQuats, -0.14, 0, 0.68 + sway * 0.36, dt, 16);
+          applyBoneOffset(bones.upperArmR, bindQuats, -0.14, 0, -0.68 + sway * 0.36, dt, 16);
+        }
+        if (Math.abs(talkBob) > 0.005) {
+          applyBoneOffset(bones.head, bindQuats, talkBob, 0, 0, dt, 14);
+        }
+        continue;
+      }
+
+      if (cmd.mode === 'IDLE_AIM') {
         const crouch = 0.035 + cmd.aimPower * 0.06;
         setHipsOffset(crouch);
         const windUp = cmd.aimPower * 0.72;
@@ -856,48 +924,6 @@ export class GLBCharacterController {
         applyBoneOffset(bones.thighR, bindQuats, 0.06, 0, -0.03, dt, 16);
         applyBoneOffset(bones.shinR, bindQuats, 0.12, 0, 0, dt, 16);
         applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 16);
-      } else if (cmd.mode === 'HOP_LEFT_FOOT' || cmd.mode === 'HOP_RIGHT_FOOT') {
-        // Dynamic single-foot hopscotch: knee bends on takeoff/landing, free leg tucked sharply!
-        const leftPlanted = cmd.mode === 'HOP_LEFT_FOOT';
-        const isAirborne = cmd.zLift > 0.015;
-        const p = THREE.MathUtils.clamp(cmd.hopProgress, 0, 1);
-        const airArc = isAirborne ? Math.sin(p * Math.PI) : 0;
-        const cushion = isAirborne ? Math.sin(Math.pow(p, 2.2) * Math.PI) * 0.22 : 0.12;
-        const hopKneeBend = 0.46 + airArc * 0.38 + cushion;
-        const hopThighBend = -0.23 - airArc * 0.18 - cushion * 0.5;
-
-        setHipsOffset(0.055 + cushion * 0.18);
-
-        const sway = THREE.MathUtils.clamp(cmd.balanceSway, -1, 1);
-        applyBoneOffset(bones.spine, bindQuats, 0.12 + airArc * 0.06, 0, sway * 0.22, dt, 18);
-        applyBoneOffset(bones.chest, bindQuats, 0.04, 0, -sway * 0.12, dt, 18);
-        applyBoneOffset(bones.head, bindQuats, 0.06 + talkBob, 0, -sway * 0.1, dt, 18);
-
-        // Arms flared outward like balance wings
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.12, 0, 0.62 + sway * 0.36 + airArc * 0.18, dt, 18);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.32, 0, 0, dt, 18);
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.12, 0, -0.62 + sway * 0.36 - airArc * 0.18, dt, 18);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.32, 0, 0, dt, 18);
-
-        if (leftPlanted) {
-          // Left leg supporting with real knee bend + ankle flex; Right leg bent high behind
-          applyBoneOffset(bones.thighL, bindQuats, hopThighBend, 0, 0.04, dt, 22);
-          applyBoneOffset(bones.shinL, bindQuats, hopKneeBend, 0, 0, dt, 22);
-          applyBoneOffset(bones.footL, bindQuats, -hopKneeBend * 0.45, 0, 0, dt, 22);
-
-          applyBoneOffset(bones.thighR, bindQuats, -0.34 - airArc * 0.14, 0, -0.08, dt, 22);
-          applyBoneOffset(bones.shinR, bindQuats, 1.58 + airArc * 0.2, 0, 0, dt, 22);
-          applyBoneOffset(bones.footR, bindQuats, 0.22, 0, 0, dt, 22);
-        } else {
-          // Right leg supporting with real knee bend; Left leg bent high behind
-          applyBoneOffset(bones.thighR, bindQuats, hopThighBend, 0, -0.04, dt, 22);
-          applyBoneOffset(bones.shinR, bindQuats, hopKneeBend, 0, 0, dt, 22);
-          applyBoneOffset(bones.footR, bindQuats, -hopKneeBend * 0.45, 0, 0, dt, 22);
-
-          applyBoneOffset(bones.thighL, bindQuats, -0.34 - airArc * 0.14, 0, 0.08, dt, 22);
-          applyBoneOffset(bones.shinL, bindQuats, 1.58 + airArc * 0.2, 0, 0, dt, 22);
-          applyBoneOffset(bones.footL, bindQuats, 0.22, 0, 0, dt, 22);
-        }
       } else if (cmd.mode === 'HOP_TWO_FEET' || cmd.mode === 'STAND_TWO_FEET') {
         // Split / double-square straddle stance: both legs spread wide & land with bent knees!
         const isAirborne = cmd.mode === 'HOP_TWO_FEET' && cmd.zLift > 0.015;
@@ -927,21 +953,6 @@ export class GLBCharacterController {
         applyBoneOffset(bones.thighR, bindQuats, thighFlex, 0, -straddleAngle, dt, 22);
         applyBoneOffset(bones.shinR, bindQuats, kneeFlex, 0, straddleAngle * 0.38, dt, 22);
         applyBoneOffset(bones.footR, bindQuats, -kneeFlex * 0.46, 0, straddleAngle * 0.45, dt, 22);
-      } else if (cmd.mode === 'BEND_PICKUP') {
-        setHipsOffset(0.14);
-        applyBoneOffset(bones.spine, bindQuats, 0.64, 0, 0, dt, 16);
-        applyBoneOffset(bones.chest, bindQuats, 0.36, 0, 0, dt, 16);
-        applyBoneOffset(bones.head, bindQuats, -0.28, 0, 0, dt, 16);
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.92, 0, 0.16, dt, 18);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.2, 0, 0, dt, 18);
-        applyBoneOffset(bones.upperArmL, bindQuats, 0.36, 0, -0.22, dt, 16);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.32, 0, 0, dt, 16);
-        applyBoneOffset(bones.thighL, bindQuats, -0.38, 0, 0.05, dt, 18);
-        applyBoneOffset(bones.shinL, bindQuats, 0.72, 0, 0, dt, 18);
-        applyBoneOffset(bones.footL, bindQuats, -0.32, 0, 0, dt, 18);
-        applyBoneOffset(bones.thighR, bindQuats, -0.48, 0, -0.05, dt, 18);
-        applyBoneOffset(bones.shinR, bindQuats, 1.38, 0, 0, dt, 18);
-        applyBoneOffset(bones.footR, bindQuats, 0.2, 0, 0, dt, 18);
       } else if (cmd.mode === 'EMOTE_LAUGH') {
         const chuckle = Math.sin(t * 14);
         const hopBounce = Math.abs(Math.sin(t * 6.5)) * 0.05;

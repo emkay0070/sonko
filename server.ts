@@ -2217,6 +2217,17 @@ async function startServer() {
     res.json({ ok: true, id: result.record.id });
   });
 
+  app.get('/favicon.ico', (_req: Request, res: Response) => {
+    const publicIcon = path.resolve(__dirname, 'public', 'pwa-192x192.png');
+    const distIcon = path.resolve(__dirname, 'dist', 'pwa-192x192.png');
+    const icoPath = fs.existsSync(publicIcon) ? publicIcon : fs.existsSync(distIcon) ? distIcon : null;
+    if (icoPath) {
+      res.status(200).setHeader('Content-Type', 'image/png').sendFile(icoPath);
+      return;
+    }
+    res.status(204).end();
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -2267,6 +2278,9 @@ async function startServer() {
         '/index.html',
         '/play',
         '/play.html',
+        '/studio',
+        '/studio.html',
+        '/character-studio',
         '/how-to-play',
         '/how-to-play.html',
         '/about',

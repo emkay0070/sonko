@@ -103,7 +103,25 @@ export class SonkoCourt3D {
   private chalkTex: THREE.CanvasTexture;
   private chalkMat: THREE.MeshStandardMaterial;
   private chalkMesh: THREE.Mesh;
-  private lastBoardKey = '';
+
+  // Explicit change-detection caches (zero JSON.stringify / per-frame heap allocs)
+  private boardInitialized = false;
+  private cachedBoardCourtSize: CourtSize | 0 = 0;
+  private cachedBoardVenue: CourtVenueId | '' = '';
+  private cachedBoardSquaresRef: CourtSquare[] | null = null;
+  private cachedBoardTargetSquareId = -1;
+  private cachedBoardFoulSquareId: number | null = null;
+  private cachedBoardFoulActive = false;
+  private cachedPlayerColors: [string, string] = ['', ''];
+  private cachedPlayerAccents: [string, string] = ['', ''];
+  private cachedPlayerStencils: [StencilId | '', StencilId | ''] = ['', ''];
+  private cachedHouseOwners: Array<0 | 1 | undefined> = [];
+  private cachedHighlightSquareIds: number[] = [];
+
+  private puddlesInitialized = false;
+  private cachedPuddleCourtSize: CourtSize | 0 = 0;
+  private cachedPuddleSquaresRef: CourtSquare[] | null = null;
+  private cachedPuddleIds: number[] = [];
 
   // Playable 3D River Stone (Ejjinja)
   private stoneGroup = new THREE.Group();
@@ -157,6 +175,33 @@ export class SonkoCourt3D {
   private weatherIntensitySmoothed = 0;
   private wetnessSmoothed = 0;
   private dynamicWeatherEnabled = true;
+
+  // Per-frame dirty caches for wetness, stone, and aim arc
+  private lastAppliedWetness = -1;
+  private lastAppliedPadVisible = false;
+  private lastAppliedPadColorHex = '';
+  private lastStonePoseValid = false;
+  private lastStoneNx = Number.NaN;
+  private lastStoneNy = Number.NaN;
+  private lastStoneZLift = Number.NaN;
+  private lastStoneRot = Number.NaN;
+  private lastStonePlace: WorldPlaceId | '' = '';
+  private lastAimValid = false;
+  private lastAimStartNx = Number.NaN;
+  private lastAimStartNy = Number.NaN;
+  private lastAimLandNx = Number.NaN;
+  private lastAimLandNy = Number.NaN;
+  private lastAimWindX = Number.NaN;
+  private lastAimClaim = false;
+  private lastAimPlace: WorldPlaceId | '' = '';
+
+  // Phase 2 perf counters
+  private syncCalls = 0;
+  private boardKeySerializations = 0;
+  private boardRedraws = 0;
+  private puddleRebuilds = 0;
+  private wetnessMaterialWrites = 0;
+  private aimArcRecomputes = 0;
 
   constructor(private maxAnisotropy: number, private isSoftwareGl: boolean) {
     this.group.name = 'SonkoDynamicCourt3D';
@@ -687,22 +732,77 @@ export class SonkoCourt3D {
     ctx.restore();
   }
 
+  private numberArraysEqual(a: number[], b: number[]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  private copyNumberArray(src: number[], dst: number[]) {
+    dst.length = src.length;
+    for (let i = 0; i < src.length; i++) {
+      dst[i] = src[i];
+    }
+  }
+
+  private isBoardStateDirty(state: CourtRenderSyncState): boolean {
+    if (!this.boardInitialized) return true;
+    const foulActive = state.foulFlashTimer > 0.05;
+    if (
+      state.courtSize !== this.cachedBoardCourtSize ||
+      state.venue !== this.cachedBoardVenue ||
+      state.squares !== this.cachedBoardSquaresRef ||
+      state.targetSquareId !== this.cachedBoardTargetSquareId ||
+      state.foulSquareId !== this.cachedBoardFoulSquareId ||
+      foulActive !== this.cachedBoardFoulActive ||
+      state.playerColors[0] !== this.cachedPlayerColors[0] ||
+      state.playerColors[1] !== this.cachedPlayerColors[1] ||
+      state.playerAccents[0] !== this.cachedPlayerAccents[0] ||
+      state.playerAccents[1] !== this.cachedPlayerAccents[1] ||
+      state.playerStencils[0] !== this.cachedPlayerStencils[0] ||
+      state.playerStencils[1] !== this.cachedPlayerStencils[1] ||
+      !this.numberArraysEqual(state.highlightSquareIds, this.cachedHighlightSquareIds)
+    ) {
+      return true;
+    }
+    if (state.squares.length !== this.cachedHouseOwners.length) {
+      return true;
+    }
+    for (let i = 0; i < state.squares.length; i++) {
+      if (state.houses[state.squares[i].id] !== this.cachedHouseOwners[i]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private updateBoardStateCache(state: CourtRenderSyncState) {
+    this.boardInitialized = true;
+    this.cachedBoardCourtSize = state.courtSize;
+    this.cachedBoardVenue = state.venue;
+    this.cachedBoardSquaresRef = state.squares;
+    this.cachedBoardTargetSquareId = state.targetSquareId;
+    this.cachedBoardFoulSquareId = state.foulSquareId;
+    this.cachedBoardFoulActive = state.foulFlashTimer > 0.05;
+    this.cachedPlayerColors[0] = state.playerColors[0];
+    this.cachedPlayerColors[1] = state.playerColors[1];
+    this.cachedPlayerAccents[0] = state.playerAccents[0];
+    this.cachedPlayerAccents[1] = state.playerAccents[1];
+    this.cachedPlayerStencils[0] = state.playerStencils[0];
+    this.cachedPlayerStencils[1] = state.playerStencils[1];
+    this.cachedHouseOwners.length = state.squares.length;
+    for (let i = 0; i < state.squares.length; i++) {
+      this.cachedHouseOwners[i] = state.houses[state.squares[i].id];
+    }
+    this.copyNumberArray(state.highlightSquareIds, this.cachedHighlightSquareIds);
+  }
+
   private redrawChalkCanvas(state: CourtRenderSyncState) {
-    const key = JSON.stringify([
-      state.courtSize,
-      state.venue,
-      state.houses,
-      state.playerColors,
-      state.playerAccents,
-      state.playerStencils,
-      state.puddleSquares,
-      state.targetSquareId,
-      state.highlightSquareIds,
-      state.foulSquareId,
-      state.foulFlashTimer > 0.05 ? 1 : 0,
-    ]);
-    if (key === this.lastBoardKey) return;
-    this.lastBoardKey = key;
+    if (!this.isBoardStateDirty(state)) return;
+    this.updateBoardStateCache(state);
+    this.boardRedraws++;
 
     const ctx = this.chalkCtx;
     const W = this.chalkCanvas.width;
@@ -858,6 +958,7 @@ export class SonkoCourt3D {
   }
 
   private syncPuddles(squares: CourtSquare[], puddleSquares: number[]) {
+    this.puddleRebuilds++;
     while (this.puddlesGroup.children.length > 0) {
       this.puddlesGroup.remove(this.puddlesGroup.children[0]);
     }
@@ -879,17 +980,46 @@ export class SonkoCourt3D {
     }
   }
 
+  private syncPuddlesIfNeeded(
+    courtSize: CourtSize,
+    squares: CourtSquare[],
+    puddleSquares: number[]
+  ) {
+    if (
+      this.puddlesInitialized &&
+      courtSize === this.cachedPuddleCourtSize &&
+      squares === this.cachedPuddleSquaresRef &&
+      this.numberArraysEqual(puddleSquares, this.cachedPuddleIds)
+    ) {
+      return;
+    }
+    this.puddlesInitialized = true;
+    this.cachedPuddleCourtSize = courtSize;
+    this.cachedPuddleSquaresRef = squares;
+    this.copyNumberArray(puddleSquares, this.cachedPuddleIds);
+    this.syncPuddles(squares, puddleSquares);
+  }
+
+  public getPerfCounters() {
+    return {
+      syncCalls: this.syncCalls,
+      boardKeySerializations: this.boardKeySerializations,
+      boardRedraws: this.boardRedraws,
+      puddleRebuilds: this.puddleRebuilds,
+      wetnessMaterialWrites: this.wetnessMaterialWrites,
+      aimArcRecomputes: this.aimArcRecomputes,
+    };
+  }
+
   public sync(state: CourtRenderSyncState, elapsed: number, dt: number) {
+    this.syncCalls++;
     const activeWeather =
       state.weatherCondition ?? (state.venue === 'jinja_rain' ? 'storm_shower' : 'clear');
     const weatherSpec = WEATHER_SPECS[activeWeather] ?? WEATHER_SPECS.clear;
 
-    // 1. Update Chalk Board & Puddles
-    const prevKey = this.lastBoardKey;
+    // 1. Update Chalk Board & Puddles only when their respective dependencies change
     this.redrawChalkCanvas(state);
-    if (prevKey !== this.lastBoardKey) {
-      this.syncPuddles(state.squares, state.puddleSquares);
-    }
+    this.syncPuddlesIfNeeded(state.courtSize, state.squares, state.puddleSquares);
 
     // Smooth wetness & rain intensity transitions (respecting Dynamic Weather toggle)
     const targetWetness = this.dynamicWeatherEnabled
@@ -899,22 +1029,56 @@ export class SonkoCourt3D {
         : 0;
     const targetRain = this.dynamicWeatherEnabled ? weatherSpec.rainIntensity : 0;
 
-    this.wetnessSmoothed = THREE.MathUtils.damp(this.wetnessSmoothed, targetWetness, 3.2, dt);
-    this.weatherIntensitySmoothed = THREE.MathUtils.damp(
-      this.weatherIntensitySmoothed,
-      targetRain,
-      4.0,
-      dt
-    );
-    this.rippleTimeUniform.value = elapsed;
-    this.rainIntensityUniform.value = this.weatherIntensitySmoothed;
+    if (Math.abs(this.wetnessSmoothed - targetWetness) <= 1e-4) {
+      this.wetnessSmoothed = targetWetness;
+    } else {
+      this.wetnessSmoothed = THREE.MathUtils.damp(this.wetnessSmoothed, targetWetness, 3.2, dt);
+      if (Math.abs(this.wetnessSmoothed - targetWetness) <= 1e-4) {
+        this.wetnessSmoothed = targetWetness;
+      }
+    }
 
-    this.puddleMat.opacity = 0.65 + this.wetnessSmoothed * 0.3;
-    this.chalkMat.opacity = 0.98 - this.wetnessSmoothed * 0.14;
-    if (this.courtPadMesh.visible) {
-      this.courtPadMat.roughness = THREE.MathUtils.lerp(0.9, 0.4, this.wetnessSmoothed);
-      _padBaseColor.set(this.courtPadBaseColorHex).lerp(_padWetDarkColor, this.wetnessSmoothed * 0.28);
-      this.courtPadMat.color.copy(_padBaseColor);
+    if (Math.abs(this.weatherIntensitySmoothed - targetRain) <= 1e-4) {
+      this.weatherIntensitySmoothed = targetRain;
+    } else {
+      this.weatherIntensitySmoothed = THREE.MathUtils.damp(
+        this.weatherIntensitySmoothed,
+        targetRain,
+        4.0,
+        dt
+      );
+      if (Math.abs(this.weatherIntensitySmoothed - targetRain) <= 1e-4) {
+        this.weatherIntensitySmoothed = targetRain;
+      }
+    }
+
+    if (this.puddlesGroup.children.length > 0) {
+      this.rippleTimeUniform.value = elapsed;
+    }
+    if (this.rainIntensityUniform.value !== this.weatherIntensitySmoothed) {
+      this.rainIntensityUniform.value = this.weatherIntensitySmoothed;
+    }
+
+    const wetnessChanged =
+      this.wetnessSmoothed !== this.lastAppliedWetness ||
+      (this.courtPadMesh.visible &&
+        (!this.lastAppliedPadVisible ||
+          this.courtPadBaseColorHex !== this.lastAppliedPadColorHex));
+
+    if (wetnessChanged) {
+      this.lastAppliedWetness = this.wetnessSmoothed;
+      this.lastAppliedPadVisible = this.courtPadMesh.visible;
+      this.lastAppliedPadColorHex = this.courtPadBaseColorHex;
+      this.wetnessMaterialWrites++;
+      this.puddleMat.opacity = 0.65 + this.wetnessSmoothed * 0.3;
+      this.chalkMat.opacity = 0.98 - this.wetnessSmoothed * 0.14;
+      if (this.courtPadMesh.visible) {
+        this.courtPadMat.roughness = THREE.MathUtils.lerp(0.9, 0.4, this.wetnessSmoothed);
+        _padBaseColor
+          .set(this.courtPadBaseColorHex)
+          .lerp(_padWetDarkColor, this.wetnessSmoothed * 0.28);
+        this.courtPadMat.color.copy(_padBaseColor);
+      }
     }
 
     // 2. Venue Night Lanterns/Fireflies & Dynamic Weather Rain + Splash Rings
@@ -1027,45 +1191,86 @@ export class SonkoCourt3D {
     this.stoneGroup.visible = state.stoneInWorld;
     this.stoneShadowMesh.visible = state.stoneInWorld;
     if (state.stoneInWorld) {
-      const sw = courtNormalizedToWorld(state.stoneNx, state.stoneNy);
-      const gy = groundHeightAt(sw.x, sw.z);
-      this.stoneGroup.position.set(sw.x, gy + 0.015 + state.stoneZLift, sw.z);
-      this.stoneGroup.rotation.y = state.stoneRot;
-      this.stoneShadowMesh.position.set(sw.x, gy + 0.01, sw.z);
-      const sScale = Math.max(0.45, 1 - state.stoneZLift * 0.4);
-      this.stoneShadowMesh.scale.setScalar(sScale);
+      if (
+        !this.lastStonePoseValid ||
+        state.stoneNx !== this.lastStoneNx ||
+        state.stoneNy !== this.lastStoneNy ||
+        state.stoneZLift !== this.lastStoneZLift ||
+        state.stoneRot !== this.lastStoneRot ||
+        this.activePlace !== this.lastStonePlace
+      ) {
+        this.lastStonePoseValid = true;
+        this.lastStoneNx = state.stoneNx;
+        this.lastStoneNy = state.stoneNy;
+        this.lastStoneZLift = state.stoneZLift;
+        this.lastStoneRot = state.stoneRot;
+        this.lastStonePlace = this.activePlace;
+        const sw = courtNormalizedToWorld(state.stoneNx, state.stoneNy);
+        const gy = groundHeightAt(sw.x, sw.z);
+        this.stoneGroup.position.set(sw.x, gy + 0.015 + state.stoneZLift, sw.z);
+        this.stoneGroup.rotation.y = state.stoneRot;
+        this.stoneShadowMesh.position.set(sw.x, gy + 0.01, sw.z);
+        const sScale = Math.max(0.45, 1 - state.stoneZLift * 0.4);
+        this.stoneShadowMesh.scale.setScalar(sScale);
+      }
+    } else {
+      this.lastStonePoseValid = false;
     }
 
     // 4. 3D Aiming Arc + Landing Ring
     this.aimGroup.visible = state.showAimArc;
     if (state.showAimArc) {
-      const startW = courtNormalizedToWorld(state.aimStartNx, state.aimStartNy);
-      const landW = courtNormalizedToWorld(state.aimLandNx, state.aimLandNy);
-      const startGy = groundHeightAt(startW.x, startW.z) + 0.42;
-      const endGy = groundHeightAt(landW.x, landW.z) + 0.018;
+      if (
+        !this.lastAimValid ||
+        state.aimStartNx !== this.lastAimStartNx ||
+        state.aimStartNy !== this.lastAimStartNy ||
+        state.aimLandNx !== this.lastAimLandNx ||
+        state.aimLandNy !== this.lastAimLandNy ||
+        state.windX !== this.lastAimWindX ||
+        state.isClaimAim !== this.lastAimClaim ||
+        this.activePlace !== this.lastAimPlace
+      ) {
+        this.lastAimValid = true;
+        this.lastAimStartNx = state.aimStartNx;
+        this.lastAimStartNy = state.aimStartNy;
+        this.lastAimLandNx = state.aimLandNx;
+        this.lastAimLandNy = state.aimLandNy;
+        this.lastAimWindX = state.windX;
+        this.lastAimClaim = state.isClaimAim;
+        this.lastAimPlace = this.activePlace;
+        this.aimArcRecomputes++;
 
-      const dist = Math.hypot(landW.x - startW.x, landW.z - startW.z);
-      const peakHeight = 0.55 + dist * 0.28;
-      const windWorldX = state.windX * 0.56 * COURT_WORLD_WIDTH;
+        const startW = courtNormalizedToWorld(state.aimStartNx, state.aimStartNy);
+        const landW = courtNormalizedToWorld(state.aimLandNx, state.aimLandNy);
+        const startGy = groundHeightAt(startW.x, startW.z) + 0.42;
+        const endGy = groundHeightAt(landW.x, landW.z) + 0.018;
 
-      for (let i = 0; i < AIM_ARC_SEGMENTS; i++) {
-        const u = (i + 1) / (AIM_ARC_SEGMENTS + 1);
-        const px = THREE.MathUtils.lerp(startW.x, landW.x + windWorldX * 0.85, u);
-        const pz = THREE.MathUtils.lerp(startW.z, landW.z, u);
-        const py = THREE.MathUtils.lerp(startGy, endGy, u) + Math.sin(u * Math.PI) * peakHeight;
-        this.aimBeads[i].position.set(px, py, pz);
+        const dist = Math.hypot(landW.x - startW.x, landW.z - startW.z);
+        const peakHeight = 0.55 + dist * 0.28;
+        const windWorldX = state.windX * 0.56 * COURT_WORLD_WIDTH;
+
+        for (let i = 0; i < AIM_ARC_SEGMENTS; i++) {
+          const u = (i + 1) / (AIM_ARC_SEGMENTS + 1);
+          const px = THREE.MathUtils.lerp(startW.x, landW.x + windWorldX * 0.85, u);
+          const pz = THREE.MathUtils.lerp(startW.z, landW.z, u);
+          const py = THREE.MathUtils.lerp(startGy, endGy, u) + Math.sin(u * Math.PI) * peakHeight;
+          this.aimBeads[i].position.set(px, py, pz);
+        }
+
+        const ringX = landW.x + windWorldX * 0.85;
+        const ringZ = landW.z;
+        const ringGy = groundHeightAt(ringX, ringZ) + 0.022;
+        this.targetRingMesh.position.set(ringX, ringGy, ringZ);
+        this.targetRingInnerMesh.position.set(ringX, ringGy + 0.002, ringZ);
+
+        const ringCol = state.isClaimAim ? '#34D399' : '#FBBF24';
+        (this.targetRingMesh.material as THREE.MeshBasicMaterial).color.set(ringCol);
       }
 
-      const ringX = landW.x + windWorldX * 0.85;
-      const ringZ = landW.z;
-      const ringGy = groundHeightAt(ringX, ringZ) + 0.022;
-      this.targetRingMesh.position.set(ringX, ringGy, ringZ);
-      this.targetRingInnerMesh.position.set(ringX, ringGy + 0.002, ringZ);
-
-      const ringCol = state.isClaimAim ? '#34D399' : '#FBBF24';
-      (this.targetRingMesh.material as THREE.MeshBasicMaterial).color.set(ringCol);
       const pulse = 0.94 + Math.sin(elapsed * 6.0) * 0.08;
       this.targetRingMesh.scale.setScalar(pulse);
+    } else {
+      this.lastAimValid = false;
     }
 
     // 5. Update Dust/Splash Particles

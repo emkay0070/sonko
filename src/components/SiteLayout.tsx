@@ -9,11 +9,13 @@ interface SiteLayoutProps {
 const HEADER_NAV: Array<{ to: AppRoute; label: string }> = [
   { to: '/', label: 'Home' },
   { to: '/play', label: 'Play Sonko' },
+  { to: '/studio', label: 'Character Studio' },
   { to: '/how-to-play', label: 'How to Play' },
   { to: '/about', label: 'About' },
 ];
 
 const FOOTER_LINKS: Array<{ to: AppRoute; label: string }> = [
+  { to: '/studio', label: 'Character Studio' },
   { to: '/about', label: 'About Sonko' },
   { to: '/how-to-play', label: 'How to Play' },
   { to: '/contact', label: 'Contact Us' },

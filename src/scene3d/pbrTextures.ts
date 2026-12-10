@@ -920,23 +920,31 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   }
   const grassTuftNormal = track(buildNormalFromHeight(grHeight, 256, 2.8, maxAnisotropy));
 
-  // 12. Human Skin Micro-Pore Normal & Roughness Maps (512x512 seamless)
+  // 12. Anatomical 512x512 Body Skin Micro-Pore Normal & Roughness Maps (matches HeadSkin neck seam = 0.62)
   const skSize = 512;
   const skHeight = new Float32Array(skSize * skSize);
   const skRough = new Float32Array(skSize * skSize);
+
   for (let y = 0; y < skSize; y++) {
     const v = y / skSize;
+    const collarCalm = 1 - THREE.MathUtils.smoothstep(v, 0.40, 0.56);
     for (let x = 0; x < skSize; x++) {
       const u = x / skSize;
-      const pore = smoothNoiseTile(u, v, 72, 1201);
-      const microCrease = smoothNoiseTile(u * 1.4, v * 0.7, 36, 1217);
-      const cell = fbmTile(u, v, 18, 2, 1231);
-      skHeight[y * skSize + x] = pore * 0.45 + microCrease * 0.35 + cell * 0.2;
-      // Natural skin roughness: 0.44 in slightly oilier forehead/cheek/shin zones to 0.66 in matte pores
-      skRough[y * skSize + x] = 0.46 + cell * 0.14 + (1 - pore) * 0.08;
+      const poreFine = smoothNoiseTile(u, v, 140, 1201);
+      const poreMid = smoothNoiseTile(u, v, 72, 1217);
+      const microCrease = smoothNoiseTile(u * 1.4, v * 0.7, 36, 1229);
+      const cell = smoothNoiseTile(u, v, 18, 1237);
+
+      const heightVal = poreFine * 0.36 + poreMid * 0.28 + microCrease * 0.22 + cell * 0.14;
+      const roughRaw = 0.58 + cell * 0.06 + (1 - poreMid) * 0.05;
+      const roughVal = THREE.MathUtils.lerp(0.62, roughRaw, collarCalm);
+
+      const idxPix = y * skSize + x;
+      skHeight[idxPix] = THREE.MathUtils.lerp(0.5, heightVal, 0.35 + 0.65 * collarCalm);
+      skRough[idxPix] = Math.max(0.48, Math.min(0.72, roughVal));
     }
   }
-  const skinNormal = track(buildNormalFromHeight(skHeight, skSize, 1.35, maxAnisotropy));
+  const skinNormal = track(buildNormalFromHeight(skHeight, skSize, 1.55, maxAnisotropy));
   const skinRoughness = track(buildRoughnessFromField(skRough, skSize, maxAnisotropy));
 
   // 13. Natural Type-4 Tightly Coiled Hair Normal Map (512x512 seamless)

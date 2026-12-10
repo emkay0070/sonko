@@ -443,6 +443,9 @@ export function applyWorldTerrainTheme(
   maxAnisotropy = 8
 ): void {
   terrainGroup.userData.__activePlace = place;
+  terrainGroup.userData.__themeVersion =
+    ((terrainGroup.userData.__themeVersion as number | undefined) ?? 0) + 1;
+  terrainGroup.userData.__lastAppliedWetness = undefined;
   const mat = terrainGroup.userData.__surfaceMaterial as THREE.MeshStandardMaterial | undefined;
   const defaults = terrainGroup.userData.__defaultTextures as TerrainTextures | undefined;
   const innerMesh = terrainGroup.userData.__innerMesh as THREE.Mesh | undefined;
@@ -508,14 +511,48 @@ export function applyWorldTerrainTheme(
 const _wetBaseColor = new THREE.Color();
 const _wetDarkColor = new THREE.Color('#47352c');
 
+export function getTerrainWetnessCounters(terrainGroup: THREE.Group): {
+  calls: number;
+  materialWrites: number;
+} {
+  let c = terrainGroup.userData.__wetnessCounters as
+    | { calls: number; materialWrites: number }
+    | undefined;
+  if (!c) {
+    c = { calls: 0, materialWrites: 0 };
+    terrainGroup.userData.__wetnessCounters = c;
+  }
+  return c;
+}
+
 export function applyTerrainWeatherWetness(terrainGroup: THREE.Group, wetness: number): void {
+  const counters = getTerrainWetnessCounters(terrainGroup);
+  counters.calls++;
   const clamped = Math.max(0, Math.min(1, wetness));
+  const themeVersion = (terrainGroup.userData.__themeVersion as number | undefined) ?? 0;
+  const lastThemeVersion = terrainGroup.userData.__lastAppliedThemeVersion as number | undefined;
+  const lastWetness = terrainGroup.userData.__lastAppliedWetness as number | undefined;
+
+  const sameWetness =
+    lastWetness !== undefined &&
+    (clamped === lastWetness ||
+      (clamped !== 0 && clamped !== 1 && Math.abs(clamped - lastWetness) < 1e-4));
+
+  if (lastThemeVersion === themeVersion && sameWetness) {
+    return;
+  }
+
+  const mat = terrainGroup.userData.__surfaceMaterial as THREE.MeshStandardMaterial | undefined;
+  if (!mat) return;
+
+  terrainGroup.userData.__lastAppliedThemeVersion = themeVersion;
+  terrainGroup.userData.__lastAppliedWetness = clamped;
+  counters.materialWrites++;
+
   const u = terrainGroup.userData.__weatherWetnessUniform as { value: number } | undefined;
   if (u) {
     u.value = clamped;
   }
-  const mat = terrainGroup.userData.__surfaceMaterial as THREE.MeshStandardMaterial | undefined;
-  if (!mat) return;
   const baseRoughness = (terrainGroup.userData.__basePlaceRoughness as number | undefined) ?? 0.95;
   mat.roughness = THREE.MathUtils.lerp(baseRoughness, Math.min(baseRoughness, 0.42), clamped);
 
@@ -531,6 +568,10 @@ export function applyCompoundTerrainSurface(terrainGroup: THREE.Group, maps: Cus
   const mat = terrainGroup.userData.__surfaceMaterial as THREE.MeshStandardMaterial | undefined;
   const defaults = terrainGroup.userData.__defaultTextures as TerrainTextures | undefined;
   if (!mat || !defaults) return;
+
+  terrainGroup.userData.__themeVersion =
+    ((terrainGroup.userData.__themeVersion as number | undefined) ?? 0) + 1;
+  terrainGroup.userData.__lastAppliedWetness = undefined;
 
   if (!maps) {
     terrainGroup.userData.__hasCustomSurface = false;

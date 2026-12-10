@@ -141,6 +141,15 @@ export function LobbyTopBar({
             >
               <span>Website</span>
             </Link>
+
+            <span className="hidden sm:inline-block h-4 w-px bg-[#FAF3E8]/15" aria-hidden="true" />
+
+            <Link
+              to="/studio"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap"
+            >
+              <span>Character Studio</span>
+            </Link>
           </div>
 
           {/* Center Zone: Primary Lobby Navigation Tabs (Desktop md+) */}
@@ -281,7 +290,7 @@ export function LobbyTopBar({
       {/* Mobile Bottom 5-Tab Navigation Bar (< md) */}
       <nav
         aria-label="Mobile Lobby Navigation"
-        className="md:hidden pointer-events-auto fixed inset-x-0 bottom-0 z-30 bg-[#0D0A09]/88 backdrop-blur-xl border-t border-white/12 px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] [@media(max-height:540px)]:pt-1 [@media(max-height:540px)]:pb-1"
+        className="md:hidden pointer-events-auto fixed inset-x-0 bottom-0 z-30 bg-[#0D0A09]/95 border-t border-white/12 px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] [@media(max-height:540px)]:pt-1 [@media(max-height:540px)]:pb-1"
       >
         <div className="grid grid-cols-5 gap-1">
           {LOBBY_TABS.map(({ id, label, Icon }) => {

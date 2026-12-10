@@ -48,6 +48,7 @@ import {
   applyWorldTerrainTheme,
   buildCompoundTerrain,
   CustomTerrainMaps,
+  getTerrainWetnessCounters,
   groundHeightAt,
 } from './terrain';
 import { buildCompoundProps } from './compoundProps';
@@ -466,12 +467,26 @@ export function mountUgandanCompoundScene(
   let dynamicWeatherEnabledSetting = options.initialGraphics?.dynamicWeather ?? true;
   let pixelRatioScaleSetting = options.initialGraphics?.pixelRatioScale ?? 1.25;
   let cameraShakeEnabledSetting = options.initialGraphics?.cameraShake ?? true;
+  let preferredPlayCamera: CompoundCameraPreset =
+    options.initialGraphics?.defaultCamera ?? 'play';
+
+  const computeTargetPixelRatio = (scale: number) =>
+    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, scale, 1.5);
+
+  let appliedPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
+  let lastRendererW = width;
+  let lastRendererH = height;
+
+  let applyGraphicsSettingsCalls = 0;
+  let setPixelRatioCalls = 0;
+  let setSizeCalls = 0;
+  let shadowTraversalCalls = 0;
 
   renderer.toneMappingExposure = ATMOSPHERE_CONFIGS.midday.exposure;
-  renderer.setPixelRatio(
-    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, pixelRatioScaleSetting, 1.5)
-  );
-  renderer.setSize(width, height);
+  setPixelRatioCalls++;
+  renderer.setPixelRatio(appliedPixelRatio);
+  setSizeCalls++;
+  renderer.setSize(lastRendererW, lastRendererH);
   renderer.shadowMap.enabled = !isSoftwareGl && shadowsEnabledSetting;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.display = 'block';
@@ -797,15 +812,60 @@ export function mountUgandanCompoundScene(
   let smoothedWindDirZ = 0.54;
   let accumulatedWindTime = 0;
 
+  let syncVenueAtmosphereCalls = 0;
+  let applyAtmosphereCalls = 0;
+  let lastAppliedAtmoKey: AtmosphereKey | '' = '';
+  let lastAtmoDim = Number.NaN;
+  let lastAtmoMist = Number.NaN;
+  let lastAtmoRain = Number.NaN;
+  let lastAtmoDust = dustEnabledSetting;
+  let lastAtmoGust = Number.NaN;
+  let lastBaseFogDensity = 0;
+
+  const dampTo = (cur: number, target: number, lambda: number, dt: number) => {
+    if (Math.abs(cur - target) <= 1e-4) return target;
+    const next = THREE.MathUtils.damp(cur, target, lambda, dt);
+    return Math.abs(next - target) <= 1e-4 ? target : next;
+  };
+
   const applyAtmosphere = (key: AtmosphereKey) => {
     const cfg = ATMOSPHERE_CONFIGS[key];
     const dim = smoothedSkyDimming;
     const mist = smoothedMistIntensity;
     const rain = smoothedRainIntensity;
+    const hasPrecipitation = mist > 1e-4 || rain > 1e-4;
+    const gust = hasPrecipitation ? SHARED_TREE_WIND_STATE.liveGust : 0.5;
+
+    const keyChanged = key !== lastAppliedAtmoKey;
+    const coreChanged =
+      keyChanged ||
+      dim !== lastAtmoDim ||
+      mist !== lastAtmoMist ||
+      rain !== lastAtmoRain ||
+      dustEnabledSetting !== lastAtmoDust;
+
+    if (!coreChanged) {
+      if (hasPrecipitation && gust !== lastAtmoGust) {
+        lastAtmoGust = gust;
+        const gustHazePulse =
+          1.0 + (gust - 0.5) * 0.14 * Math.max(mist, rain);
+        fog.density = lastBaseFogDensity * gustHazePulse;
+      }
+      return;
+    }
+
+    applyAtmosphereCalls++;
+    lastAppliedAtmoKey = key;
+    lastAtmoDim = dim;
+    lastAtmoMist = mist;
+    lastAtmoRain = rain;
+    lastAtmoDust = dustEnabledSetting;
+    lastAtmoGust = gust;
+
     const effectiveDim =
       key === 'overcast' ? dim * 0.25 : key === 'night' ? dim * 0.25 : dim;
 
-    if (key !== lastAtmosphereKey) {
+    if (keyChanged) {
       lastAtmosphereKey = key;
       const phi = THREE.MathUtils.degToRad(90 - cfg.elevationDeg);
       const theta = THREE.MathUtils.degToRad(cfg.azimuthDeg);
@@ -835,9 +895,10 @@ export function mountUgandanCompoundScene(
       .set(cfg.fogColor)
       .lerp(_weatherFogTarget, Math.min(0.78, dim * 0.48 + mist * 0.36 + rain * 0.18));
     const mistSurge = 1.0 + mist * 1.15 + rain * 0.45 + dim * 0.18;
+    lastBaseFogDensity = cfg.fogDensity * mistSurge;
     const gustHazePulse =
-      1.0 + (SHARED_TREE_WIND_STATE.liveGust - 0.5) * 0.14 * Math.max(mist, rain);
-    fog.density = cfg.fogDensity * mistSurge * gustHazePulse;
+      1.0 + (gust - 0.5) * 0.14 * Math.max(mist, rain);
+    fog.density = lastBaseFogDensity * gustHazePulse;
 
     renderer.toneMappingExposure = cfg.exposure * (1 - effectiveDim * 0.08);
     scene.environmentIntensity = cfg.envIntensity * (1 - effectiveDim * 0.18);
@@ -850,60 +911,104 @@ export function mountUgandanCompoundScene(
       mist < 0.45;
   };
 
-  const syncVenueAtmosphere = () => {
+  let lastSyncVenue: CourtVenueId | '' = '';
+  let lastSyncPlace: WorldPlaceId | '' = '';
+  let lastSyncIsLobby: boolean | null = null;
+  let lastSyncDaylight: DaylightPreset | '' = '';
+
+  const resolveAtmosphereKey = (): AtmosphereKey => {
     const venue = engine.getActiveVenue();
     const isNdere = currentWorldPlace === 'ndere_festival';
     const isEntebbe = venue === 'entebbe_sand' || currentWorldPlace === 'entebbe_lakeside';
     const isSchoolyard = currentWorldPlace === 'primary_schoolyard';
     const isLobby = engine.getScreen() === 'TITLE_MENU';
-    const key: AtmosphereKey =
-      daylightOverride === 'auto'
-        ? isNdere
-          ? 'night'
-          : isEntebbe
-            ? 'lakeside'
-            : isLobby && (venue === 'kampala_murram' || isSchoolyard)
-              ? 'afternoon'
-              : isSchoolyard
-                ? 'morning'
-                : venueToAtmosphere(venue)
-        : daylightOverride;
-    applyAtmosphere(key);
+    lastSyncVenue = venue;
+    lastSyncPlace = currentWorldPlace;
+    lastSyncIsLobby = isLobby;
+    lastSyncDaylight = daylightOverride;
+    return daylightOverride === 'auto'
+      ? isNdere
+        ? 'night'
+        : isEntebbe
+          ? 'lakeside'
+          : isLobby && (venue === 'kampala_murram' || isSchoolyard)
+            ? 'afternoon'
+            : isSchoolyard
+              ? 'morning'
+              : venueToAtmosphere(venue)
+      : daylightOverride;
   };
 
-  let preferredPlayCamera: CompoundCameraPreset =
-    options.initialGraphics?.defaultCamera ?? 'play';
+  const syncVenueAtmosphere = () => {
+    syncVenueAtmosphereCalls++;
+    applyAtmosphere(resolveAtmosphereKey());
+  };
 
   const applyGraphicsSettings = (next: GraphicsSettingsPayload) => {
+    const nextDynamicWeather =
+      typeof next.dynamicWeather === 'boolean'
+        ? next.dynamicWeather
+        : dynamicWeatherEnabledSetting;
+    const nextDefaultCamera = next.defaultCamera ?? preferredPlayCamera;
+
+    const shadowsChanged = next.shadowsEnabled !== shadowsEnabledSetting;
+    const dustChanged = next.dustEnabled !== dustEnabledSetting;
+    const dynamicWeatherChanged = nextDynamicWeather !== dynamicWeatherEnabledSetting;
+    const pixelRatioScaleChanged = next.pixelRatioScale !== pixelRatioScaleSetting;
+    const cameraShakeChanged = next.cameraShake !== cameraShakeEnabledSetting;
+    const defaultCameraChanged = nextDefaultCamera !== preferredPlayCamera;
+
+    if (
+      !shadowsChanged &&
+      !dustChanged &&
+      !dynamicWeatherChanged &&
+      !pixelRatioScaleChanged &&
+      !cameraShakeChanged &&
+      !defaultCameraChanged
+    ) {
+      return;
+    }
+
+    applyGraphicsSettingsCalls++;
     shadowsEnabledSetting = next.shadowsEnabled;
     dustEnabledSetting = next.dustEnabled;
-    if (typeof next.dynamicWeather === 'boolean') {
-      dynamicWeatherEnabledSetting = next.dynamicWeather;
-      court3D.setDynamicWeatherEnabled(dynamicWeatherEnabledSetting);
-    }
+    dynamicWeatherEnabledSetting = nextDynamicWeather;
     pixelRatioScaleSetting = next.pixelRatioScale;
     cameraShakeEnabledSetting = next.cameraShake;
-    if (next.defaultCamera) {
-      preferredPlayCamera = next.defaultCamera;
+    preferredPlayCamera = nextDefaultCamera;
+
+    if (dynamicWeatherChanged) {
+      court3D.setDynamicWeatherEnabled(dynamicWeatherEnabledSetting);
     }
 
-    renderer.shadowMap.enabled = !isSoftwareGl && shadowsEnabledSetting;
-    sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
-    vegetation.setShadowsEnabled(shadowsEnabledSetting);
-    pineForest.setShadowsEnabled(shadowsEnabledSetting);
-    compoundProps.setShadowsEnabled(shadowsEnabledSetting);
-    distantWorld.setShadowsEnabled(shadowsEnabledSetting);
-    worldEnvs.setShadowsEnabled(shadowsEnabledSetting);
-    renderer.shadowMap.needsUpdate = true;
+    if (shadowsChanged) {
+      renderer.shadowMap.enabled = !isSoftwareGl && shadowsEnabledSetting;
+      sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
+      shadowTraversalCalls++;
+      vegetation.setShadowsEnabled(shadowsEnabledSetting);
+      pineForest.setShadowsEnabled(shadowsEnabledSetting);
+      compoundProps.setShadowsEnabled(shadowsEnabledSetting);
+      distantWorld.setShadowsEnabled(shadowsEnabledSetting);
+      worldEnvs.setShadowsEnabled(shadowsEnabledSetting);
+      renderer.shadowMap.needsUpdate = true;
+    }
 
-    const w = Math.max(1, container.clientWidth);
-    const h = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, pixelRatioScaleSetting, 1.5)
-    );
-    renderer.setSize(w, h);
+    const nextPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
+    if (nextPixelRatio !== appliedPixelRatio) {
+      appliedPixelRatio = nextPixelRatio;
+      setPixelRatioCalls++;
+      renderer.setPixelRatio(appliedPixelRatio);
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      lastRendererW = w;
+      lastRendererH = h;
+      setSizeCalls++;
+      renderer.setSize(w, h);
+    }
 
-    syncVenueAtmosphere();
+    if (dustChanged || dynamicWeatherChanged) {
+      syncVenueAtmosphere();
+    }
   };
 
   syncVenueAtmosphere();
@@ -1278,9 +1383,24 @@ export function mountUgandanCompoundScene(
   const handleResize = () => {
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    const nextPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
+    const dprChanged = nextPixelRatio !== appliedPixelRatio;
+    const sizeChanged = w !== lastRendererW || h !== lastRendererH;
+    if (!dprChanged && !sizeChanged) return;
+
+    if (dprChanged) {
+      appliedPixelRatio = nextPixelRatio;
+      setPixelRatioCalls++;
+      renderer.setPixelRatio(appliedPixelRatio);
+    }
+    if (sizeChanged) {
+      lastRendererW = w;
+      lastRendererH = h;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      setSizeCalls++;
+      renderer.setSize(w, h);
+    }
   };
   const resizeObserver = new ResizeObserver(handleResize);
   resizeObserver.observe(container);
@@ -1445,9 +1565,8 @@ export function mountUgandanCompoundScene(
     lastTime = now;
     const elapsed = (now - startTime) / 1000;
 
-    // 1. Update SONKO game simulation & venue lighting
+    // 1. Update SONKO game simulation
     engine.update(dt);
-    syncVenueAtmosphere();
 
     const curScreen = engine.getScreen();
     const camFocus = engine.getCameraFocusState();
@@ -1541,11 +1660,11 @@ export function mountUgandanCompoundScene(
     const targetRain = dynamicWeatherEnabledSetting ? activeWeatherSpec.rainIntensity : 0;
     const targetDim = dynamicWeatherEnabledSetting ? activeWeatherSpec.skyDimming : 0;
 
-    smoothedWetness = THREE.MathUtils.damp(smoothedWetness, targetWetness, 2.8, dt);
-    smoothedWindStrength = THREE.MathUtils.damp(smoothedWindStrength, targetWind, 2.6, dt);
-    smoothedMistIntensity = THREE.MathUtils.damp(smoothedMistIntensity, targetMist, 2.2, dt);
-    smoothedRainIntensity = THREE.MathUtils.damp(smoothedRainIntensity, targetRain, 2.8, dt);
-    smoothedSkyDimming = THREE.MathUtils.damp(smoothedSkyDimming, targetDim, 2.2, dt);
+    smoothedWetness = dampTo(smoothedWetness, targetWetness, 2.8, dt);
+    smoothedWindStrength = dampTo(smoothedWindStrength, targetWind, 2.6, dt);
+    smoothedMistIntensity = dampTo(smoothedMistIntensity, targetMist, 2.2, dt);
+    smoothedRainIntensity = dampTo(smoothedRainIntensity, targetRain, 2.8, dt);
+    smoothedSkyDimming = dampTo(smoothedSkyDimming, targetDim, 2.2, dt);
     applyTerrainWeatherWetness(terrainGroup, smoothedWetness);
 
     const targetDirX =
@@ -1553,8 +1672,8 @@ export function mountUgandanCompoundScene(
         ? THREE.MathUtils.clamp(courtSync.windX * 11.0, -0.95, 0.95)
         : 0.84;
     const targetDirZ = 0.54;
-    smoothedWindDirX = THREE.MathUtils.damp(smoothedWindDirX, targetDirX, 2.0, dt);
-    smoothedWindDirZ = THREE.MathUtils.damp(smoothedWindDirZ, targetDirZ, 2.0, dt);
+    smoothedWindDirX = dampTo(smoothedWindDirX, targetDirX, 2.0, dt);
+    smoothedWindDirZ = dampTo(smoothedWindDirZ, targetDirZ, 2.0, dt);
 
     const windPace =
       (dynamicWeatherEnabledSetting ? 0.85 : 0.55) +
@@ -1567,7 +1686,22 @@ export function mountUgandanCompoundScene(
 
     updateGlobalTreeWind(accumulatedWindTime, visualWindStrength, smoothedWindDirX, smoothedWindDirZ);
     vegetation.updateWind(accumulatedWindTime);
-    syncVenueAtmosphere();
+
+    const isLobbyScreen = curScreen === 'TITLE_MENU';
+    const hasActivePrecip = smoothedMistIntensity > 1e-4 || smoothedRainIntensity > 1e-4;
+    if (
+      engine.getActiveVenue() !== lastSyncVenue ||
+      currentWorldPlace !== lastSyncPlace ||
+      isLobbyScreen !== lastSyncIsLobby ||
+      daylightOverride !== lastSyncDaylight ||
+      smoothedSkyDimming !== lastAtmoDim ||
+      smoothedMistIntensity !== lastAtmoMist ||
+      smoothedRainIntensity !== lastAtmoRain ||
+      dustEnabledSetting !== lastAtmoDust ||
+      (hasActivePrecip && SHARED_TREE_WIND_STATE.liveGust !== lastAtmoGust)
+    ) {
+      syncVenueAtmosphere();
+    }
     worldEnvs.update(dt, elapsed, smoothedWetness);
     notifyArrivalIfChanged();
 
@@ -2022,7 +2156,12 @@ export function mountUgandanCompoundScene(
 
     const renderT0 = performance.now();
     renderer.render(scene, camera);
-    lastRenderCpuMs = performance.now() - renderT0;
+    const tickEnd = performance.now();
+    lastRenderCpuMs = tickEnd - renderT0;
+    lastTickCpuMs = tickEnd - now;
+    tickSamples++;
+    avgRenderCpuMs = tickSamples === 1 ? lastRenderCpuMs : avgRenderCpuMs * 0.9 + lastRenderCpuMs * 0.1;
+    avgTickCpuMs = tickSamples === 1 ? lastTickCpuMs : avgTickCpuMs * 0.9 + lastTickCpuMs * 0.1;
     syncCalloutOverlay(container.clientWidth, container.clientHeight);
 
     if (isSoftwareGl) {
@@ -2033,6 +2172,10 @@ export function mountUgandanCompoundScene(
   };
 
   let lastRenderCpuMs = 0;
+  let avgRenderCpuMs = 0;
+  let lastTickCpuMs = 0;
+  let avgTickCpuMs = 0;
+  let tickSamples = 0;
   (window as unknown as { __sonkoPerf?: () => unknown }).__sonkoPerf = () => ({
     place: currentWorldPlace,
     pendingLoads: getPendingModelLoadCount(),
@@ -2046,6 +2189,22 @@ export function mountUgandanCompoundScene(
       textures: renderer.info.memory.textures,
     },
     renderCpuMs: +lastRenderCpuMs.toFixed(2),
+    avgRenderCpuMs: +avgRenderCpuMs.toFixed(2),
+    tickCpuMs: +lastTickCpuMs.toFixed(2),
+    avgTickCpuMs: +avgTickCpuMs.toFixed(2),
+    graphicsCounters: {
+      applyGraphicsSettingsCalls,
+      setPixelRatioCalls,
+      setSizeCalls,
+      shadowTraversalCalls,
+    },
+    phase2Counters: {
+      syncVenueAtmosphereCalls,
+      applyAtmosphereCalls,
+      terrainWetness: getTerrainWetnessCounters(terrainGroup),
+      court: court3D.getPerfCounters(),
+      frameCount: renderer.info.render.frame,
+    },
     assets: getAssetLoadMetrics(),
   });
 

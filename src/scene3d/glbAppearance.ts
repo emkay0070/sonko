@@ -110,6 +110,64 @@ export interface CustomGLBColors {
   accentColor?: string;
 }
 
+/**
+ * Attaches Pixar-style Pre-Integrated Skin Subsurface Scattering (RGB wrap diffuse +
+ * warm hemoglobin shadow-terminator bloom + backlit thin-tissue rim translucency)
+ * to any MeshStandardMaterial/MeshPhysicalMaterial via Three.js r187 RE_Direct_Physical injection.
+ */
+export function applyPixarSkinSSSShader(
+  mat: THREE.MeshStandardMaterial,
+  customToneUniforms?: {
+    uTargetSkinColor: { value: THREE.Color };
+    uSkinBaseLum: { value: number };
+  }
+) {
+  const hasCustom = Boolean(customToneUniforms);
+  mat.onBeforeCompile = (shader) => {
+    if (customToneUniforms) {
+      shader.uniforms.uTargetSkinColor = customToneUniforms.uTargetSkinColor;
+      shader.uniforms.uSkinBaseLum = customToneUniforms.uSkinBaseLum;
+      shader.fragmentShader =
+        `uniform vec3 uTargetSkinColor;\nuniform float uSkinBaseLum;\n` +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `
+          #include <color_fragment>
+          float skLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          float relDetail = clamp(skLum / max(uSkinBaseLum, 0.04), 0.42, 1.48);
+          vec3 warmShadow = uTargetSkinColor * vec3(0.92, 0.84, 0.80);
+          vec3 skinCalibrated = mix(warmShadow, uTargetSkinColor * 1.08, smoothstep(0.42, 1.35, relDetail)) * relDetail;
+          diffuseColor.rgb = mix(diffuseColor.rgb, skinCalibrated, 0.92);
+          `
+        );
+    }
+
+    const physicalParsPatch = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
+      `
+      reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
+      float rawNL_sss = dot( geometryNormal, directLight.direction );
+      vec3 sssRgbWrap = vec3(
+        smoothstep( -0.46, 0.72, rawNL_sss ),
+        smoothstep( -0.22, 0.86, rawNL_sss ),
+        smoothstep( -0.08, 0.94, rawNL_sss )
+      );
+      vec3 sssWrapAdd = max( vec3( 0.0 ), sssRgbWrap - vec3( dotNL ) ) * directLight.color * vec3( 0.42, 0.15, 0.085 );
+      float backTrans_sss = pow( saturate( dot( geometryViewDir, -directLight.direction ) * 0.5 + 0.5 ), 2.8 ) * ( 1.0 - saturate( rawNL_sss ) );
+      vec3 sssRimAdd = backTrans_sss * directLight.color * vec3( 0.19, 0.055, 0.030 );
+      reflectedLight.directDiffuse += ( sssWrapAdd + sssRimAdd ) * material.diffuseContribution * RECIPROCAL_PI;
+      `
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_physical_pars_fragment>',
+      physicalParsPatch
+    );
+  };
+  mat.customProgramCacheKey = () =>
+    hasCustom ? 'sonko-pixar-skin-sss-custom-v4' : 'sonko-pixar-skin-sss-v4';
+  mat.needsUpdate = true;
+}
+
 export function applyGLBCharacterAppearance(
   model: THREE.Object3D,
   appearance: CharacterAppearance,
@@ -120,9 +178,11 @@ export function applyGLBCharacterAppearance(
   const outfitSpec = OUTFIT_STYLE_OPTIONS.find((o) => o.id === appearance.outfitStyle);
   const shoeSpec = SHOE_STYLE_OPTIONS.find((s) => s.id === appearance.shoeStyle);
 
-  // Measure outfit texture baseline luminance once if needed
+  // Measure outfit and skin texture baseline luminance once if needed
   let outfitAvgLum = 0.35;
   let skinAvgLum = 0.22;
+  let headSkinAvgLum = 0.22;
+  let earAvgLum = 0.22;
 
   model.traverse((child) => {
     if (!(child as THREE.Mesh).isMesh) return;
@@ -132,6 +192,10 @@ export function applyGLBCharacterAppearance(
       if (!(rawMat instanceof THREE.MeshStandardMaterial)) continue;
       if (rawMat.name === 'Skin' && rawMat.map) {
         skinAvgLum = sampleTextureLinearLum(rawMat.map);
+      } else if (rawMat.name === 'HeadSkin' && rawMat.map) {
+        headSkinAvgLum = sampleTextureLinearLum(rawMat.map);
+      } else if (rawMat.name === 'EarSkin' && rawMat.map) {
+        earAvgLum = sampleTextureLinearLum(rawMat.map);
       } else if (rawMat.name === 'Outfit' && rawMat.map) {
         outfitAvgLum = sampleTextureLinearLum(rawMat.map);
       }
@@ -149,14 +213,14 @@ export function applyGLBCharacterAppearance(
 
       const mName = mat.name;
 
-      // 1. Skin & Skin details
-      if (mName === 'Skin') {
+      // 1. Skin, HeadSkin, EarSkin & Skin details (unified Pixar SSS recoloring across neck seam!)
+      if (mName === 'Skin' || mName === 'HeadSkin' || mName === 'EarSkin') {
+        const baseLum =
+          mName === 'HeadSkin' ? headSkinAvgLum : mName === 'EarSkin' ? earAvgLum : skinAvgLum;
         if (appearance.skinTone === 'original' || !skinSpec) {
           mat.color.copy(mat.userData.__origColor as THREE.Color);
           mat.userData.__skinUniform = null;
-          mat.onBeforeCompile = () => {};
-          mat.customProgramCacheKey = () => 'glb-skin-orig';
-          mat.needsUpdate = true;
+          applyPixarSkinSSSShader(mat);
         } else {
           const targetLinear = new THREE.Color(skinSpec.hex);
           mat.color.set('#ffffff');
@@ -165,31 +229,12 @@ export function applyGLBCharacterAppearance(
             uSkinBaseLum: { value: number };
           }) ?? {
             uTargetSkinColor: { value: targetLinear.clone() },
-            uSkinBaseLum: { value: skinAvgLum },
+            uSkinBaseLum: { value: baseLum },
           };
           uniforms.uTargetSkinColor.value.copy(targetLinear);
-          uniforms.uSkinBaseLum.value = skinAvgLum;
+          uniforms.uSkinBaseLum.value = baseLum;
           mat.userData.__skinUniform = uniforms;
-
-          mat.onBeforeCompile = (shader) => {
-            shader.uniforms.uTargetSkinColor = uniforms.uTargetSkinColor;
-            shader.uniforms.uSkinBaseLum = uniforms.uSkinBaseLum;
-            shader.fragmentShader =
-              `uniform vec3 uTargetSkinColor;\nuniform float uSkinBaseLum;\n` +
-              shader.fragmentShader.replace(
-                '#include <color_fragment>',
-                `
-                #include <color_fragment>
-                float skLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-                float relDetail = clamp(skLum / max(uSkinBaseLum, 0.04), 0.42, 1.48);
-                vec3 warmShadow = uTargetSkinColor * vec3(0.92, 0.84, 0.80);
-                vec3 skinCalibrated = mix(warmShadow, uTargetSkinColor * 1.08, smoothstep(0.42, 1.35, relDetail)) * relDetail;
-                diffuseColor.rgb = mix(diffuseColor.rgb, skinCalibrated, 0.92);
-                `
-              );
-          };
-          mat.customProgramCacheKey = () => 'glb-skin-custom-v1';
-          mat.needsUpdate = true;
+          applyPixarSkinSSSShader(mat, uniforms);
         }
       } else if (mName === 'Skin details') {
         if (appearance.skinTone === 'original' || !skinSpec) {
@@ -349,6 +394,10 @@ interface MorphTargetBinding {
 
 export interface AnimatedGLBMorphState {
   meshesWithMorphs: MorphTargetBinding[];
+  eyePivotL: THREE.Object3D | null;
+  eyePivotR: THREE.Object3D | null;
+  baseEyeRotYL: number;
+  baseEyeRotYR: number;
   model: THREE.Object3D;
   baseScaleY: number;
   blinkTimer: number;
@@ -411,42 +460,60 @@ export function createGLBMorphState(model: THREE.Object3D, phase: number): Anima
     });
   });
 
+  const eyePivotL = model.getObjectByName('LeftRealEye') ?? null;
+  const eyePivotR = model.getObjectByName('RightRealEye') ?? null;
+
   return {
     meshesWithMorphs,
+    eyePivotL,
+    eyePivotR,
+    baseEyeRotYL: eyePivotL ? eyePivotL.rotation.y : 0.2,
+    baseEyeRotYR: eyePivotR ? eyePivotR.rotation.y : -0.2,
     model,
     baseScaleY: model.scale.y,
     blinkTimer: (phase * 1.7) % 3.4,
     blinkInterval: 2.7 + (phase % 2.1),
     phase,
     currentWeights: {
-      smile: 0.14,
+      smile: 0,
       frown: 0,
       press: 0,
       stretch: 0,
       jawOpen: 0,
       browDown: 0,
-      browInnerUp: 0.04,
+      browInnerUp: 0,
       browOuterUp: 0,
-      squint: 0.06,
+      squint: 0,
       wide: 0,
       sneer: 0,
     },
   };
 }
 
+export type FacialExpressionPreview =
+  | 'auto'
+  | 'smile'
+  | 'laugh'
+  | 'surprised'
+  | 'blink'
+  | 'jawOpen';
+
 export function updateGLBMorphAndBreath(
   state: AnimatedGLBMorphState,
   elapsed: number,
   dt: number,
   emotion: CharacterEmotion = 'neutral',
-  speechIntensity = 0
+  speechIntensity = 0,
+  expressionOverride: FacialExpressionPreview = 'auto'
 ) {
   const t = elapsed + state.phase;
 
   // Natural blinking across face, eyelashes & brows simultaneously
   state.blinkTimer += dt;
   let blinkVal = 0;
-  if (state.blinkTimer >= state.blinkInterval) {
+  if (expressionOverride === 'blink') {
+    blinkVal = 1.0;
+  } else if (state.blinkTimer >= state.blinkInterval) {
     const over = state.blinkTimer - state.blinkInterval;
     if (over < 0.15) {
       blinkVal = Math.sin((over / 0.15) * Math.PI);
@@ -455,24 +522,53 @@ export function updateGLBMorphAndBreath(
     }
   }
 
-  // Target emotion weights
-  let tSmile = 0.14 + Math.max(0, Math.sin(t * 0.45)) * 0.1;
+  // True calm, relaxed neutral baseline (zero baked permanent smile!)
+  let tSmile = 0;
   let tFrown = 0;
   let tPress = 0;
   let tStretch = 0;
   let tJaw = 0;
   let tBrowDown = 0;
-  let tBrowInnerUp = Math.max(0, 0.04 + Math.sin(t * 0.72) * 0.04);
+  let tBrowInnerUp = 0;
   let tBrowOuterUp = 0;
-  let tSquint = 0.06 + Math.max(0, Math.sin(t * 0.45)) * 0.05;
+  let tSquint = 0;
   let tWide = 0;
   let tSneer = 0;
 
-  if (emotion === 'laugh') {
+  if (expressionOverride === 'smile') {
+    tSmile = 0.85;
+    tStretch = 0.22;
+    tSquint = 0.34;
+    tBrowOuterUp = 0.24;
+    tJaw = 0.14;
+  } else if (expressionOverride === 'laugh') {
     const laughPulse = 0.5 + 0.5 * Math.sin(t * 17.5);
-    tSmile = 0.88;
-    tStretch = 0.34;
-    tJaw = 0.2 + laughPulse * 0.42;
+    tSmile = 0.94;
+    tStretch = 0.38;
+    tJaw = 0.30 + laughPulse * 0.45;
+    tSquint = 0.70;
+    tBrowOuterUp = 0.40;
+    tBrowInnerUp = 0.25;
+  } else if (expressionOverride === 'surprised') {
+    tSmile = 0.06;
+    tWide = 0.82;
+    tSquint = 0;
+    tBrowInnerUp = 0.78;
+    tBrowOuterUp = 0.64;
+    tJaw = 0.48;
+  } else if (expressionOverride === 'jawOpen') {
+    tSmile = 0.08;
+    tJaw = 0.96;
+    tSquint = 0.04;
+  } else if (expressionOverride === 'blink') {
+    tSmile = 0.22;
+    tSquint = 0.18;
+    tJaw = 0.02;
+  } else if (emotion === 'laugh') {
+    const laughPulse = 0.5 + 0.5 * Math.sin(t * 17.5);
+    tSmile = 0.92;
+    tStretch = 0.36;
+    tJaw = 0.24 + laughPulse * 0.42;
     tSquint = 0.68;
     tBrowOuterUp = 0.38;
     tBrowInnerUp = 0.25;
@@ -482,26 +578,29 @@ export function updateGLBMorphAndBreath(
     tPress = 0.48;
     tBrowDown = 0.82;
     tBrowInnerUp = 0;
+    tBrowOuterUp = 0;
     tSquint = 0.44;
     tSneer = 0.42;
+    tJaw = 0;
   } else if (emotion === 'focused') {
-    tSmile = 0.04;
-    tPress = 0.28;
-    tBrowDown = 0.32;
-    tSquint = 0.28;
+    tSmile = 0.08;
+    tPress = 0.22;
+    tBrowDown = 0.28;
+    tSquint = 0.24;
+    tJaw = 0;
   } else if (emotion === 'surprised') {
-    tSmile = 0.05;
+    tSmile = 0.08;
     tWide = 0.75;
     tSquint = 0;
     tBrowInnerUp = 0.72;
     tBrowOuterUp = 0.58;
     tJaw = 0.36;
   } else if (emotion === 'happy' || emotion === 'cheer') {
-    tSmile = emotion === 'cheer' ? 0.82 : 0.62;
-    tStretch = 0.18;
+    tSmile = emotion === 'cheer' ? 0.86 : 0.68;
+    tStretch = 0.22;
     tSquint = 0.36;
     tBrowOuterUp = 0.28;
-    tJaw = emotion === 'cheer' ? 0.22 : 0.06;
+    tJaw = emotion === 'cheer' ? 0.26 : 0.095;
   }
 
   // Smooth exponential damping for facial transitions
@@ -523,13 +622,16 @@ export function updateGLBMorphAndBreath(
   const talk = THREE.MathUtils.clamp(speechIntensity, 0, 1);
   const syllable = talk > 0.02 ? 0.5 + 0.5 * Math.sin(t * 21.0 + Math.sin(t * 7.3) * 1.4) : 0;
   const talkJaw = talk * (0.14 + syllable * 0.42);
-  const vPhase = (t * 8.5) % 5;
+  const vPhase = (t * 8.5) % 6;
   const vAa = talk * Math.max(0, 1 - Math.abs(vPhase - 0.8)) * 0.58;
-  const vE = talk * Math.max(0, 1 - Math.abs(vPhase - 1.9)) * 0.52;
-  const vO = talk * Math.max(0, 1 - Math.abs(vPhase - 3.0)) * 0.55;
-  const vPP = talk * Math.max(0, 1 - Math.abs(vPhase - 4.0)) * 0.45;
-  const vSS = talk * Math.max(0, 1 - Math.abs(vPhase - 4.6)) * 0.42;
+  const vE = talk * Math.max(0, 1 - Math.abs(vPhase - 1.8)) * 0.52;
+  const vI = talk * Math.max(0, 1 - Math.abs(vPhase - 2.6)) * 0.48;
+  const vO = talk * Math.max(0, 1 - Math.abs(vPhase - 3.5)) * 0.55;
+  const vU = talk * Math.max(0, 1 - Math.abs(vPhase - 4.3)) * 0.48;
+  const vPP = talk * Math.max(0, 1 - Math.abs(vPhase - 5.0)) * 0.45;
+  const vSS = talk * Math.max(0, 1 - Math.abs(vPhase - 5.6)) * 0.42;
 
+  const jawCap = expressionOverride === 'jawOpen' ? 1.0 : 0.85;
   for (const item of state.meshesWithMorphs) {
     const inf = item.mesh.morphTargetInfluences;
     if (!inf) continue;
@@ -544,18 +646,46 @@ export function updateGLBMorphAndBreath(
     if (item.browInnerUp !== undefined) inf[item.browInnerUp] = cw.browInnerUp;
     if (item.browOuterL !== undefined) inf[item.browOuterL] = cw.browOuterUp;
     if (item.browOuterR !== undefined) inf[item.browOuterR] = cw.browOuterUp;
-    if (item.jawOpen !== undefined) inf[item.jawOpen] = Math.min(0.85, Math.max(cw.jawOpen, talkJaw));
+    if (item.jawOpen !== undefined) inf[item.jawOpen] = Math.min(jawCap, Math.max(cw.jawOpen, talkJaw));
     if (item.smile !== undefined) inf[item.smile] = cw.smile * (1 - talk * 0.35);
     if (item.frown !== undefined) inf[item.frown] = cw.frown * (1 - talk * 0.35);
+    if (item.pucker !== undefined) inf[item.pucker] = Math.max(vO * 0.4, vU * 0.65);
     if (item.press !== undefined) inf[item.press] = cw.press * (1 - talk * 0.65);
     if (item.stretch !== undefined) inf[item.stretch] = cw.stretch;
     if (item.sneerL !== undefined) inf[item.sneerL] = cw.sneer;
     if (item.sneerR !== undefined) inf[item.sneerR] = cw.sneer;
+    if (item.upperUp !== undefined) inf[item.upperUp] = Math.max(cw.sneer * 0.4, cw.smile * 0.28);
     if (item.visemeAa !== undefined) inf[item.visemeAa] = vAa;
     if (item.visemeE !== undefined) inf[item.visemeE] = vE;
-    if (item.visemeO !== undefined) inf[item.visemeO] = emotion === 'surprised' ? Math.max(0.35, vO) : vO;
+    if (item.visemeI !== undefined) inf[item.visemeI] = vI;
+    if (item.visemeO !== undefined) {
+      inf[item.visemeO] =
+        emotion === 'surprised' || expressionOverride === 'surprised' ? Math.max(0.35, vO) : vO;
+    }
+    if (item.visemeU !== undefined) inf[item.visemeU] = vU;
     if (item.visemePP !== undefined) inf[item.visemePP] = vPP;
     if (item.visemeSS !== undefined) inf[item.visemeSS] = vSS;
+  }
+
+  // Subtle living eye gaze micro-saccades (centered forward calmly, never glazed or stiff)
+  if (state.eyePivotL && state.eyePivotR) {
+    const yawSaccade =
+      Math.sin(t * 0.65) * 0.018 + Math.sin(t * 2.3) * 0.008 * Math.max(0, Math.sin(t * 0.4));
+    const pitchSaccade = Math.cos(t * 0.52) * 0.010;
+    state.eyePivotL.rotation.y = THREE.MathUtils.damp(
+      state.eyePivotL.rotation.y,
+      state.baseEyeRotYL + yawSaccade,
+      10,
+      dt
+    );
+    state.eyePivotR.rotation.y = THREE.MathUtils.damp(
+      state.eyePivotR.rotation.y,
+      state.baseEyeRotYR + yawSaccade,
+      10,
+      dt
+    );
+    state.eyePivotL.rotation.x = THREE.MathUtils.damp(state.eyePivotL.rotation.x, pitchSaccade, 10, dt);
+    state.eyePivotR.rotation.x = THREE.MathUtils.damp(state.eyePivotR.rotation.x, pitchSaccade, 10, dt);
   }
 
   // Subtle calm breathing & tiny natural weight balance

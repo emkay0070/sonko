@@ -17,17 +17,17 @@ export const UI_SURFACE = {
   selected:
     'bg-gradient-to-br from-amber-500/18 via-amber-500/8 to-white/[0.04] shadow-[0_0_24px_-8px_rgba(245,158,11,0.4)]',
   /** Top navigation bar & overlay header shell */
-  bar: 'bg-[#0D0A09]/76 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]',
+  bar: 'bg-[#0D0A09]/92 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]',
   /** Docked side drawer shell */
-  drawer: 'bg-[#0E0B0A]/80 backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]',
+  drawer: 'bg-[#0E0B0A]/94 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]',
   /** Modal dialog shell */
-  modal: 'bg-[#0F0C0B]/88 backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]',
+  modal: 'bg-[#0F0C0B]/96 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]',
   /** Modal / drawer header & footer band */
-  modalHeader: 'bg-black/30',
+  modalHeader: 'bg-black/35',
   /** Completed emerald card tint */
-  completed: 'bg-emerald-950/35',
-  /** Active gameplay floating glass capsule */
-  hudGlass: 'bg-[#0C0A09]/72 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]',
+  completed: 'bg-emerald-950/55',
+  /** Active gameplay floating capsule */
+  hudGlass: 'bg-[#0C0A09]/88 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]',
 } as const;
 
 export const UI_BORDER = {

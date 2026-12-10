@@ -1,6 +1,7 @@
 export type AppRoute =
   | '/'
   | '/play'
+  | '/studio'
   | '/how-to-play'
   | '/about'
   | '/privacy'
@@ -22,6 +23,7 @@ export const SITE_NAME = 'Sonko';
 export const PUBLIC_INDEXABLE_ROUTES: ReadonlyArray<Exclude<AppRoute, '/404'>> = [
   '/',
   '/play',
+  '/studio',
   '/how-to-play',
   '/about',
   '/privacy',
@@ -43,6 +45,14 @@ export const ROUTE_META: Record<AppRoute, RouteMeta> = {
     description:
       'Step onto the red murram court and play Sonko in 3D across Solo, AI rivals, 2-Player local, 2v2 Teams, and Online 1v1.',
     canonicalPath: '/play',
+    ogType: 'website',
+    robots: 'index, follow',
+  },
+  '/studio': {
+    title: 'Character Generator Studio — Sonko 3D Avatars',
+    description:
+      'Inspect and customize procedural 3D Sonko characters in real time with Kitenge outfits, hairstyles, skin tones, and live idle, walk, hop, and bend animations.',
+    canonicalPath: '/studio',
     ogType: 'website',
     robots: 'index, follow',
   },
@@ -104,6 +114,10 @@ export function normalizePathname(rawPath: string): AppRoute {
     case '/play':
     case '/play.html':
       return '/play';
+    case '/studio':
+    case '/studio.html':
+    case '/character-studio':
+      return '/studio';
     case '/how-to-play':
     case '/how-to-play.html':
       return '/how-to-play';

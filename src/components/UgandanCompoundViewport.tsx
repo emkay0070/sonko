@@ -63,7 +63,14 @@ import {
   UgandanCompoundController,
 } from '../scene3d/ugandanCompoundScene';
 
-export type { CharacterViewportPose, CompoundCameraPreset, DaylightPreset, RoamNavMode, SpeechState };
+export type {
+  CharacterViewportPose,
+  CompoundCameraPreset,
+  DaylightPreset,
+  GraphicsSettingsPayload,
+  RoamNavMode,
+  SpeechState,
+};
 
 export interface UgandanCompoundHandle {
   startGame: (mode: PlayMode, difficulty: Difficulty, courtSize: CourtSize, venue?: CourtVenueId) => void;
@@ -193,6 +200,22 @@ const SPEECH_OPTIONS: Array<{ id: SpeechState; label: string }> = [
   { id: 'banter', label: 'Banter' },
 ];
 
+function areGraphicsSettingsEqual(
+  a: GraphicsSettingsPayload | null | undefined,
+  b: GraphicsSettingsPayload | null | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.shadowsEnabled === b.shadowsEnabled &&
+    a.dustEnabled === b.dustEnabled &&
+    a.dynamicWeather === b.dynamicWeather &&
+    a.pixelRatioScale === b.pixelRatioScale &&
+    a.cameraShake === b.cameraShake &&
+    a.defaultCamera === b.defaultCamera
+  );
+}
+
 export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, UgandanCompoundViewportProps>(
   function UgandanCompoundViewport(
     {
@@ -226,6 +249,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
   ) {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const controllerRef = useRef<UgandanCompoundController | null>(null);
+    const lastAppliedGraphicsRef = useRef<GraphicsSettingsPayload | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const voiceFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -306,8 +330,10 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       if (daylightProp && daylightProp !== 'auto') {
         ctrl.setDaylight(daylightProp);
       }
+      lastAppliedGraphicsRef.current = graphicsSettings ? { ...graphicsSettings } : null;
       controllerRef.current = ctrl;
       return () => {
+        lastAppliedGraphicsRef.current = null;
         controllerRef.current = null;
         ctrl.dispose();
       };
@@ -371,9 +397,13 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       controllerRef.current?.setWeatherMode(weatherModeProp, false);
     }, [weatherModeProp]);
 
-    // Sync graphics & performance settings live to the 3D renderer
+    // Sync graphics & performance settings live to the 3D renderer only when values actually change
     useEffect(() => {
       if (!graphicsSettings) return;
+      if (areGraphicsSettingsEqual(lastAppliedGraphicsRef.current, graphicsSettings)) {
+        return;
+      }
+      lastAppliedGraphicsRef.current = { ...graphicsSettings };
       controllerRef.current?.applyGraphicsSettings(graphicsSettings);
     }, [graphicsSettings]);
 

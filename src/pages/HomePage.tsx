@@ -106,11 +106,18 @@ export function HomePage() {
                 </Link>
 
                 <Link
-                  to="/how-to-play"
+                  to="/studio"
                   className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg bg-[#2B160E] hover:bg-[#3A1E13] border border-[#FAF3E8]/18 text-[#FAF3E8] font-semibold text-sm transition-colors whitespace-nowrap"
                 >
-                  <span>How to Play</span>
+                  <span>Character Studio</span>
                   <ArrowRight className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                </Link>
+
+                <Link
+                  to="/how-to-play"
+                  className="inline-flex items-center gap-1.5 px-3 py-3.5 text-[#E5D3BE] hover:text-amber-300 font-semibold text-sm transition-colors whitespace-nowrap"
+                >
+                  <span>How to Play</span>
                 </Link>
               </div>
 
@@ -316,6 +323,15 @@ export function HomePage() {
                     </p>
                   </div>
                 </div>
+              </div>
+              <div className="pt-2">
+                <Link
+                  to="/studio"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-amber-300 hover:text-amber-200 transition-colors"
+                >
+                  <span>Open 3D Character Generator Studio</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
               </div>
             </div>
           </div>

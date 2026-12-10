@@ -9,6 +9,7 @@ import { PrivacyPage } from './pages/PrivacyPage';
 import { TermsPage } from './pages/TermsPage';
 import { ContactPage } from './pages/ContactPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { CharacterStudioPage } from './pages/CharacterStudioPage';
 
 function AppRoutes() {
   const { route } = useRouter();
@@ -36,6 +37,7 @@ function AppRoutes() {
   return (
     <SiteLayout>
       {route === '/' && <HomePage />}
+      {route === '/studio' && <CharacterStudioPage />}
       {route === '/how-to-play' && <HowToPlayPage />}
       {route === '/about' && <AboutPage />}
       {route === '/privacy' && <PrivacyPage />}

@@ -19,7 +19,7 @@ export function ModalShell({
   variant = 'modal',
   maxWidthClass = 'max-w-2xl',
   dockedWidthClass = 'md:w-[min(480px,46vw)]',
-  backdropClassName = 'bg-black/60 backdrop-blur-[2px]',
+  backdropClassName = 'bg-black/72',
   panelClassName = '',
   zIndexClass = 'z-40',
   children,

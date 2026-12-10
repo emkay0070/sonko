@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -51,6 +51,7 @@ import { PlayerHudAvatar, UI_BORDER, UI_CONTROL, UI_SURFACE } from './ui';
 import {
   CharacterViewportPose,
   CompoundCameraPreset,
+  GraphicsSettingsPayload,
   RoamNavMode,
   SpeechState,
   UgandanCompoundHandle,
@@ -1300,6 +1301,25 @@ export function SonkoGameExperience() {
           monetizationStatus?.claimedMatchIds.includes(currentMatchId)))
   );
 
+  const graphicsSettings = useMemo<GraphicsSettingsPayload>(
+    () => ({
+      shadowsEnabled: settings.shadowsEnabled,
+      dustEnabled: settings.dustEnabled,
+      dynamicWeather: settings.dynamicWeather,
+      pixelRatioScale: settings.pixelRatioScale,
+      cameraShake: settings.cameraShake,
+      defaultCamera: settings.defaultCamera,
+    }),
+    [
+      settings.shadowsEnabled,
+      settings.dustEnabled,
+      settings.dynamicWeather,
+      settings.pixelRatioScale,
+      settings.cameraShake,
+      settings.defaultCamera,
+    ]
+  );
+
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0B0908] text-[#FAF3E8]">
       <h1 className="sr-only">Play Sonko — 3D Ugandan Courtyard Hopscotch</h1>
@@ -1317,14 +1337,7 @@ export function SonkoGameExperience() {
         onDaylightChange={setSelectedPeriod}
         weatherMode={selectedWeatherMode}
         onWeatherModeChange={setSelectedWeatherMode}
-        graphicsSettings={{
-          shadowsEnabled: settings.shadowsEnabled,
-          dustEnabled: settings.dustEnabled,
-          dynamicWeather: settings.dynamicWeather,
-          pixelRatioScale: settings.pixelRatioScale,
-          cameraShake: settings.cameraShake,
-          defaultCamera: settings.defaultCamera,
-        }}
+        graphicsSettings={graphicsSettings}
         onStudioAvailabilityChange={setStudioAvailable}
         onArrivalPlayingChange={setArrivalPlaying}
         equippedStone={progression.equippedStone}

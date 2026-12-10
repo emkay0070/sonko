@@ -19,12 +19,14 @@ function renderShell(options: {
   const navLinks: Array<{ href: string; label: string }> = [
     { href: '/', label: 'Home' },
     { href: '/play', label: 'Play Sonko' },
+    { href: '/studio', label: 'Character Studio' },
     { href: '/how-to-play', label: 'How to Play' },
     { href: '/about', label: 'About' },
   ];
 
   const footerLinks: Array<{ href: string; label: string }> = [
     { href: '/about', label: 'About Sonko' },
+    { href: '/studio', label: 'Character Studio' },
     { href: '/how-to-play', label: 'How to Play' },
     { href: '/contact', label: 'Contact Us' },
     { href: '/privacy', label: 'Privacy Policy' },
@@ -150,6 +152,28 @@ export function renderStaticRootMarkup(route: AppRoute): string {
             <p style="margin:0;color:#E5D3BE;">
               Hold Click or Space to toss your Ejjinja stone, tap highlighted squares or press Space/W to hop, steer balance with A/D or Left/Right arrows,
               and press E/Enter to scoop your stone on the return trip. View the full guide on <a href="/how-to-play" style="color:#FBBF24;">How to Play</a>.
+            </p>
+          </section>`,
+      });
+
+    case '/studio':
+      return renderShell({
+        activeRoute: '/studio',
+        eyebrow: '3D Character Generator Studio',
+        heading: 'Explore and Customize Sonko Courtyard Characters',
+        intro:
+          'Inspect our unified subdivision whole-body 3D characters in real time, preview Idle, Walk, Hop, and Bend animations, and customize Ugandan Kitenge fabrics, hairstyles, skin tones, and footwear.',
+        bodyHtml: `
+          <section style="margin-bottom:24px;">
+            <h2 style="font-size:1.35rem;color:#FDE68A;margin:0 0 10px;">Unified Subdivision Cast &amp; Animation</h2>
+            <p style="margin:0;color:#E5D3BE;">
+              Preview Namukasa, Kato, Auma, and Ssemakula individually or side by side in the 4-character courtyard lineup with live Three.js AnimationMixer playback and wireframe inspection.
+            </p>
+          </section>
+          <section>
+            <h2 style="font-size:1.35rem;color:#FDE68A;margin:0 0 10px;">Customize &amp; Play</h2>
+            <p style="margin:0;color:#E5D3BE;">
+              Switch between Kitenge dresses, shirts, full trousers, shorts, cornrow braids, puff buns, coiled afro styles, and footwear before heading into <a href="/play" style="color:#FBBF24;">Play Sonko</a>.
             </p>
           </section>`,
       });
