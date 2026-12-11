@@ -359,50 +359,56 @@ export function initAppUpdateManager() {
     });
   }
 
-  updateServiceWorkerFn = registerSW({
-    immediate: true,
-    onNeedRefresh() {
-      markWaitingReady();
-      void fetchRemoteBuildInfo().then((remote) => {
-        if (remote && remote.buildId !== currentBuild.buildId) {
-          setState({ availableBuildId: remote.buildId });
-        }
-      });
-    },
-    onOfflineReady() {
-      setState({ offlineReady: true });
-    },
-    onRegisteredSW(_swUrl, registration) {
-      swRegistration = registration ?? null;
-      if (registration) {
-        if (registration.waiting) {
-          markWaitingReady();
-        }
-        if (registration.installing) {
-          watchInstallingWorker(registration.installing);
-        }
-        registration.addEventListener('updatefound', () => {
-          watchInstallingWorker(registration.installing);
+  if (import.meta.env.PROD) {
+    updateServiceWorkerFn = registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        markWaitingReady();
+        void fetchRemoteBuildInfo().then((remote) => {
+          if (remote && remote.buildId !== currentBuild.buildId) {
+            setState({ availableBuildId: remote.buildId });
+          }
         });
-      }
-
-      window.setTimeout(() => {
-        void checkForUpdates({ force: true });
-      }, 2500);
-
-      if (pollIntervalId !== null) {
-        window.clearInterval(pollIntervalId);
-      }
-      pollIntervalId = window.setInterval(() => {
-        if (document.visibilityState === 'visible' && navigator.onLine) {
-          void checkForUpdates();
+      },
+      onOfflineReady() {
+        setState({ offlineReady: true });
+      },
+      onRegisteredSW(_swUrl, registration) {
+        swRegistration = registration ?? null;
+        if (registration) {
+          if (registration.waiting) {
+            markWaitingReady();
+          }
+          if (registration.installing) {
+            watchInstallingWorker(registration.installing);
+          }
+          registration.addEventListener('updatefound', () => {
+            watchInstallingWorker(registration.installing);
+          });
         }
-      }, UPDATE_POLL_INTERVAL_MS);
-    },
-    onRegisterError() {
-      // Keep app fully operational even if SW registration fails (e.g. private mode / dev)
-    },
-  });
+
+        window.setTimeout(() => {
+          void checkForUpdates({ force: true });
+        }, 2500);
+
+        if (pollIntervalId !== null) {
+          window.clearInterval(pollIntervalId);
+        }
+        pollIntervalId = window.setInterval(() => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            void checkForUpdates();
+          }
+        }, UPDATE_POLL_INTERVAL_MS);
+      },
+      onRegisterError() {
+        // Keep app fully operational even if SW registration fails (e.g. private mode / dev)
+      },
+    });
+  } else {
+    updateServiceWorkerFn = async () => {
+      window.location.reload();
+    };
+  }
 
   const handleVisibilityCheck = () => {
     if (document.visibilityState === 'visible' && navigator.onLine) {

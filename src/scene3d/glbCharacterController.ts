@@ -109,6 +109,10 @@ interface LoadedGLBSlot {
   walkBlend: number;
   distantAnimAccum?: number;
   isBuiltIn?: boolean;
+  activeHairLod?: number;
+  hairLodDistance?: number;
+  lodTransitionCount?: number;
+  currentHairTriangles?: number;
 }
 
 // Module-scope scratch math objects (zero GC per frame)
@@ -386,6 +390,14 @@ export class GLBCharacterController {
       modelHeight: slotSpec.height,
       walkBlend: 0,
       isBuiltIn: true,
+      activeHairLod: 0,
+      hairLodDistance: 0,
+      lodTransitionCount: 0,
+      currentHairTriangles: (() => {
+        const hc = model.getObjectByName('HairLODContainer');
+        const h0 = hc?.getObjectByName('HairLOD0');
+        return (h0?.userData.hairTriangles as number) ?? 0;
+      })(),
     };
     this.applyHandStoneMeshToSlot(newEntry);
     this.slots.set(slot, newEntry);
@@ -614,6 +626,14 @@ export class GLBCharacterController {
       baseRotY,
       modelHeight: targetH,
       walkBlend: 0,
+      activeHairLod: 0,
+      hairLodDistance: 0,
+      lodTransitionCount: 0,
+      currentHairTriangles: (() => {
+        const hc = model.getObjectByName('HairLODContainer');
+        const h0 = hc?.getObjectByName('HairLOD0');
+        return (h0?.userData.hairTriangles as number) ?? 0;
+      })(),
     };
     this.applyHandStoneMeshToSlot(newEntry);
     this.slots.set(slot, newEntry);
@@ -748,6 +768,48 @@ export class GLBCharacterController {
       }
 
       const camDistSq = camPos ? entry.wrapper.position.distanceToSquared(camPos) : 0;
+      const dist = camPos ? Math.sqrt(camDistSq) : 0;
+      entry.hairLodDistance = dist;
+
+      const curLod = entry.activeHairLod ?? 0;
+      let targetLod = curLod;
+      if (curLod === 0) {
+        if (dist > 9.0) targetLod = 1;
+      } else if (curLod === 1) {
+        if (dist < 7.5) targetLod = 0;
+        else if (dist > 21.0) targetLod = 2;
+      } else {
+        if (dist < 18.0) targetLod = 1;
+      }
+
+      if (targetLod !== curLod) {
+        entry.activeHairLod = targetLod;
+        entry.lodTransitionCount = (entry.lodTransitionCount ?? 0) + 1;
+
+        const hairContainer = entry.model.getObjectByName('HairLODContainer');
+        if (hairContainer) {
+          const lod0 = hairContainer.getObjectByName('HairLOD0');
+          const lod1 = hairContainer.getObjectByName('HairLOD1');
+          const lod2 = hairContainer.getObjectByName('HairLOD2');
+          if (lod0) lod0.visible = targetLod === 0;
+          if (lod1) lod1.visible = targetLod === 1;
+          if (lod2) lod2.visible = targetLod === 2;
+
+          const activeGroup = targetLod === 0 ? lod0 : targetLod === 1 ? lod1 : lod2;
+          if (activeGroup && typeof activeGroup.userData.hairTriangles === 'number') {
+            entry.currentHairTriangles = activeGroup.userData.hairTriangles;
+          }
+        }
+      } else if (entry.currentHairTriangles === undefined || entry.currentHairTriangles === 0) {
+        const hairContainer = entry.model.getObjectByName('HairLODContainer');
+        if (hairContainer) {
+          const lod0 = hairContainer.getObjectByName('HairLOD0');
+          if (lod0 && typeof lod0.userData.hairTriangles === 'number') {
+            entry.currentHairTriangles = lod0.userData.hairTriangles;
+            entry.activeHairLod = 0;
+          }
+        }
+      }
 
       if (entry.morphState && (!camPos || camDistSq <= 18 * 18)) {
         updateGLBMorphAndBreath(
@@ -1148,6 +1210,28 @@ export class GLBCharacterController {
     for (const slot of Array.from(this.slots.keys())) {
       this.clearSlot(slot, false);
     }
+  }
+
+  public getHairLodStats() {
+    const stats: Array<{ slot: string; activeLod: number; distance: number; hairTriangles: number; transitionCount: number }> = [];
+    for (const [slot, entry] of this.slots.entries()) {
+      stats.push({
+        slot,
+        activeLod: entry.activeHairLod ?? 0,
+        distance: +(entry.hairLodDistance ?? 0).toFixed(1),
+        hairTriangles: entry.currentHairTriangles ?? 0,
+        transitionCount: entry.lodTransitionCount ?? 0,
+      });
+    }
+    return stats;
+  }
+
+  public getTotalHairTriangles(): number {
+    let total = 0;
+    for (const entry of this.slots.values()) {
+      total += entry.currentHairTriangles ?? 0;
+    }
+    return total;
   }
 }
 

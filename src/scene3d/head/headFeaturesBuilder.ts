@@ -1044,6 +1044,21 @@ export function buildLandmarkHairstyle(
   isSoftwareGl: boolean
 ): void {
   const H = landmarks.scaleH;
+  const hairContainer = new THREE.Group();
+  hairContainer.name = 'HairLODContainer';
+
+  const lod0Group = new THREE.Group();
+  lod0Group.name = 'HairLOD0';
+  const lod1Group = new THREE.Group();
+  lod1Group.name = 'HairLOD1';
+  lod1Group.visible = false;
+  const lod2Group = new THREE.Group();
+  lod2Group.name = 'HairLOD2';
+  lod2Group.visible = false;
+
+  hairContainer.add(lod0Group, lod1Group, lod2Group);
+  head.add(hairContainer);
+
   const tmpMatrix = new THREE.Matrix4();
   const tmpQuat = new THREE.Quaternion();
   const tmpScaleVec = new THREE.Vector3();
@@ -1054,7 +1069,6 @@ export function buildLandmarkHairstyle(
 
   const GOLDEN_ANGLE = 2.399963229728653;
 
-  // Ear-clearance helper so coils & flyaways never poke through the projecting outer pinna or lobe
   const isNearProjectingEar = (pt: THREE.Vector3): boolean => {
     for (const em of [landmarks.earMountL, landmarks.earMountR]) {
       const dxE = Math.abs(pt.x - em.x);
@@ -1067,8 +1081,6 @@ export function buildLandmarkHairstyle(
     return false;
   };
 
-  // Build fitted cranial scalp cap / soft volume directly onto deformed scalpSampleSurface
-  // frontCutoffNy keeps front/temple hairline strictly above brow arch; coverNape wraps behind ears to occiput
   const buildConformingScalpCap = (
     liftMeters: number,
     frontCutoffNy = 0.955,
@@ -1076,8 +1088,8 @@ export function buildLandmarkHairstyle(
     polarExtent = 0.62,
     coverNape = false
   ): THREE.Mesh => {
-    const latSegs = bumpyAmp > 0 ? 28 : 28;
-    const lonSegs = bumpyAmp > 0 ? 52 : 60;
+    const latSegs = 28;
+    const lonSegs = 60;
     const cols = lonSegs + 1;
     const rows = latSegs + 1;
     const positions = new Float32Array(rows * cols * 3);
@@ -1096,7 +1108,6 @@ export function buildLandmarkHairstyle(
         const rawDy = Math.cos(basePolar);
         const rawDz = Math.sin(basePolar) * Math.cos(phi);
 
-        // Sweep cleanly above ears laterally (earArch) while covering rear occiput nape behind ears
         const backFactor = smoothstep(-0.18, -0.62, rawDz);
         const earArch = smoothstep(0.60, 0.92, Math.abs(rawDx)) * smoothstep(-0.25, 0.35, rawDy);
         const polar = basePolar * (1 + (coverNape ? backFactor * 0.14 - earArch * 0.10 : -earArch * 0.06));
@@ -1105,7 +1116,6 @@ export function buildLandmarkHairstyle(
         const dy = Math.cos(polar);
         const dz = Math.sin(polar) * Math.cos(phi);
 
-        // Keep forehead & temple hairline strictly above eyebrows in exact Head-local world Y
         const frontMask = smoothstep(-0.08, 0.58, dz);
         const templeDip = Math.abs(dx) * 0.005;
         const frontTargetY = (frontCutoffNy - templeDip) * H - landmarks.headBoneOrigin.y;
@@ -1137,7 +1147,6 @@ export function buildLandmarkHairstyle(
           const hairlineSoft = 1 - smoothstep(0.42, 0.84, dz) * smoothstep(0.32, 0.04, clampedDy) * 0.72;
           lift = (liftMeters * flare + bump) * edgeTaper * hairlineSoft - tuckIn * 0.0022;
         } else {
-          // Maintain positive clearance across visible cap and tuck cleanly inside skull only at outer rim
           const minClear = Math.max(liftMeters, 0.0018);
           lift = minClear * (0.68 + 0.32 * edgeTaper) * (1 - tuckIn) - tuckIn * 0.0024;
         }
@@ -1174,15 +1183,15 @@ export function buildLandmarkHairstyle(
     return capMesh;
   };
 
-  const populateInstancedCoils = (
-    parent: THREE.Group,
+  const populateInstancedCoilsIntoGroup = (
+    targetGroup: THREE.Group,
     name: string,
     geo: THREE.BufferGeometry,
     seeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }>
-  ) => {
+  ): number => {
+    if (seeds.length === 0) return 0;
     const inst = new THREE.InstancedMesh(geo, mats.hairCoilInstMat, seeds.length);
     inst.name = name;
-    // Conforming scalp caps & puff cores cast the crisp hair silhouette shadow; skip casting 1.3M micro-coil triangles into shadow pass
     inst.castShadow = false;
     inst.userData.__noCastShadow = true;
     inst.receiveShadow = true;
@@ -1195,7 +1204,6 @@ export function buildLandmarkHairstyle(
       tmpMatrix.compose(sd.pos, tmpQuat, tmpScaleVec);
       inst.setMatrixAt(i, tmpMatrix);
 
-      // True sRGB deep espresso-black to dark umber coils (never washed grey-beige!)
       const r8 = THREE.MathUtils.lerp(13, 28, sd.tone) / 255;
       const g8 = THREE.MathUtils.lerp(9, 20, sd.tone) / 255;
       const b8 = THREE.MathUtils.lerp(7, 16, sd.tone) / 255;
@@ -1205,14 +1213,13 @@ export function buildLandmarkHairstyle(
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     inst.computeBoundingSphere();
-    parent.add(inst);
+    targetGroup.add(inst);
+
+    const geoTris = geo.index ? Math.floor(geo.index.count / 3) : Math.floor(geo.getAttribute('position').count / 3);
+    return seeds.length * geoTris;
   };
 
   if (hairStyle === 'fade') {
-    const fadeGroup = new THREE.Group();
-    fadeGroup.name = 'CleanCoilyFade';
-    fadeGroup.add(buildConformingScalpCap(0.0014, 0.955, 0, 0.60, true));
-
     const coilGeo = build3DCoilClusterGeometry(H);
     const seeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
     const N_FADE = 280;
@@ -1243,17 +1250,25 @@ export function buildLandmarkHairstyle(
         tone: h2,
       });
     }
-    populateInstancedCoils(fadeGroup, 'FadeCoils', coilGeo, seeds);
-    head.add(fadeGroup);
-  } else if (hairStyle === 'afro') {
-    const afroGroup = new THREE.Group();
-    afroGroup.name = 'SculptedCoilyAfro';
-    // Base snug scalp cap + plush rounded coily Afro crown framing forehead cleanly above brows
-    afroGroup.add(buildConformingScalpCap(0.0014, 0.948, 0, 0.62, true));
-    afroGroup.add(buildConformingScalpCap(0.0170, 0.948, 0.0024, 0.64, false));
 
+    const seedsLOD0 = seeds;
+    const seedsLOD1 = seeds.filter((_, idx) => idx % 2 === 0);
+    const seedsLOD2 = seeds.filter((_, idx) => idx % 4 === 0);
+
+    const buildFadeLodContent = (group: THREE.Group, subsetSeeds: typeof seeds) => {
+      group.add(buildConformingScalpCap(0.0014, 0.955, 0, 0.60, true));
+      const tris = populateInstancedCoilsIntoGroup(group, 'FadeCoils', coilGeo, subsetSeeds);
+      group.userData.hairTriangles = tris + 3360; // Include scalp cap approx tris
+    };
+
+    buildFadeLodContent(lod0Group, seedsLOD0);
+    buildFadeLodContent(lod1Group, seedsLOD1);
+    buildFadeLodContent(lod2Group, seedsLOD2);
+
+  } else if (hairStyle === 'afro') {
     const coilGeo = build3DCoilClusterGeometry(H);
     const wispyGeo = build3DWispySpiralTendrilGeometry(H);
+
     const coreSeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
     const flyawaySeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
 
@@ -1295,7 +1310,6 @@ export function buildLandmarkHairstyle(
         tone: h2,
       });
     }
-    populateInstancedCoils(afroGroup, 'Afro3DCoils', coilGeo, coreSeeds);
 
     const N_WISP = 180;
     for (let i = 0; i < N_WISP; i++) {
@@ -1330,117 +1344,143 @@ export function buildLandmarkHairstyle(
         tone: h3,
       });
     }
-    populateInstancedCoils(afroGroup, 'AfroWispyFlyaways', wispyGeo, flyawaySeeds);
 
-    head.add(afroGroup);
+    const buildAfroLodContent = (group: THREE.Group, coreSubset: typeof coreSeeds, wispSubset: typeof flyawaySeeds) => {
+      group.add(buildConformingScalpCap(0.0014, 0.948, 0, 0.62, true));
+      group.add(buildConformingScalpCap(0.0170, 0.948, 0.0024, 0.64, false));
+      const tris1 = populateInstancedCoilsIntoGroup(group, 'Afro3DCoils', coilGeo, coreSubset);
+      const tris2 = populateInstancedCoilsIntoGroup(group, 'AfroWispyFlyaways', wispyGeo, wispSubset);
+      group.userData.hairTriangles = tris1 + tris2 + 6720;
+    };
+
+    buildAfroLodContent(lod0Group, coreSeeds, flyawaySeeds);
+    buildAfroLodContent(
+      lod1Group,
+      coreSeeds.filter((_, idx) => idx % 2 === 0),
+      flyawaySeeds.filter((_, idx) => idx % 2 === 0)
+    );
+    buildAfroLodContent(
+      lod2Group,
+      coreSeeds.filter((_, idx) => idx % 4 === 0),
+      flyawaySeeds.filter((_, idx) => idx % 4 === 0)
+    );
+
   } else if (hairStyle === 'puffs') {
-    const puffsGroup = new THREE.Group();
-    puffsGroup.name = 'DualCoilyPuffs';
-    puffsGroup.add(buildConformingScalpCap(0.0026, 0.955, 0, 0.62, true));
-
     const coilGeo = build3DCoilClusterGeometry(H);
     const wispyGeo = build3DWispySpiralTendrilGeometry(H);
-    const puffSeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
-    const puffWisps: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
 
-    for (const side of [-1, 1] as const) {
-      const puffAnchor = landmarks.scalpSampleSurface(side * 0.72, 0.68, -0.10);
-      const bandPos = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.004 * H);
-      const puffCenter = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.0185 * H);
+    const buildPuffsForLod = (group: THREE.Group, densityRatio: number) => {
+      group.add(buildConformingScalpCap(0.0026, 0.955, 0, 0.62, true));
+      const puffSeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
+      const puffWisps: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
 
-      const puffCore = new THREE.Mesh(new THREE.SphereGeometry(0.0272 * H, 16, 12), mats.hairCapMat);
-      puffCore.name = 'HairPuffCore';
-      puffCore.position.copy(puffCenter);
-      puffCore.castShadow = !isSoftwareGl;
-      puffsGroup.add(puffCore);
+      for (const side of [-1, 1] as const) {
+        const puffAnchor = landmarks.scalpSampleSurface(side * 0.72, 0.68, -0.10);
+        const bandPos = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.004 * H);
+        const puffCenter = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.0185 * H);
 
-      const N_PUFF = 160;
-      for (let i = 0; i < N_PUFF; i++) {
-        const h1 = hash2(i * 7 + (side > 0 ? 3 : 19), 23);
-        const h2 = hash2(i * 11 + 5, 41);
-        const h3 = hash2(i * 13 + 7, 67);
-        const phi = (i + h1 * 0.45) * GOLDEN_ANGLE;
-        const cosP = 1 - 2 * ((i + 0.5) / N_PUFF);
-        const sinP = Math.sqrt(Math.max(0, 1 - cosP * cosP));
-        dirVec.set(sinP * Math.sin(phi), cosP, sinP * Math.cos(phi)).normalize();
-        const rad = (0.0250 + h1 * 0.0068) * H;
-        tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad);
-        puffSeeds.push({
-          pos: tmpPosVec.clone(),
-          normal: dirVec.clone(),
-          spin: h1 * Math.PI * 2,
-          tilt: (h2 - 0.5) * 0.7,
-          scale: 0.74 + h3 * 0.36,
-          tone: h2,
-        });
-        if (i % 3 === 0) {
-          tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad + 0.0038 * H);
-          puffWisps.push({
+        const puffCore = new THREE.Mesh(new THREE.SphereGeometry(0.0272 * H, 16, 12), mats.hairCapMat);
+        puffCore.name = 'HairPuffCore';
+        puffCore.position.copy(puffCenter);
+        puffCore.castShadow = !isSoftwareGl;
+        group.add(puffCore);
+
+        const N_PUFF = Math.round(160 * densityRatio);
+        for (let i = 0; i < N_PUFF; i++) {
+          const h1 = hash2(i * 7 + (side > 0 ? 3 : 19), 23);
+          const h2 = hash2(i * 11 + 5, 41);
+          const h3 = hash2(i * 13 + 7, 67);
+          const phi = (i + h1 * 0.45) * GOLDEN_ANGLE;
+          const cosP = 1 - 2 * ((i + 0.5) / N_PUFF);
+          const sinP = Math.sqrt(Math.max(0, 1 - cosP * cosP));
+          dirVec.set(sinP * Math.sin(phi), cosP, sinP * Math.cos(phi)).normalize();
+          const rad = (0.0250 + h1 * 0.0068) * H;
+          tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad);
+          puffSeeds.push({
             pos: tmpPosVec.clone(),
             normal: dirVec.clone(),
-            spin: h2 * Math.PI * 2,
-            tilt: (h3 - 0.5) * 0.8,
-            scale: 0.65 + h1 * 0.4,
-            tone: h3,
+            spin: h1 * Math.PI * 2,
+            tilt: (h2 - 0.5) * 0.7,
+            scale: 0.74 + h3 * 0.36,
+            tone: h2,
           });
+          if (i % 3 === 0) {
+            tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad + 0.0038 * H);
+            puffWisps.push({
+              pos: tmpPosVec.clone(),
+              normal: dirVec.clone(),
+              spin: h2 * Math.PI * 2,
+              tilt: (h3 - 0.5) * 0.8,
+              scale: 0.65 + h1 * 0.4,
+              tone: h3,
+            });
+          }
         }
+
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.0172 * H, 0.0040 * H, 10, 18), mats.trimMat);
+        band.position.copy(bandPos);
+        band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), puffAnchor.normal);
+        group.add(band);
       }
 
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.0172 * H, 0.0040 * H, 10, 18), mats.trimMat);
-      band.position.copy(bandPos);
-      band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), puffAnchor.normal);
-      puffsGroup.add(band);
-    }
+      const t1 = populateInstancedCoilsIntoGroup(group, 'PuffsCoils', coilGeo, puffSeeds);
+      const t2 = populateInstancedCoilsIntoGroup(group, 'AfroWispyFlyaways', wispyGeo, puffWisps);
+      group.userData.hairTriangles = t1 + t2 + 3360;
+    };
 
-    populateInstancedCoils(puffsGroup, 'PuffsCoils', coilGeo, puffSeeds);
-    populateInstancedCoils(puffsGroup, 'AfroWispyFlyaways', wispyGeo, puffWisps);
-    head.add(puffsGroup);
+    buildPuffsForLod(lod0Group, 1.0);
+    buildPuffsForLod(lod1Group, 0.5);
+    buildPuffsForLod(lod2Group, 0.25);
+
   } else if (hairStyle === 'braids') {
-    const braidsGroup = new THREE.Group();
-    braidsGroup.name = 'SculptedCornrows';
-    braidsGroup.add(buildConformingScalpCap(0.0008, 0.955, 0, 0.62, true));
-
-    // Sample 21 surface-hugging cornrow braids framing front forehead hairline & temples cleanly
-    for (let i = -10; i <= 10; i++) {
-      const ang = i * 0.128;
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-      const ctrlPts: THREE.Vector3[] = [];
-      const steps = 16;
-      const polarStart = 1.48 - Math.abs(ang) * 0.08;
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        // Polar sweep from front forehead hairline (1.48 rad) over crown (0) to nape (-1.86 rad)
-        const polar = THREE.MathUtils.lerp(polarStart, -1.86, t);
-        const dy = Math.cos(polar);
-        const horiz = Math.sin(polar);
-        const dir = new THREE.Vector3(sinA * 0.94, dy, horiz * cosA).normalize();
-        const surf = landmarks.scalpSampleSurface(dir.x, dir.y, dir.z);
-        const lift = THREE.MathUtils.lerp(0.0002, 0.0034, smoothstep(0.0, 0.14, t)) * H;
-        ctrlPts.push(surf.point.clone().addScaledVector(surf.normal, lift));
-      }
-      const tailAnchor = ctrlPts[ctrlPts.length - 1];
-      ctrlPts.push(tailAnchor.clone().add(new THREE.Vector3(sinA * 0.003 * H, -0.030 * H, -0.004 * H)));
-
-      const spineCurve = new THREE.CatmullRomCurve3(ctrlPts);
-      const braidGeo = buildTaperedCurveGeometry(
-        spineCurve,
-        48,
-        7,
-        (t, theta) => {
-          const startTaper = smoothstep(0.0, 0.09, t);
-          return (0.0005 + 0.0026 * startTaper + Math.sin(t * Math.PI * 32 + theta * 2) * 0.00048 * startTaper) * H;
+    const buildBraidsForLod = (group: THREE.Group, stepSize: number) => {
+      group.add(buildConformingScalpCap(0.0008, 0.955, 0, 0.62, true));
+      let braidTris = 3360;
+      for (let i = -10; i <= 10; i += stepSize) {
+        const ang = i * 0.128;
+        const sinA = Math.sin(ang);
+        const cosA = Math.cos(ang);
+        const ctrlPts: THREE.Vector3[] = [];
+        const steps = 16;
+        const polarStart = 1.48 - Math.abs(ang) * 0.08;
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const polar = THREE.MathUtils.lerp(polarStart, -1.86, t);
+          const dy = Math.cos(polar);
+          const horiz = Math.sin(polar);
+          const dir = new THREE.Vector3(sinA * 0.94, dy, horiz * cosA).normalize();
+          const surf = landmarks.scalpSampleSurface(dir.x, dir.y, dir.z);
+          const lift = THREE.MathUtils.lerp(0.0002, 0.0034, smoothstep(0.0, 0.14, t)) * H;
+          ctrlPts.push(surf.point.clone().addScaledVector(surf.normal, lift));
         }
-      );
-      braidsGroup.add(new THREE.Mesh(braidGeo, mats.hairMat));
+        const tailAnchor = ctrlPts[ctrlPts.length - 1];
+        ctrlPts.push(tailAnchor.clone().add(new THREE.Vector3(sinA * 0.003 * H, -0.030 * H, -0.004 * H)));
 
-      const tipPt = spineCurve.getPointAt(1.0);
-      const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0048 * H, 10, 8), mats.trimMat);
-      bead.position.set(tipPt.x, tipPt.y - 0.0025 * H, tipPt.z);
-      bead.castShadow = false;
-      bead.userData.__noCastShadow = true;
-      braidsGroup.add(bead);
-    }
-    head.add(braidsGroup);
+        const spineCurve = new THREE.CatmullRomCurve3(ctrlPts);
+        const braidGeo = buildTaperedCurveGeometry(
+          spineCurve,
+          48,
+          7,
+          (t, theta) => {
+            const startTaper = smoothstep(0.0, 0.09, t);
+            return (0.0005 + 0.0026 * startTaper + Math.sin(t * Math.PI * 32 + theta * 2) * 0.00048 * startTaper) * H;
+          }
+        );
+        group.add(new THREE.Mesh(braidGeo, mats.hairMat));
+        braidTris += 48 * 7 * 2;
+
+        const tipPt = spineCurve.getPointAt(1.0);
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0048 * H, 10, 8), mats.trimMat);
+        bead.position.set(tipPt.x, tipPt.y - 0.0025 * H, tipPt.z);
+        bead.castShadow = false;
+        bead.userData.__noCastShadow = true;
+        group.add(bead);
+      }
+      group.userData.hairTriangles = braidTris;
+    };
+
+    buildBraidsForLod(lod0Group, 1);
+    buildBraidsForLod(lod1Group, 2);
+    buildBraidsForLod(lod2Group, 4);
   }
 }

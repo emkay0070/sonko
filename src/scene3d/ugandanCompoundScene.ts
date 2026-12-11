@@ -1445,6 +1445,7 @@ export function mountUgandanCompoundScene(
   let disposed = false;
   let frameId = 0;
   let lastTime = performance.now();
+  let lastFrameTimePacing = lastTime;
   const startTime = lastTime;
 
   const afterDraw = (cb: () => void) => {
@@ -1597,9 +1598,20 @@ export function mountUgandanCompoundScene(
   const tick = () => {
     if (disposed) return;
     const now = performance.now();
-    const dt = Math.min(0.08, Math.max(0.001, (now - lastTime) / 1000));
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
     const elapsed = (now - startTime) / 1000;
+
+    const targetFps = 60;
+    const minFrameInterval = 1000 / targetFps;
+    if (now - lastFrameTimePacing < minFrameInterval - 2 && !isSoftwareGl) {
+      frameId = requestAnimationFrame(tick);
+      return;
+    }
+    lastFrameTimePacing = now;
+
+    const isPerformanceStressed = avgTickCpuMs > 16.6 || lastTickCpuMs > 20.0;
+    const frameIndex = Math.floor(elapsed * 60);
 
     // 1. Update SONKO game simulation
     const tEngine0 = performance.now();
@@ -1735,7 +1747,9 @@ export function mountUgandanCompoundScene(
       : 0.22;
 
     const tWind0 = performance.now();
-    updateGlobalTreeWind(accumulatedWindTime, visualWindStrength, smoothedWindDirX, smoothedWindDirZ);
+    if (!isPerformanceStressed || frameIndex % 2 === 0) {
+      updateGlobalTreeWind(accumulatedWindTime, visualWindStrength, smoothedWindDirX, smoothedWindDirZ);
+    }
     const tWind1 = performance.now();
 
     const tAtmo0 = performance.now();
@@ -1762,38 +1776,40 @@ export function mountUgandanCompoundScene(
     notifyArrivalIfChanged();
 
     const tPart0 = performance.now();
-    const camOriginDistSq = camera.position.x * camera.position.x + camera.position.z * camera.position.z;
-    const mistActive =
-      dynamicWeatherEnabledSetting && smoothedMistIntensity > 0.06 && camOriginDistSq < 46 * 46;
-    mistWisps.visible = mistActive;
-    if (mistActive) {
-      const mAttr = mistGeo.attributes.position as THREE.BufferAttribute;
-      const mArr = mAttr.array as Float32Array;
-      const mistStep =
-        (0.45 + visualWindStrength * 1.35) * (0.65 + 0.55 * SHARED_TREE_WIND_STATE.liveGust) * dt;
-      const vx = SHARED_TREE_WIND_STATE.dirX * mistStep;
-      const vz = SHARED_TREE_WIND_STATE.dirZ * mistStep;
-      for (let i = 0; i < mistCount; i++) {
-        const idx = i * 3;
-        const spd = mistSpeedFactor[i];
-        let x = mArr[idx] + vx * spd;
-        let z = mArr[idx + 2] + vz * spd;
-        if (x > 13) x -= 26;
-        if (x < -13) x += 26;
-        if (z > 13) z -= 26;
-        if (z < -13) z += 26;
-        mArr[idx] = x;
-        mArr[idx + 1] = mistBaseY[i] + Math.sin(accumulatedWindTime * 0.6 + i * 0.7) * 0.14;
-        mArr[idx + 2] = z;
+    if (!isPerformanceStressed || frameIndex % 2 === 0) {
+      const camOriginDistSq = camera.position.x * camera.position.x + camera.position.z * camera.position.z;
+      const mistActive =
+        dynamicWeatherEnabledSetting && smoothedMistIntensity > 0.06 && camOriginDistSq < 46 * 46;
+      mistWisps.visible = mistActive;
+      if (mistActive) {
+        const mAttr = mistGeo.attributes.position as THREE.BufferAttribute;
+        const mArr = mAttr.array as Float32Array;
+        const mistStep =
+          (0.45 + visualWindStrength * 1.35) * (0.65 + 0.55 * SHARED_TREE_WIND_STATE.liveGust) * dt;
+        const vx = SHARED_TREE_WIND_STATE.dirX * mistStep;
+        const vz = SHARED_TREE_WIND_STATE.dirZ * mistStep;
+        for (let i = 0; i < mistCount; i++) {
+          const idx = i * 3;
+          const spd = mistSpeedFactor[i];
+          let x = mArr[idx] + vx * spd;
+          let z = mArr[idx + 2] + vz * spd;
+          if (x > 13) x -= 26;
+          if (x < -13) x += 26;
+          if (z > 13) z -= 26;
+          if (z < -13) z += 26;
+          mArr[idx] = x;
+          mArr[idx + 1] = mistBaseY[i] + Math.sin(accumulatedWindTime * 0.6 + i * 0.7) * 0.14;
+          mArr[idx + 2] = z;
+        }
+        mAttr.needsUpdate = true;
+        mistMat.opacity = Math.min(0.28, smoothedMistIntensity * 0.24 + smoothedRainIntensity * 0.08);
+        mistMat.color.copy(fog.color).lerp(_weatherSunTarget, 0.35);
       }
-      mAttr.needsUpdate = true;
-      mistMat.opacity = Math.min(0.28, smoothedMistIntensity * 0.24 + smoothedRainIntensity * 0.08);
-      mistMat.color.copy(fog.color).lerp(_weatherSunTarget, 0.35);
-    }
 
-    if (dustMotes.visible && camOriginDistSq < 42 * 42) {
-      dustMotes.position.y = Math.sin(elapsed * 0.7) * 0.06;
-      dustMotes.rotation.y = elapsed * 0.02;
+      if (dustMotes.visible && camOriginDistSq < 42 * 42) {
+        dustMotes.position.y = Math.sin(elapsed * 0.7) * 0.06;
+        dustMotes.rotation.y = elapsed * 0.02;
+      }
     }
     const tPart1 = performance.now();
 
@@ -2515,6 +2531,19 @@ export function mountUgandanCompoundScene(
       },
       visibility: sceneAudit.visibility,
       shadows: sceneAudit.shadows,
+      hairLOD: {
+        totalHairTriangles: glbChars.getTotalHairTriangles(),
+        characterStats: glbChars.getHairLodStats(),
+      },
+      characterRenderingCost: {
+        lastCharUpdateMs: +lastCharUpdateMs.toFixed(2),
+        avgCharUpdateMs: +avgCharUpdateMs.toFixed(2),
+      },
+      fpsNormalization: {
+        targetFps: 60,
+        currentFps: +(1000 / Math.max(1, lastTickCpuMs)).toFixed(1),
+        isPerformanceStressed: avgTickCpuMs > 16.6,
+      },
       topTriangleBatches: sceneAudit.topTriangleBatches,
       graphicsCounters: {
         applyGraphicsSettingsCalls,
