@@ -25,7 +25,7 @@ import {
 import { WEATHER_SPECS } from '../game/weather';
 import { CHARACTER_SLOTS, ChildStyle } from './characters';
 import { SceneLoadProgress, SceneLoadTracker } from './assetProgress';
-import { buildCompoundArchitecture } from './compoundArchitecture';
+import { buildCompoundArchitecture, setCompoundArchitectureShadows } from './compoundArchitecture';
 import {
   disposeLoadedModel,
   getAssetLoadMetrics,
@@ -548,13 +548,15 @@ export function mountUgandanCompoundScene(
   // 3-Point Natural African Daylight Rig (2048x2048 crisp shadow map on hardware GPU)
   const sunLight = new THREE.DirectionalLight('#fff5e4', 3.25);
   sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
-  sunLight.shadow.mapSize.set(isSoftwareGl ? 1024 : 2048, isSoftwareGl ? 1024 : 2048);
-  sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 56;
-  sunLight.shadow.camera.left = -16;
-  sunLight.shadow.camera.right = 16;
-  sunLight.shadow.camera.top = 16;
-  sunLight.shadow.camera.bottom = -16;
+  const shadowMapSize = isSoftwareGl ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  sunLight.shadow.camera.near = 2.5;
+  sunLight.shadow.camera.far = 44;
+  sunLight.shadow.camera.left = -12.5;
+  sunLight.shadow.camera.right = 12.5;
+  sunLight.shadow.camera.top = 12.5;
+  sunLight.shadow.camera.bottom = -12.5;
+  sunLight.shadow.camera.updateProjectionMatrix();
   sunLight.shadow.bias = -0.00035;
   sunLight.shadow.normalBias = 0.018;
   sunLight.shadow.radius = 2.5;
@@ -584,7 +586,11 @@ export function mountUgandanCompoundScene(
   });
   worldGroup.add(terrainGroup);
 
-  const archGroup = buildCompoundArchitecture(textures, maxAniso);
+  const archGroup = buildCompoundArchitecture(
+    textures,
+    maxAniso,
+    !isSoftwareGl && shadowsEnabledSetting
+  );
   worldGroup.add(archGroup);
 
   const vegetation = buildUgandanVegetation(textures, {
@@ -644,11 +650,39 @@ export function mountUgandanCompoundScene(
   court3D.setDynamicWeatherEnabled(dynamicWeatherEnabledSetting);
   worldGroup.add(court3D.group);
 
+  let lastShadowPlace: WorldPlaceId | '' = '';
+  let lastShadowHalfExtent = 12.5;
+  const applyVenueShadowFrustum = (place: WorldPlaceId, targetX = 0, targetZ = 0) => {
+    const half = place === 'kampala_compound' ? 12.5 : 13.0;
+    const far = place === 'kampala_compound' ? 44 : 46;
+    if (place !== lastShadowPlace || half !== lastShadowHalfExtent) {
+      lastShadowPlace = place;
+      lastShadowHalfExtent = half;
+      sunLight.shadow.camera.left = -half;
+      sunLight.shadow.camera.right = half;
+      sunLight.shadow.camera.top = half;
+      sunLight.shadow.camera.bottom = -half;
+      sunLight.shadow.camera.near = 2.5;
+      sunLight.shadow.camera.far = far;
+      sunLight.shadow.camera.updateProjectionMatrix();
+    }
+    // Snap shadow target to texel grid to prevent shadow swimming during walking roam
+    const texelSize = (half * 2) / shadowMapSize;
+    const sx = Math.round(targetX / texelSize) * texelSize;
+    const sz = Math.round(targetZ / texelSize) * texelSize;
+    if (sunLight.target.position.x !== sx || sunLight.target.position.z !== sz) {
+      sunLight.target.position.set(sx, 0, sz);
+      sunLight.target.updateMatrixWorld();
+      sunLight.position.copy(sunLight.target.position).addScaledVector(_sunVec, 24);
+    }
+  };
+
   const syncPlaceVisuals = (place: WorldPlaceId) => {
     worldEnvs.setPlace(place);
     distantWorld.setPlace(place);
     applyWorldTerrainTheme(terrainGroup, place, maxAniso);
     court3D.setWorldPlace(place);
+    applyVenueShadowFrustum(place, 0, 0);
   };
   syncPlaceVisuals(currentWorldPlace);
 
@@ -871,7 +905,7 @@ export function mountUgandanCompoundScene(
       const theta = THREE.MathUtils.degToRad(cfg.azimuthDeg);
       _sunVec.setFromSphericalCoords(1, phi, theta);
       skyUniforms['sunPosition'].value.copy(_sunVec);
-      sunLight.position.copy(_sunVec).multiplyScalar(24);
+      sunLight.position.copy(sunLight.target.position).addScaledVector(_sunVec, 24);
     }
 
     skyUniforms['turbidity'].value = THREE.MathUtils.lerp(
@@ -982,9 +1016,11 @@ export function mountUgandanCompoundScene(
     }
 
     if (shadowsChanged) {
-      renderer.shadowMap.enabled = !isSoftwareGl && shadowsEnabledSetting;
-      sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
+      const shActive = !isSoftwareGl && shadowsEnabledSetting;
+      renderer.shadowMap.enabled = shActive;
+      sunLight.castShadow = shActive;
       shadowTraversalCalls++;
+      setCompoundArchitectureShadows(archGroup, shActive);
       vegetation.setShadowsEnabled(shadowsEnabledSetting);
       pineForest.setShadowsEnabled(shadowsEnabledSetting);
       compoundProps.setShadowsEnabled(shadowsEnabledSetting);
@@ -1566,7 +1602,9 @@ export function mountUgandanCompoundScene(
     const elapsed = (now - startTime) / 1000;
 
     // 1. Update SONKO game simulation
+    const tEngine0 = performance.now();
     engine.update(dt);
+    const tEngine1 = performance.now();
 
     const curScreen = engine.getScreen();
     const camFocus = engine.getCameraFocusState();
@@ -1623,12 +1661,16 @@ export function mountUgandanCompoundScene(
     }
 
     // 2. Sync dynamic 3D court, river stone, aiming arc, puddles, lanterns & particles
+    const tCourt0 = performance.now();
     const courtSync = engine.getCourtSyncState();
-    court3D.sync(courtSync, elapsed, dt);
+    court3D.sync(courtSync, elapsed, dt, camera.position);
+    const tCourt1 = performance.now();
 
     // 3. Drive GLB characters (animations, morph blink/smile, skeleton kinematics, stone socket)
+    const tChars0 = performance.now();
     const poses = engine.getCharacterPoses(elapsed);
-    if (openWorldRoam && roamMode === 'walk') {
+    const isWalkRoam = openWorldRoam && roamMode === 'walk';
+    if (isWalkRoam) {
       const prevKato = poses.kato;
       poses.kato = {
         worldX: walkPos.x,
@@ -1648,8 +1690,14 @@ export function mountUgandanCompoundScene(
         isClaimPose: false,
         activeColor: prevKato?.activeColor,
       };
+      if (sunLight.castShadow) {
+        applyVenueShadowFrustum(currentWorldPlace, walkPos.x, walkPos.z);
+      }
+    } else if (sunLight.target.position.x !== 0 || sunLight.target.position.z !== 0) {
+      applyVenueShadowFrustum(currentWorldPlace, 0, 0);
     }
-    glbChars.updateCharacters(elapsed, dt, poses, curScreen === 'TITLE_MENU');
+    glbChars.updateCharacters(elapsed, dt, poses, curScreen === 'TITLE_MENU', camera.position);
+    const tChars1 = performance.now();
 
     // 4. Dynamic Weather Breeze, Fog/Mist Intensity, Rain Sync & Animated World Props
     const activeWeatherSpec = WEATHER_SPECS[engine.getWeatherCondition()] ?? WEATHER_SPECS.clear;
@@ -1665,7 +1713,9 @@ export function mountUgandanCompoundScene(
     smoothedMistIntensity = dampTo(smoothedMistIntensity, targetMist, 2.2, dt);
     smoothedRainIntensity = dampTo(smoothedRainIntensity, targetRain, 2.8, dt);
     smoothedSkyDimming = dampTo(smoothedSkyDimming, targetDim, 2.2, dt);
+    const tTerrain0 = performance.now();
     applyTerrainWeatherWetness(terrainGroup, smoothedWetness);
+    const tTerrain1 = performance.now();
 
     const targetDirX =
       dynamicWeatherEnabledSetting && Math.abs(courtSync.windX) > 0.006
@@ -1684,9 +1734,11 @@ export function mountUgandanCompoundScene(
       ? 0.36 + smoothedWindStrength * 0.96 + (isEntebbe ? 0.16 : 0)
       : 0.22;
 
+    const tWind0 = performance.now();
     updateGlobalTreeWind(accumulatedWindTime, visualWindStrength, smoothedWindDirX, smoothedWindDirZ);
-    vegetation.updateWind(accumulatedWindTime);
+    const tWind1 = performance.now();
 
+    const tAtmo0 = performance.now();
     const isLobbyScreen = curScreen === 'TITLE_MENU';
     const hasActivePrecip = smoothedMistIntensity > 1e-4 || smoothedRainIntensity > 1e-4;
     if (
@@ -1702,10 +1754,17 @@ export function mountUgandanCompoundScene(
     ) {
       syncVenueAtmosphere();
     }
-    worldEnvs.update(dt, elapsed, smoothedWetness);
+    const tAtmo1 = performance.now();
+
+    const tWorldEnv0 = performance.now();
+    worldEnvs.update(dt, elapsed, smoothedWetness, camera.position);
+    const tWorldEnv1 = performance.now();
     notifyArrivalIfChanged();
 
-    const mistActive = dynamicWeatherEnabledSetting && smoothedMistIntensity > 0.06;
+    const tPart0 = performance.now();
+    const camOriginDistSq = camera.position.x * camera.position.x + camera.position.z * camera.position.z;
+    const mistActive =
+      dynamicWeatherEnabledSetting && smoothedMistIntensity > 0.06 && camOriginDistSq < 46 * 46;
     mistWisps.visible = mistActive;
     if (mistActive) {
       const mAttr = mistGeo.attributes.position as THREE.BufferAttribute;
@@ -1732,10 +1791,13 @@ export function mountUgandanCompoundScene(
       mistMat.color.copy(fog.color).lerp(_weatherSunTarget, 0.35);
     }
 
-    if (dustMotes.visible) {
+    if (dustMotes.visible && camOriginDistSq < 42 * 42) {
       dustMotes.position.y = Math.sin(elapsed * 0.7) * 0.06;
       dustMotes.rotation.y = elapsed * 0.02;
     }
+    const tPart1 = performance.now();
+
+    const tCam0 = performance.now();
 
     // 5. Camera preset glide, Car Arrival Sequence, Eye-View / Aim / Top-Down framing, & Cinematic Stone-Toss Choreography
     desiredFov = 45;
@@ -2157,12 +2219,33 @@ export function mountUgandanCompoundScene(
     const renderT0 = performance.now();
     renderer.render(scene, camera);
     const tickEnd = performance.now();
+
+    const tCallout0 = performance.now();
+    syncCalloutOverlay(container.clientWidth, container.clientHeight);
+    const tCallout1 = performance.now();
+
+    lastEngineMs = tEngine1 - tEngine0;
+    lastCourtSyncMs = tCourt1 - tCourt0;
+    lastCharUpdateMs = tChars1 - tChars0;
+    lastTerrainWetnessMs = tTerrain1 - tTerrain0;
+    lastWindUpdateMs = tWind1 - tWind0;
+    lastAtmoSyncMs = tAtmo1 - tAtmo0;
+    lastWorldEnvUpdateMs = tWorldEnv1 - tWorldEnv0;
+    lastParticleUpdateMs = tPart1 - tPart0;
+    lastCameraControlsMs = renderT0 - tCam0;
+    lastCalloutOverlayMs = tCallout1 - tCallout0;
+
     lastRenderCpuMs = tickEnd - renderT0;
     lastTickCpuMs = tickEnd - now;
     tickSamples++;
-    avgRenderCpuMs = tickSamples === 1 ? lastRenderCpuMs : avgRenderCpuMs * 0.9 + lastRenderCpuMs * 0.1;
-    avgTickCpuMs = tickSamples === 1 ? lastTickCpuMs : avgTickCpuMs * 0.9 + lastTickCpuMs * 0.1;
-    syncCalloutOverlay(container.clientWidth, container.clientHeight);
+    const ema = (prev: number, cur: number) => (tickSamples === 1 ? cur : prev * 0.9 + cur * 0.1);
+    avgRenderCpuMs = ema(avgRenderCpuMs, lastRenderCpuMs);
+    avgTickCpuMs = ema(avgTickCpuMs, lastTickCpuMs);
+    avgCharUpdateMs = ema(avgCharUpdateMs, lastCharUpdateMs);
+    avgWorldEnvUpdateMs = ema(avgWorldEnvUpdateMs, lastWorldEnvUpdateMs);
+    avgCourtSyncMs = ema(avgCourtSyncMs, lastCourtSyncMs);
+    avgWindUpdateMs = ema(avgWindUpdateMs, lastWindUpdateMs);
+    avgParticleUpdateMs = ema(avgParticleUpdateMs, lastParticleUpdateMs);
 
     if (isSoftwareGl) {
       afterDraw(tick);
@@ -2171,42 +2254,284 @@ export function mountUgandanCompoundScene(
     }
   };
 
+  let lastEngineMs = 0;
+  let lastCourtSyncMs = 0;
+  let lastCharUpdateMs = 0;
+  let lastTerrainWetnessMs = 0;
+  let lastWindUpdateMs = 0;
+  let lastAtmoSyncMs = 0;
+  let lastWorldEnvUpdateMs = 0;
+  let lastParticleUpdateMs = 0;
+  let lastCameraControlsMs = 0;
+  let lastCalloutOverlayMs = 0;
+
   let lastRenderCpuMs = 0;
   let avgRenderCpuMs = 0;
   let lastTickCpuMs = 0;
   let avgTickCpuMs = 0;
+  let avgCharUpdateMs = 0;
+  let avgWorldEnvUpdateMs = 0;
+  let avgCourtSyncMs = 0;
+  let avgWindUpdateMs = 0;
+  let avgParticleUpdateMs = 0;
   let tickSamples = 0;
-  (window as unknown as { __sonkoPerf?: () => unknown }).__sonkoPerf = () => ({
-    place: currentWorldPlace,
-    pendingLoads: getPendingModelLoadCount(),
-    render: {
-      calls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-      frame: renderer.info.render.frame,
-    },
-    memory: {
-      geometries: renderer.info.memory.geometries,
-      textures: renderer.info.memory.textures,
-    },
-    renderCpuMs: +lastRenderCpuMs.toFixed(2),
-    avgRenderCpuMs: +avgRenderCpuMs.toFixed(2),
-    tickCpuMs: +lastTickCpuMs.toFixed(2),
-    avgTickCpuMs: +avgTickCpuMs.toFixed(2),
-    graphicsCounters: {
-      applyGraphicsSettingsCalls,
-      setPixelRatioCalls,
-      setSizeCalls,
-      shadowTraversalCalls,
-    },
-    phase2Counters: {
-      syncVenueAtmosphereCalls,
-      applyAtmosphereCalls,
-      terrainWetness: getTerrainWetnessCounters(terrainGroup),
-      court: court3D.getPerfCounters(),
-      frameCount: renderer.info.render.frame,
-    },
-    assets: getAssetLoadMetrics(),
-  });
+
+  const _perfFrustum = new THREE.Frustum();
+  const _perfProjScreenMatrix = new THREE.Matrix4();
+  const _perfSphere = new THREE.Sphere();
+
+  const inspectSceneVisibilityAndShadows = () => {
+    camera.updateMatrixWorld();
+    _perfProjScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _perfFrustum.setFromProjectionMatrix(_perfProjScreenMatrix);
+
+    let activeMeshes = 0;
+    let visibleInFrustumMeshes = 0;
+    let culledByFrustumMeshes = 0;
+    let activeInstancedBatches = 0;
+    let culledInstancedBatches = 0;
+
+    let totalGrassChunks = 0;
+    let visibleGrassChunks = 0;
+    let culledGrassChunks = 0;
+    let totalGrassClumps = 0;
+    let renderedGrassClumps = 0;
+    let renderedGrassTrisApprox = 0;
+
+    let totalTreeBatches = 0;
+    let visibleTreeBatches = 0;
+    let culledTreeBatches = 0;
+
+    let casterMeshCount = 0;
+    let casterInstancedCount = 0;
+    let casterTotalInstances = 0;
+    let casterTrianglesApprox = 0;
+    let hairCoilCasterInstances = 0;
+    let hairCoilTotalInstances = 0;
+    let hairCoilCasterTrisApprox = 0;
+    let mangoCanopyCasterInstances = 0;
+    const batchTris: Array<{ name: string; count: number; trisPerInst: number; totalTris: number; inFrustum: boolean; castShadow: boolean }> = [];
+
+    const meshGeoTris = (geo: THREE.BufferGeometry): number => {
+      if (geo.index) return Math.floor(geo.index.count / 3);
+      const pos = geo.getAttribute('position');
+      return pos ? Math.floor(pos.count / 3) : 0;
+    };
+
+    const visit = (obj: THREE.Object3D, parentVisible: boolean, underChars: boolean, underGrass: boolean, underTrees: boolean) => {
+      const isVis = parentVisible && obj.visible;
+      if (!isVis) return;
+
+      const nextChars = underChars || obj.name === 'SonkoGLBCharacters';
+      const nextGrass =
+        underGrass ||
+        obj.name === 'GrassBiomeField' ||
+        obj.name === 'ProceduralBiomeCover' ||
+        obj.name.startsWith('GrassField');
+      const nextTrees =
+        underTrees ||
+        obj.name === 'PineForestSurroundings' ||
+        obj.name.startsWith('FarWorld');
+
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        activeMeshes++;
+        const im = obj as THREE.InstancedMesh;
+        const isInst = Boolean(im.isInstancedMesh);
+        const instCount = isInst ? im.count : 1;
+        const trisPerInst = mesh.geometry ? meshGeoTris(mesh.geometry) : 0;
+
+        let inFrustum = true;
+        if (mesh.frustumCulled !== false) {
+          if (mesh.geometry) {
+            if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+          }
+          if (isInst) {
+            if (!im.boundingSphere) im.computeBoundingSphere();
+            if (im.boundingSphere) {
+              _perfSphere.copy(im.boundingSphere).applyMatrix4(im.matrixWorld);
+              inFrustum = _perfFrustum.intersectsSphere(_perfSphere);
+            }
+          } else if (mesh.geometry?.boundingSphere) {
+            _perfSphere.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
+            inFrustum = _perfFrustum.intersectsSphere(_perfSphere);
+          }
+        }
+
+        if (inFrustum) visibleInFrustumMeshes++;
+        else culledByFrustumMeshes++;
+
+        if (isInst) {
+          activeInstancedBatches++;
+          if (!inFrustum) culledInstancedBatches++;
+        }
+
+        const totalTris = instCount * trisPerInst;
+        if (totalTris >= 2000) {
+          batchTris.push({
+            name: obj.name || '(unnamed)',
+            count: instCount,
+            trisPerInst,
+            totalTris,
+            inFrustum,
+            castShadow: mesh.castShadow,
+          });
+        }
+
+        const isGrassObj = nextGrass || obj.name.startsWith('GrassClumps_');
+        if (isGrassObj && isInst) {
+          totalGrassChunks++;
+          totalGrassClumps += instCount;
+          if (inFrustum) {
+            visibleGrassChunks++;
+            renderedGrassClumps += instCount;
+            renderedGrassTrisApprox += instCount * trisPerInst;
+          } else {
+            culledGrassChunks++;
+          }
+        }
+
+        const isTreeBatch =
+          isInst &&
+          (nextTrees ||
+            obj.name.startsWith('FarWorldPine') ||
+            obj.name.startsWith('FarWorldSapling') ||
+            obj.name.startsWith('FarWorldBroadleaf') ||
+            obj.name.startsWith('FarWorldUnderstory'));
+        if (isTreeBatch) {
+          totalTreeBatches++;
+          if (inFrustum) visibleTreeBatches++;
+          else culledTreeBatches++;
+        }
+
+        const isHairCoil =
+          obj.name.includes('Coils') || obj.name === 'AfroWispyFlyaways';
+        if (isHairCoil && isInst) {
+          hairCoilTotalInstances += instCount;
+        }
+
+        if (mesh.castShadow) {
+          casterMeshCount++;
+          if (isInst) casterInstancedCount++;
+          casterTotalInstances += instCount;
+          casterTrianglesApprox += instCount * trisPerInst;
+          if (isHairCoil) {
+            hairCoilCasterInstances += instCount;
+            hairCoilCasterTrisApprox += instCount * trisPerInst;
+          }
+          if (obj.name === 'MangoCanopyFoliage') {
+            mangoCanopyCasterInstances += instCount;
+          }
+        }
+      }
+
+      const ch = obj.children;
+      for (let i = 0; i < ch.length; i++) {
+        visit(ch[i], isVis, nextChars, nextGrass, nextTrees);
+      }
+    };
+
+    visit(scene, true, false, false, false);
+
+    return {
+      visibility: {
+        activeMeshes,
+        visibleInFrustumMeshes,
+        culledByFrustumMeshes,
+        activeInstancedBatches,
+        culledInstancedBatches,
+        totalGrassChunks,
+        visibleGrassChunks,
+        culledGrassChunks,
+        totalGrassClumps,
+        renderedGrassClumps,
+        renderedGrassTrisApprox,
+        totalTreeBatches,
+        visibleTreeBatches,
+        culledTreeBatches,
+      },
+      shadows: {
+        enabled: renderer.shadowMap.enabled,
+        sunCastShadow: sunLight.castShadow,
+        isSoftwareGl,
+        mapSize: [sunLight.shadow.mapSize.width, sunLight.shadow.mapSize.height],
+        frustum: {
+          left: sunLight.shadow.camera.left,
+          right: sunLight.shadow.camera.right,
+          top: sunLight.shadow.camera.top,
+          bottom: sunLight.shadow.camera.bottom,
+          near: sunLight.shadow.camera.near,
+          far: sunLight.shadow.camera.far,
+        },
+        casterMeshCount,
+        casterInstancedCount,
+        casterTotalInstances,
+        casterTrianglesApprox,
+        hairCoilTotalInstances,
+        hairCoilCasterInstances,
+        hairCoilCasterTrisApprox,
+        mangoCanopyCasterInstances,
+      },
+      topTriangleBatches: batchTris.sort((a, b) => b.totalTris - a.totalTris).slice(0, 18),
+    };
+  };
+
+  (window as unknown as { __sonkoPerf?: () => unknown }).__sonkoPerf = () => {
+    const sceneAudit = inspectSceneVisibilityAndShadows();
+    return {
+      place: currentWorldPlace,
+      pendingLoads: getPendingModelLoadCount(),
+      render: {
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        points: renderer.info.render.points,
+        lines: renderer.info.render.lines,
+        frame: renderer.info.render.frame,
+      },
+      memory: {
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+      },
+      renderCpuMs: +lastRenderCpuMs.toFixed(2),
+      avgRenderCpuMs: +avgRenderCpuMs.toFixed(2),
+      tickCpuMs: +lastTickCpuMs.toFixed(2),
+      avgTickCpuMs: +avgTickCpuMs.toFixed(2),
+      subsystemsMs: {
+        engine: +lastEngineMs.toFixed(2),
+        courtSync: +lastCourtSyncMs.toFixed(2),
+        charUpdate: +lastCharUpdateMs.toFixed(2),
+        terrainWetness: +lastTerrainWetnessMs.toFixed(2),
+        windUpdate: +lastWindUpdateMs.toFixed(2),
+        atmoSync: +lastAtmoSyncMs.toFixed(2),
+        worldEnvUpdate: +lastWorldEnvUpdateMs.toFixed(2),
+        particleUpdate: +lastParticleUpdateMs.toFixed(2),
+        cameraControls: +lastCameraControlsMs.toFixed(2),
+        calloutOverlay: +lastCalloutOverlayMs.toFixed(2),
+        avgCharUpdate: +avgCharUpdateMs.toFixed(2),
+        avgWorldEnvUpdate: +avgWorldEnvUpdateMs.toFixed(2),
+        avgCourtSync: +avgCourtSyncMs.toFixed(2),
+        avgWindUpdate: +avgWindUpdateMs.toFixed(2),
+        avgParticleUpdate: +avgParticleUpdateMs.toFixed(2),
+      },
+      visibility: sceneAudit.visibility,
+      shadows: sceneAudit.shadows,
+      topTriangleBatches: sceneAudit.topTriangleBatches,
+      graphicsCounters: {
+        applyGraphicsSettingsCalls,
+        setPixelRatioCalls,
+        setSizeCalls,
+        shadowTraversalCalls,
+      },
+      phase2Counters: {
+        syncVenueAtmosphereCalls,
+        applyAtmosphereCalls,
+        terrainWetness: getTerrainWetnessCounters(terrainGroup),
+        court: court3D.getPerfCounters(),
+        frameCount: renderer.info.render.frame,
+      },
+      assets: getAssetLoadMetrics(),
+    };
+  };
 
   options.onReady?.();
   tick();

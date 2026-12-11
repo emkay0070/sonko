@@ -1475,8 +1475,11 @@ export class CharacterGenerator {
       new THREE.TorusGeometry(0.0175 * H, 0.003 * H, 8, 16),
       trimMat
     );
+    bracelet.name = 'WristBracelet';
     bracelet.rotation.x = Math.PI / 2;
     bracelet.position.set(0, -0.138 * H, 0);
+    bracelet.castShadow = false;
+    bracelet.userData.__noCastShadow = true;
     foreArmL.add(bracelet);
 
     // 8. Courtyard Sandals or Sneakers
@@ -1524,9 +1527,21 @@ export class CharacterGenerator {
       );
     }
 
+    const mouthRoot = head.getObjectByName('OralCavityAssembly');
+    if (mouthRoot) {
+      mouthRoot.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          child.castShadow = false;
+          child.userData.__noCastShadow = true;
+        }
+      });
+    }
+
     root.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const noCast =
+          Boolean(obj.userData.__noCastShadow) ||
+          obj.name.includes('Coils') ||
           obj.name === 'AfroWispyFlyaways' ||
           obj.name === 'EyeCornea' ||
           obj.name.endsWith('TearMeniscus');

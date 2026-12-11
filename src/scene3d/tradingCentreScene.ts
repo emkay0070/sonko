@@ -5,7 +5,7 @@ import { applyNaturalWindShader } from './treeWind';
 
 export interface TradingCentreRig {
   group: THREE.Group;
-  update: (elapsed: number, wetness: number) => void;
+  update: (elapsed: number, wetness: number, camPos?: THREE.Vector3) => void;
   setShadowsEnabled: (enabled: boolean) => void;
   dispose: () => void;
 }
@@ -1587,12 +1587,18 @@ export function buildTradingCentreEnvironment(options: {
   buildRoadsideCar(1.4, -10.75, Math.PI * 0.5, '#b6c0c8', true);
   buildRoadsideCar(6.4, -11.1, -Math.PI * 0.5, '#7a2026', false);
 
-  const update = (elapsed: number, wetness: number) => {
-    wetnessUniform.value = wetness;
-    for (const h of hens) {
-      const peck = Math.max(0, Math.sin(elapsed * 2.8 + h.phase));
-      h.grp.rotation.x = peck * 0.32;
-      h.grp.rotation.y = h.baseRotY + Math.sin(elapsed * 0.7 + h.phase) * 0.28;
+  let lastWetness = -1;
+  const update = (elapsed: number, wetness: number, camPos?: THREE.Vector3) => {
+    if (wetness !== lastWetness) {
+      lastWetness = wetness;
+      wetnessUniform.value = wetness;
+    }
+    if (!camPos || camPos.x * camPos.x + camPos.z * camPos.z < 40 * 40) {
+      for (const h of hens) {
+        const peck = Math.max(0, Math.sin(elapsed * 2.8 + h.phase));
+        h.grp.rotation.x = peck * 0.32;
+        h.grp.rotation.y = h.baseRotY + Math.sin(elapsed * 0.7 + h.phase) * 0.28;
+      }
     }
   };
 

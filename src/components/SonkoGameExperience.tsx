@@ -47,6 +47,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { QuickMatchModal } from './QuickMatchModal';
 import { SettingsModal } from './SettingsModal';
 import { TourModal } from './TourModal';
+import { UpdateNotification } from './UpdateNotification';
 import { PlayerHudAvatar, UI_BORDER, UI_CONTROL, UI_SURFACE } from './ui';
 import {
   CharacterViewportPose,
@@ -60,6 +61,7 @@ import {
 import { SceneLoadProgress } from '../scene3d/assetProgress';
 import { useDeviceTilt } from '../hooks/useDeviceTilt';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
+import { checkForUpdates } from '../game/appUpdate';
 import { adService, applyAdConsentPreference } from '../game/adService';
 import { sonkoAudio } from '../game/audio';
 import { sonkoVoice } from '../game/voiceEngine';
@@ -113,6 +115,7 @@ import {
   CourtSize,
   CourtVenueId,
   Difficulty,
+  GameScreen,
   HudSnapshot,
   MatchRewardSummary,
   MonetizationStatus,
@@ -234,6 +237,8 @@ function getCameraPresetForLobbyTab(tab: LobbyTabId): CompoundCameraPreset {
 export function SonkoGameExperience() {
   const compoundRef = useRef<UgandanCompoundHandle | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const hudScreenRef = useRef<GameScreen>(INITIAL_HUD.screen);
+  hudScreenRef.current = hud.screen;
   const [selectedMode, setSelectedMode] = useState<PlayMode>('VS_BOT');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('NORMAL');
   const [selectedCourtSize, setSelectedCourtSize] = useState<CourtSize>(10);
@@ -246,6 +251,8 @@ export function SonkoGameExperience() {
   settingsRef.current = settings;
   const [muted, setMuted] = useState(false);
   const [titlePeekMode, setTitlePeekMode] = useState(false);
+  const titlePeekModeRef = useRef(false);
+  titlePeekModeRef.current = titlePeekMode;
   const [roamPlayingMode, setRoamPlayingMode] = useState(false);
   const [roamMode, setRoamMode] = useState<RoamNavMode>('walk');
   const [lobbyTab, setLobbyTab] = useState<LobbyTabId>('HOME');
@@ -254,6 +261,8 @@ export function SonkoGameExperience() {
   const [characterPose, setCharacterPose] = useState<CharacterViewportPose>('idle');
   const [characterSpeech, setCharacterSpeech] = useState<SpeechState>('silent');
   const [matchCamera, setMatchCamera] = useState<CompoundCameraPreset>('lobby_home');
+  const matchCameraRef = useRef<CompoundCameraPreset>('lobby_home');
+  matchCameraRef.current = matchCamera;
   const [progression, setProgression] = useState<ProgressionData>(() => loadProgression());
   const progressionRef = useRef<ProgressionData>(progression);
   progressionRef.current = progression;
@@ -525,39 +534,42 @@ export function SonkoGameExperience() {
 
   const handleHudChange = useCallback(
     (snapshot: HudSnapshot) => {
-      setHud((prev) => {
-        if (prev.screen !== snapshot.screen) {
-          if (snapshot.screen === 'PLAYING' && prev.screen === 'TITLE_MENU') {
-            const cam = settingsRef.current.defaultCamera;
-            setMatchCamera(cam);
-            compoundRef.current?.setCameraPreset(cam);
-            setLastMatchBadges([]);
-            setLastMatchMission(null);
-            setCurrentMatchId(null);
-            setDoubleMatchClaimedAmount(null);
-            setDoubleMatchError(null);
-            lastLiveMilestoneRef.current = '';
-          } else if (snapshot.screen === 'TITLE_MENU') {
-            setLobbyTab('HOME');
-            setTitlePeekMode(false);
-            setMatchCamera('lobby_home');
-            setLastMatchBadges([]);
-            setLastMatchMission(null);
-            setCurrentMatchId(null);
-            setDoubleMatchClaimedAmount(null);
-            setDoubleMatchError(null);
-            lastLiveMilestoneRef.current = '';
-          } else if (snapshot.screen === 'PLAYING' && prev.screen === 'GAME_OVER') {
-            setLastMatchBadges([]);
-            setLastMatchMission(null);
-            setCurrentMatchId(null);
-            setDoubleMatchClaimedAmount(null);
-            setDoubleMatchError(null);
-            lastLiveMilestoneRef.current = '';
-          }
+      const prevScreen = hudScreenRef.current;
+      if (prevScreen !== snapshot.screen) {
+        hudScreenRef.current = snapshot.screen;
+        if (snapshot.screen === 'PLAYING' && prevScreen === 'TITLE_MENU') {
+          const cam = settingsRef.current.defaultCamera;
+          matchCameraRef.current = cam;
+          setMatchCamera(cam);
+          compoundRef.current?.setCameraPreset(cam);
+          setLastMatchBadges([]);
+          setLastMatchMission(null);
+          setCurrentMatchId(null);
+          setDoubleMatchClaimedAmount(null);
+          setDoubleMatchError(null);
+          lastLiveMilestoneRef.current = '';
+        } else if (snapshot.screen === 'TITLE_MENU') {
+          setLobbyTab('HOME');
+          titlePeekModeRef.current = false;
+          setTitlePeekMode(false);
+          matchCameraRef.current = 'lobby_home';
+          setMatchCamera('lobby_home');
+          setLastMatchBadges([]);
+          setLastMatchMission(null);
+          setCurrentMatchId(null);
+          setDoubleMatchClaimedAmount(null);
+          setDoubleMatchError(null);
+          lastLiveMilestoneRef.current = '';
+        } else if (snapshot.screen === 'PLAYING' && prevScreen === 'GAME_OVER') {
+          setLastMatchBadges([]);
+          setLastMatchMission(null);
+          setCurrentMatchId(null);
+          setDoubleMatchClaimedAmount(null);
+          setDoubleMatchError(null);
+          lastLiveMilestoneRef.current = '';
         }
-        return snapshot;
-      });
+      }
+      setHud(snapshot);
 
       if (snapshot.screen === 'PLAYING') {
         const localSlot = snapshot.mode === 'ONLINE_1V1' ? (snapshot.onlineLocalSlot ?? 0) : 0;
@@ -1211,12 +1223,11 @@ export function SonkoGameExperience() {
         return;
       }
       if (e.code === 'KeyC' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-        setMatchCamera((prev) => {
-          const idx = quickPresets.indexOf(prev);
-          const next = quickPresets[(idx + 1) % quickPresets.length];
-          compoundRef.current?.setCameraPreset(next);
-          return next;
-        });
+        const idx = quickPresets.indexOf(matchCameraRef.current);
+        const next = quickPresets[(idx + 1) % quickPresets.length];
+        matchCameraRef.current = next;
+        setMatchCamera(next);
+        compoundRef.current?.setCameraPreset(next);
       }
     };
     window.addEventListener('keydown', onCamKey);
@@ -1256,6 +1267,48 @@ export function SonkoGameExperience() {
   const isLocalTurn =
     !activePlayer.isBot &&
     !(hud.mode === 'ONLINE_1V1' && hud.activePlayerIndex !== hud.onlineLocalSlot);
+
+  const isAimingOrThrowing =
+    hud.screen === 'PLAYING' &&
+    (hud.isCharging ||
+      hud.phase === 'TOSS_AIM' ||
+      hud.phase === 'STONE_FLIGHT' ||
+      hud.phase === 'CLAIM_AIM' ||
+      hud.phase === 'CLAIM_FLIGHT');
+
+  const isBalancingOrHopping =
+    hud.screen === 'PLAYING' &&
+    (hud.isBalancingOneFoot ||
+      hud.phase === 'HOP_OUT' ||
+      hud.phase === 'TURN_HOME' ||
+      hud.phase === 'HOP_BACK' ||
+      hud.phase === 'PICKUP_STONE' ||
+      hud.phase === 'HOP_EXIT');
+
+  const isActiveMatch =
+    hud.screen === 'PLAYING' ||
+    hud.screen === 'PAUSED' ||
+    hud.screen === 'ROUND_SUMMARY' ||
+    arrivalPlaying ||
+    isAimingOrThrowing ||
+    isBalancingOrHopping;
+
+  const isActiveOnlineSession =
+    (hud.mode === 'ONLINE_1V1' && hud.screen !== 'TITLE_MENU') ||
+    Boolean(onlineRoom && (onlineRoom.status === 'WAITING' || onlineRoom.status === 'PLAYING'));
+
+  const isSafeToShowUpdatePrompt =
+    !sceneLoading &&
+    !interstitialBusy &&
+    !isActiveMatch &&
+    !isActiveOnlineSession &&
+    (hud.screen === 'TITLE_MENU' || hud.screen === 'GAME_OVER');
+
+  useEffect(() => {
+    if (!sceneLoading && hud.screen === 'TITLE_MENU' && !isActiveOnlineSession) {
+      void checkForUpdates();
+    }
+  }, [sceneLoading, hud.screen, isActiveOnlineSession]);
 
   const activeVenueSpec = getVenueSpec(hud.venue);
   const activePlaceSpec = getPlaceSpec(selectedPlace);
@@ -1375,15 +1428,15 @@ export function SonkoGameExperience() {
             titlePeekMode={titlePeekMode}
             onToggleMute={toggleMute}
             onTogglePeekMode={() => {
-              setTitlePeekMode((prev) => {
-                const next = !prev;
-                if (!next) {
-                  const returnCam = getCameraPresetForLobbyTab(lobbyTab);
-                  setMatchCamera(returnCam);
-                  compoundRef.current?.setCameraPreset(returnCam);
-                }
-                return next;
-              });
+              const next = !titlePeekModeRef.current;
+              titlePeekModeRef.current = next;
+              setTitlePeekMode(next);
+              if (!next) {
+                const returnCam = getCameraPresetForLobbyTab(lobbyTab);
+                matchCameraRef.current = returnCam;
+                setMatchCamera(returnCam);
+                compoundRef.current?.setCameraPreset(returnCam);
+              }
             }}
             onOpenStall={() => setStallOpen(true)}
             onOpenStreak={() => {
@@ -2078,12 +2131,11 @@ export function SonkoGameExperience() {
                 type="button"
                 onClick={() => {
                   const quickPresets: CompoundCameraPreset[] = ['play', 'eye_view', 'aim_target', 'top_aim', 'courtyard'];
-                  setMatchCamera((prev) => {
-                    const idx = quickPresets.indexOf(prev);
-                    const next = quickPresets[(idx + 1) % quickPresets.length];
-                    compoundRef.current?.setCameraPreset(next);
-                    return next;
-                  });
+                  const idx = quickPresets.indexOf(matchCameraRef.current);
+                  const next = quickPresets[(idx + 1) % quickPresets.length];
+                  matchCameraRef.current = next;
+                  setMatchCamera(next);
+                  compoundRef.current?.setCameraPreset(next);
                 }}
                 aria-label="Switch match camera angle"
                 className={`lg:hidden min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl ${UI_SURFACE.hudGlass} hover:bg-white/[0.14] border border-white/14 text-[#FAF3E8] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400`}
@@ -2605,6 +2657,7 @@ export function SonkoGameExperience() {
           tiltStatus={tilt.status}
           onRequestTiltEnable={tilt.requestAndEnable}
           onCalibrateTilt={tilt.calibrate}
+          canUpdateNow={isSafeToShowUpdatePrompt}
         />
       )}
 
@@ -2688,6 +2741,9 @@ export function SonkoGameExperience() {
 
       {/* OFFLINE CACHE CONNECTIVITY INDICATOR */}
       <OfflineIndicator />
+
+      {/* PRODUCTION UPDATE NOTIFICATION (QUEUED DURING ACTIVE GAMEPLAY / ONLINE SESSIONS) */}
+      <UpdateNotification canShowPrompt={isSafeToShowUpdatePrompt} placement="game" />
     </main>
   );
 }

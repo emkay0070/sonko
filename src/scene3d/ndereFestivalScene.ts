@@ -4,7 +4,7 @@ import { groundHeightAt } from './terrain';
 
 export interface NdereFestivalRig {
   group: THREE.Group;
-  update: (elapsed: number, wetness: number) => void;
+  update: (elapsed: number, wetness: number, camPos?: THREE.Vector3) => void;
   setShadowsEnabled: (enabled: boolean) => void;
   dispose: () => void;
 }
@@ -1291,9 +1291,13 @@ export function buildNdereFestivalEnvironment(options: {
     group.add(stick);
   }
 
+  let lastWetness = -1;
   // Zero-GC animation updates
-  const update = (elapsed: number, wetness: number) => {
-    wetnessUniform.value = wetness;
+  const update = (elapsed: number, wetness: number, camPos?: THREE.Vector3) => {
+    if (wetness !== lastWetness) {
+      lastWetness = wetness;
+      wetnessUniform.value = wetness;
+    }
 
     // Gentle firelight flicker + lantern warm breathing
     const fireFlicker =
@@ -1317,18 +1321,20 @@ export function buildNdereFestivalEnvironment(options: {
     // Subtle twinkling stars
     starMat.opacity = 0.78 + Math.sin(elapsed * 1.4) * 0.12;
 
-    // Rising campfire spark motes (in-place buffer update, zero allocations)
-    const sAttr = sparkGeo.attributes.position as THREE.BufferAttribute;
-    const sArr = sAttr.array as Float32Array;
-    for (let i = 0; i < sparkCount; i++) {
-      const ph = (sparkPhase[i] + elapsed * 0.34) % 1.0;
-      const ang = i * 2.1 + elapsed * 1.4;
-      const rad = 0.08 + ph * 0.28;
-      sArr[i * 3] = Math.cos(ang) * rad;
-      sArr[i * 3 + 1] = 0.22 + ph * 2.15;
-      sArr[i * 3 + 2] = Math.sin(ang) * rad;
+    // Rising campfire spark motes (in-place buffer update, distance-gated beyond 42m)
+    if (!camPos || camPos.x * camPos.x + camPos.z * camPos.z < 42 * 42) {
+      const sAttr = sparkGeo.attributes.position as THREE.BufferAttribute;
+      const sArr = sAttr.array as Float32Array;
+      for (let i = 0; i < sparkCount; i++) {
+        const ph = (sparkPhase[i] + elapsed * 0.34) % 1.0;
+        const ang = i * 2.1 + elapsed * 1.4;
+        const rad = 0.08 + ph * 0.28;
+        sArr[i * 3] = Math.cos(ang) * rad;
+        sArr[i * 3 + 1] = 0.22 + ph * 2.15;
+        sArr[i * 3 + 2] = Math.sin(ang) * rad;
+      }
+      sAttr.needsUpdate = true;
     }
-    sAttr.needsUpdate = true;
   };
 
   const setShadowsEnabled = (enabled: boolean) => {

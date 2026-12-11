@@ -1,11 +1,59 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 import {type AppRoute, SITE_ORIGIN} from './src/seo/routeMeta.ts';
 import {applyRouteSeoToHtml} from './src/seo/staticPrerender.ts';
+
+interface SonkoBuildInfo {
+  buildId: string;
+  commitSha: string;
+  builtAt: string;
+}
+
+function resolveSonkoBuildInfo(): SonkoBuildInfo {
+  const builtAtDate = new Date();
+  const builtAt = builtAtDate.toISOString();
+  const compactStamp = builtAt
+    .replace(/[-:]/g, '')
+    .replace('T', '-')
+    .slice(2, 15); // YYMMDD-HHMMSS
+
+  let rawSha = String(
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+      process.env.GITHUB_SHA ||
+      ''
+  ).trim();
+
+  if (!rawSha) {
+    try {
+      rawSha = execSync('git rev-parse --short HEAD', {
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
+        .toString('utf8')
+        .trim();
+    } catch {
+      rawSha = '';
+    }
+  }
+
+  const commitSha = rawSha ? rawSha.slice(0, 7) : 'local';
+  const explicitBuildId = String(
+    process.env.SONKO_BUILD_ID || process.env.VITE_BUILD_ID || ''
+  ).trim();
+  const deployId = String(process.env.VERCEL_DEPLOYMENT_ID || '').trim();
+  const suffix = deployId ? deployId.slice(-6) : compactStamp;
+  const buildId = explicitBuildId || `${commitSha}-${suffix}`;
+
+  return {
+    buildId,
+    commitSha,
+    builtAt,
+  };
+}
 
 const STATIC_HTML_TARGETS: Array<{ route: AppRoute; fileName: string }> = [
   { route: '/', fileName: 'index.html' },
@@ -19,7 +67,12 @@ const STATIC_HTML_TARGETS: Array<{ route: AppRoute; fileName: string }> = [
 ];
 
 export default defineConfig(() => {
+  const buildInfo = resolveSonkoBuildInfo();
+
   return {
+    define: {
+      __SONKO_BUILD_INFO__: JSON.stringify(buildInfo),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -82,10 +135,17 @@ export default defineConfig(() => {
             const html = applyRouteSeoToHtml(baseHtml, target.route, resolvedOrigin);
             fs.writeFileSync(path.join(distDir, target.fileName), html, 'utf8');
           }
+
+          // Emit un-precached build metadata for live version comparison
+          fs.writeFileSync(
+            path.join(distDir, 'version.json'),
+            JSON.stringify(buildInfo, null, 2) + '\n',
+            'utf8'
+          );
         },
       },
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -127,12 +187,18 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          skipWaiting: false,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          dontCacheBustURLsMatching: /^assets\/[^/]+-[a-zA-Z0-9_-]{6,}\./,
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2,txt,mp3,ogg,wav}'],
-          globIgnores: ['404.html'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          globIgnores: ['404.html', 'version.json', 'src/assets/**', 'assets/aistudio/**'],
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          navigateFallback: 'index.html',
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/ws/,
+            /^\/version\.json(\?|$)/i,
             /^\/ads\.txt(\?|$)/i,
             /^\/robots\.txt(\?|$)/i,
             /^\/sitemap\.xml(\?|$)/i,

@@ -972,9 +972,22 @@ export function buildDistantWorldSurroundings(options: {
   // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (r = 55..138m)
   const perimeterInstancedTrees: THREE.InstancedMesh[] = [];
   const treeProtos = getProceduralOakTreePrototypes(options.maxAnisotropy);
-  const southByVar = new Map<number, THREE.Matrix4[]>();
-  const northByVar = new Map<number, THREE.Matrix4[]>();
+  const southByChunk = new Map<string, { varIdx: number; mats: THREE.Matrix4[] }>();
+  const northByChunk = new Map<string, { varIdx: number; mats: THREE.Matrix4[] }>();
   const td = new THREE.Object3D();
+
+  const pushPerimeterTree = (tx: number, tz: number, varIdx: number, mat: THREE.Matrix4) => {
+    const wedge = tx >= 0 ? 'E' : 'W';
+    const isNorth = tz < -10;
+    const mapTarget = isNorth ? northByChunk : southByChunk;
+    const key = `${varIdx}_${wedge}`;
+    let entry = mapTarget.get(key);
+    if (!entry) {
+      entry = { varIdx, mats: [] };
+      mapTarget.set(key, entry);
+    }
+    entry.mats.push(mat);
+  };
 
   for (const nt of neighborShadeTrees) {
     const ty = groundHeightAt(nt.x, nt.z) - 0.16;
@@ -982,11 +995,7 @@ export function buildDistantWorldSurroundings(options: {
     td.rotation.set(0, hash(nt.x * 13 + nt.z) * Math.PI * 2, 0);
     td.scale.setScalar(nt.scale);
     td.updateMatrix();
-    const varIdx = nt.variant % treeProtos.length;
-    const mapTarget = nt.z < -10 ? northByVar : southByVar;
-    const list = mapTarget.get(varIdx) ?? [];
-    list.push(td.matrix.clone());
-    mapTarget.set(varIdx, list);
+    pushPerimeterTree(nt.x, nt.z, nt.variant % treeProtos.length, td.matrix.clone());
   }
 
   for (let i = 0; i < 64; i++) {
@@ -1002,19 +1011,16 @@ export function buildDistantWorldSurroundings(options: {
     td.rotation.set(0, hash(i * 47) * Math.PI * 2, 0);
     td.scale.setScalar(height);
     td.updateMatrix();
-
-    const varIdx = i % treeProtos.length;
-    const mapTarget = tz < -10 ? northByVar : southByVar;
-    const list = mapTarget.get(varIdx) ?? [];
-    list.push(td.matrix.clone());
-    mapTarget.set(varIdx, list);
+    pushPerimeterTree(tx, tz, i % treeProtos.length, td.matrix.clone());
   }
 
-  for (const [varIdx, matrices] of southByVar.entries()) {
+  for (const [key, { varIdx, mats }] of southByChunk.entries()) {
     const proto = treeProtos[varIdx];
-    for (const part of proto) {
-      const im = new THREE.InstancedMesh(part.geometry, part.material, matrices.length);
-      matrices.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
+    for (let pIdx = 0; pIdx < proto.length; pIdx++) {
+      const part = proto[pIdx];
+      const im = new THREE.InstancedMesh(part.geometry, part.material, mats.length);
+      im.name = `FarWorldPerimeterOak_S_${key}_P${pIdx}`;
+      mats.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
       im.castShadow = false;
@@ -1023,11 +1029,13 @@ export function buildDistantWorldSurroundings(options: {
       perimeterInstancedTrees.push(im);
     }
   }
-  for (const [varIdx, matrices] of northByVar.entries()) {
+  for (const [key, { varIdx, mats }] of northByChunk.entries()) {
     const proto = treeProtos[varIdx];
-    for (const part of proto) {
-      const im = new THREE.InstancedMesh(part.geometry, part.material, matrices.length);
-      matrices.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
+    for (let pIdx = 0; pIdx < proto.length; pIdx++) {
+      const part = proto[pIdx];
+      const im = new THREE.InstancedMesh(part.geometry, part.material, mats.length);
+      im.name = `FarWorldPerimeterOak_N_${key}_P${pIdx}`;
+      mats.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
       im.castShadow = false;

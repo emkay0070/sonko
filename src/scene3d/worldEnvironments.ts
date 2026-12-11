@@ -27,7 +27,7 @@ export interface WorldEnvironmentsRig {
   skipArrivalSequence: () => void;
   isArrivalPlaying: () => boolean;
   getArrivalCameraTarget: () => ArrivalCameraTarget | null;
-  update: (dt: number, elapsed: number, wetness?: number) => void;
+  update: (dt: number, elapsed: number, wetness?: number, camPos?: THREE.Vector3) => void;
   setShadowsEnabled: (enabled: boolean) => void;
   readyPromise: Promise<void>;
   dispose: () => void;
@@ -400,7 +400,7 @@ export function buildWorldEnvironments(options: {
   const initialReadyPromise = ensurePlaceBuilt('kampala_compound');
   setPlace('kampala_compound');
 
-  const update = (_dt: number, elapsed: number, wetness = 0) => {
+  const update = (_dt: number, elapsed: number, wetness = 0, camPos?: THREE.Vector3) => {
     if (entebbeRig && entebbeRig.group.parent?.visible) {
       entebbeRig.update(elapsed, wetness);
     }
@@ -408,18 +408,22 @@ export function buildWorldEnvironments(options: {
       schoolyardRig.update(elapsed, wetness);
     }
     if (ndereRig && ndereRig.group.parent?.visible) {
-      ndereRig.update(elapsed, wetness);
+      ndereRig.update(elapsed, wetness, camPos);
     }
     if (tradingRig && tradingRig.group.parent?.visible) {
-      tradingRig.update(elapsed, wetness);
+      tradingRig.update(elapsed, wetness, camPos);
     }
     if (activePlace === 'kampala_compound') {
-      for (const h of compoundHens) {
-        const peck = Math.max(0, Math.sin(elapsed * 2.4 + h.phase)) > 0.72
-          ? Math.sin((elapsed * 14.0 + h.phase) * 2.0) * 0.28
-          : 0;
-        h.group.rotation.x = peck * 0.45;
-        h.group.position.y = h.baseY + Math.abs(Math.sin(elapsed * 2.6 + h.phase)) * 0.008;
+      const hx = camPos ? camPos.x - 4.5 : 0;
+      const hz = camPos ? camPos.z + 3.7 : 0;
+      if (!camPos || hx * hx + hz * hz < 34 * 34) {
+        for (const h of compoundHens) {
+          const peck = Math.max(0, Math.sin(elapsed * 2.4 + h.phase)) > 0.72
+            ? Math.sin((elapsed * 14.0 + h.phase) * 2.0) * 0.28
+            : 0;
+          h.group.rotation.x = peck * 0.45;
+          h.group.position.y = h.baseY + Math.abs(Math.sin(elapsed * 2.6 + h.phase)) * 0.008;
+        }
       }
     }
   };

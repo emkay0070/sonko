@@ -147,9 +147,9 @@ function buildSingleGrassBlade(
   cRoot: THREE.Color,
   cMid: THREE.Color,
   cTip: THREE.Color,
-  withSeedPlume = false
+  withSeedPlume = false,
+  colsPerRow = 3
 ): THREE.BufferGeometry {
-  const colsPerRow = 3; // Left edge, central V-fold ridge, right edge -> crisp specular crease!
   const rows = segments + 1;
   const vertCount = rows * colsPerRow;
   const positions = new Float32Array(vertCount * 3);
@@ -183,9 +183,9 @@ function buildSingleGrassBlade(
     }
 
     for (let c = 0; c < colsPerRow; c++) {
-      const side = c - 1; // -1, 0, +1
+      const side = colsPerRow === 2 ? (c === 0 ? -1 : 1) : c - 1;
       const lx = side * halfW;
-      const lz = forwardArch + (c === 1 ? -creaseDepth : creaseDepth * 0.45);
+      const lz = forwardArch + (colsPerRow === 3 ? (c === 1 ? -creaseDepth : creaseDepth * 0.45) : 0);
 
       const wx = offsetX + lx * cosY + lz * sinY;
       const wz = offsetZ - lx * sinY + lz * cosY;
@@ -199,7 +199,7 @@ function buildSingleGrassBlade(
       uvs[vIdx * 2 + 1] = t;
 
       // Darken center crease subtly for lush 3D micro-occlusion
-      const creaseMul = c === 1 ? 1.06 : 0.94;
+      const creaseMul = colsPerRow === 3 ? (c === 1 ? 1.06 : 0.94) : 1.0;
       colors[vIdx * 3] = Math.min(1, tmpCol.r * creaseMul);
       colors[vIdx * 3 + 1] = Math.min(1, tmpCol.g * creaseMul);
       colors[vIdx * 3 + 2] = Math.min(1, tmpCol.b * creaseMul);
@@ -209,12 +209,17 @@ function buildSingleGrassBlade(
   for (let r = 0; r < segments; r++) {
     const row0 = r * colsPerRow;
     const row1 = (r + 1) * colsPerRow;
-    // Left half-strip
-    indices.push(row0, row0 + 1, row1);
-    indices.push(row0 + 1, row1 + 1, row1);
-    // Right half-strip
-    indices.push(row0 + 1, row0 + 2, row1 + 1);
-    indices.push(row0 + 2, row1 + 2, row1 + 1);
+    if (colsPerRow === 2) {
+      indices.push(row0, row0 + 1, row1);
+      indices.push(row0 + 1, row1 + 1, row1);
+    } else {
+      // Left half-strip
+      indices.push(row0, row0 + 1, row1);
+      indices.push(row0 + 1, row1 + 1, row1);
+      // Right half-strip
+      indices.push(row0 + 1, row0 + 2, row1 + 1);
+      indices.push(row0 + 2, row1 + 2, row1 + 1);
+    }
   }
 
   const geo = new THREE.BufferGeometry();
@@ -228,7 +233,7 @@ function buildSingleGrassBlade(
 
 type GrassVariantKey = 'shortLawn' | 'meadow' | 'woodland' | 'tallSavanna';
 
-function buildGrassClumpGeometry(variant: GrassVariantKey): THREE.BufferGeometry {
+function buildGrassClumpGeometry(variant: GrassVariantKey, isFarLod = false): THREE.BufferGeometry {
   const seedMap: Record<GrassVariantKey, number> = {
     shortLawn: 1103,
     meadow: 2417,
@@ -259,8 +264,24 @@ function buildGrassClumpGeometry(variant: GrassVariantKey): THREE.BufferGeometry
   );
   const cPlumeTip = new THREE.Color('#cbb66a');
 
-  const bladeCount =
-    variant === 'shortLawn' ? 14 : variant === 'meadow' ? 12 : variant === 'woodland' ? 11 : 14;
+  const bladeCount = isFarLod
+    ? variant === 'shortLawn'
+      ? 7
+      : variant === 'meadow'
+        ? 7
+        : variant === 'woodland'
+          ? 6
+          : 8
+    : variant === 'shortLawn'
+      ? 14
+      : variant === 'meadow'
+        ? 12
+        : variant === 'woodland'
+          ? 11
+          : 14;
+  const colsPerRow = isFarLod ? 2 : 3;
+  const bladeSegments = isFarLod ? 2 : variant === 'shortLawn' ? 2 : 3;
+
   for (let i = 0; i < bladeCount; i++) {
     const yaw = (i / bladeCount) * Math.PI * 2 + (rng() - 0.5) * 0.48;
     const ringR =
@@ -283,13 +304,13 @@ function buildGrassClumpGeometry(variant: GrassVariantKey): THREE.BufferGeometry
             ? 0.28 + rng() * 0.18
             : 0.54 + rng() * 0.38;
     const width =
-      variant === 'shortLawn'
+      (variant === 'shortLawn'
         ? 0.011 + rng() * 0.007
         : variant === 'meadow'
           ? 0.022 + rng() * 0.014
           : variant === 'woodland'
             ? 0.028 + rng() * 0.016
-            : 0.028 + rng() * 0.018;
+            : 0.028 + rng() * 0.018) * (isFarLod ? 1.25 : 1.0);
     const bend =
       variant === 'shortLawn'
         ? height * (0.48 + rng() * 0.36)
@@ -306,33 +327,36 @@ function buildGrassClumpGeometry(variant: GrassVariantKey): THREE.BufferGeometry
         ox,
         oz,
         tiltOut,
-        variant === 'shortLawn' ? 2 : 3,
+        bladeSegments,
         cRoot,
         cMid,
         cTip,
-        false
+        false,
+        colsPerRow
       )
     );
   }
 
-  // Tall savanna guinea / elephant grass gets 3 graceful golden-tipped seed culms arching above the tuft
+  // Tall savanna guinea / elephant grass gets graceful golden-tipped seed culms arching above the tuft
   if (variant === 'tallSavanna') {
-    for (let p = 0; p < 3; p++) {
+    const plumeCount = isFarLod ? 2 : 3;
+    for (let p = 0; p < plumeCount; p++) {
       const pyaw = rng() * Math.PI * 2;
       blades.push(
         buildSingleGrassBlade(
           0.84 + rng() * 0.38,
-          0.017,
+          isFarLod ? 0.022 : 0.017,
           0.26 + rng() * 0.14,
           pyaw,
           Math.cos(pyaw) * 0.028,
           Math.sin(pyaw) * 0.028,
           0.035,
-          4,
+          isFarLod ? 2 : 4,
           cRoot,
           cMid,
           cPlumeTip,
-          true
+          true,
+          colsPerRow
         )
       );
     }
@@ -398,11 +422,17 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
   const rng = mulberry32(config.seed ?? 7391);
   const receiveShadow = config.receiveShadow ?? true;
 
-  const clumpGeos: Record<GrassVariantKey, THREE.BufferGeometry> = {
-    shortLawn: buildGrassClumpGeometry('shortLawn'),
-    meadow: buildGrassClumpGeometry('meadow'),
-    woodland: buildGrassClumpGeometry('woodland'),
-    tallSavanna: buildGrassClumpGeometry('tallSavanna'),
+  const clumpGeosLod0: Record<GrassVariantKey, THREE.BufferGeometry> = {
+    shortLawn: buildGrassClumpGeometry('shortLawn', false),
+    meadow: buildGrassClumpGeometry('meadow', false),
+    woodland: buildGrassClumpGeometry('woodland', false),
+    tallSavanna: buildGrassClumpGeometry('tallSavanna', false),
+  };
+  const clumpGeosLod1: Record<GrassVariantKey, THREE.BufferGeometry> = {
+    shortLawn: buildGrassClumpGeometry('shortLawn', true),
+    meadow: buildGrassClumpGeometry('meadow', true),
+    woodland: buildGrassClumpGeometry('woodland', true),
+    tallSavanna: buildGrassClumpGeometry('tallSavanna', true),
   };
   const grassMat = createGrassFieldMaterial();
 
@@ -561,18 +591,34 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
   const cDry = new THREE.Color('#baa562');
   const cInst = new THREE.Color();
 
+  interface PreparedGrassChunkItem {
+    matrix: THREE.Matrix4;
+    color: THREE.Color;
+  }
+
+  // Partition grass into radial distance tiers (near < 28m shadows, mid 28-48m LOD0, far >= 48m LOD1)
+  // AND angular wedges around origin so Three.js automatically frustum-culls out-of-view grass sectors.
+  type GrassTier = 'near' | 'mid' | 'far';
+  const SECTOR_COUNT_BY_TIER: Record<GrassTier, number> = {
+    near: 4,
+    mid: 6,
+    far: 6,
+  };
+  const chunkBuckets = new Map<
+    string,
+    {
+      kind: GrassVariantKey;
+      tier: GrassTier;
+      sector: number;
+      items: PreparedGrassChunkItem[];
+    }
+  >();
+
   let totalClumps = 0;
   for (const kind of ['shortLawn', 'meadow', 'woodland', 'tallSavanna'] as const) {
     const items = buckets[kind];
     if (items.length === 0) continue;
-    totalClumps += items.length;
 
-    const im = new THREE.InstancedMesh(clumpGeos[kind], grassMat, items.length);
-    im.name = `GrassField_${kind}`;
-    im.castShadow = false;
-    im.receiveShadow = receiveShadow;
-
-    let actualPlaced = 0;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       const gy = groundHeightAt(it.x, it.z);
@@ -590,18 +636,46 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
       dummy.quaternion.copy(qSlope).multiply(qSpin);
       dummy.scale.set(it.scaleX, it.scaleY, it.scaleX);
       dummy.updateMatrix();
-      im.setMatrixAt(actualPlaced, dummy.matrix);
 
       if (it.dryness < 0.5) {
         cInst.copy(cLush).lerp(cMid, it.dryness * 2);
       } else {
         cInst.copy(cMid).lerp(cDry, (it.dryness - 0.5) * 2);
       }
-      im.setColorAt(actualPlaced, cInst);
-      actualPlaced++;
+
+      const rSq = it.x * it.x + it.z * it.z;
+      const tier: GrassTier = rSq < 28 * 28 ? 'near' : rSq < 48 * 48 ? 'mid' : 'far';
+      const nSectors = SECTOR_COUNT_BY_TIER[tier];
+      const angNorm = (Math.atan2(it.z, it.x) + Math.PI) / (Math.PI * 2);
+      const sector = Math.min(nSectors - 1, Math.max(0, Math.floor(angNorm * nSectors)));
+      const chunkKey = `${kind}_${tier}_S${sector}`;
+      let chunk = chunkBuckets.get(chunkKey);
+      if (!chunk) {
+        chunk = { kind, tier, sector, items: [] };
+        chunkBuckets.set(chunkKey, chunk);
+      }
+      chunk.items.push({ matrix: dummy.matrix.clone(), color: cInst.clone() });
+      totalClumps++;
+    }
+  }
+
+  for (const chunk of chunkBuckets.values()) {
+    if (chunk.items.length === 0) continue;
+    const geo = chunk.tier === 'far' ? clumpGeosLod1[chunk.kind] : clumpGeosLod0[chunk.kind];
+    const im = new THREE.InstancedMesh(geo, grassMat, chunk.items.length);
+    const lodTag = chunk.tier === 'far' ? 'LOD1' : 'LOD0';
+    im.name = `GrassField_${chunk.kind}_${lodTag}_${chunk.tier}_S${chunk.sector}`;
+    im.castShadow = false;
+    im.userData.__noCastShadow = true;
+    const canReceiveShadow = chunk.tier === 'near';
+    im.userData.__noReceiveShadow = !canReceiveShadow;
+    im.receiveShadow = canReceiveShadow && receiveShadow;
+
+    for (let i = 0; i < chunk.items.length; i++) {
+      im.setMatrixAt(i, chunk.items[i].matrix);
+      im.setColorAt(i, chunk.items[i].color);
     }
 
-    im.count = actualPlaced;
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
@@ -615,16 +689,14 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
     setShadowsEnabled: (enabled: boolean) => {
       const active = !config.isSoftwareGl && enabled;
       for (const im of instancedMeshes) {
-        im.receiveShadow = active;
+        im.receiveShadow = active && !im.userData.__noReceiveShadow;
       }
     },
     dispose: () => {
       for (const im of instancedMeshes) im.dispose();
       instancedMeshes.length = 0;
-      clumpGeos.shortLawn.dispose();
-      clumpGeos.meadow.dispose();
-      clumpGeos.woodland.dispose();
-      clumpGeos.tallSavanna.dispose();
+      for (const g of Object.values(clumpGeosLod0)) g.dispose();
+      for (const g of Object.values(clumpGeosLod1)) g.dispose();
       grassMat.dispose();
     },
   };
@@ -980,7 +1052,7 @@ export function getProceduralPinePrototypes(maxAnisotropy: number): BiomeTreePro
       new THREE.Vector3(leanX * 0.72, topY * 0.68, leanZ * 0.72),
       new THREE.Vector3(leanX, topY * 0.96, leanZ),
     ];
-    branchGeos.push(buildTaperedLimbGeo(trunkPts, 0.052, 0.012, 8, 12));
+    branchGeos.push(buildTaperedLimbGeo(trunkPts, 0.052, 0.012, 6, 8));
 
     // Root flare buttresses
     for (let r = 0; r < 4; r++) {
@@ -993,8 +1065,8 @@ export function getProceduralPinePrototypes(maxAnisotropy: number): BiomeTreePro
           ],
           0.022,
           0.008,
-          5,
-          4
+          4,
+          2
         )
       );
     }
@@ -1023,7 +1095,7 @@ export function getProceduralPinePrototypes(maxAnisotropy: number): BiomeTreePro
           yBase + 0.07 + hFrac * 0.06 + (rng() - 0.5) * 0.03,
           start.z + Math.sin(az) * reach
         );
-        branchGeos.push(buildTaperedLimbGeo([start, mid, tip], 0.021 * (1 - hFrac * 0.45), 0.006, 5, 6));
+        branchGeos.push(buildTaperedLimbGeo([start, mid, tip], 0.021 * (1 - hFrac * 0.45), 0.006, 4, 4));
         sprayTargets.push({ pos: mid, radius: 0.16, hFrac });
         sprayTargets.push({ pos: tip, radius: 0.21, hFrac });
       }

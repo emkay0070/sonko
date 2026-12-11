@@ -331,12 +331,15 @@ export function buildLandmarkEyesAndBrows(
 
     const innerEyeMesh = new THREE.Mesh(concaveEyeballGeo, mats.eyeInnerMat);
     innerEyeMesh.scale.copy(scaleVec);
+    innerEyeMesh.castShadow = false;
+    innerEyeMesh.userData.__noCastShadow = true;
     eyeGroup.add(innerEyeMesh);
 
     const corneaMesh = new THREE.Mesh(cornealDomeGeo, mats.corneaMat);
     corneaMesh.scale.copy(scaleVec);
     corneaMesh.renderOrder = 3;
     corneaMesh.castShadow = false;
+    corneaMesh.userData.__noCastShadow = true;
     eyeGroup.add(corneaMesh);
 
     head.add(eyeGroup);
@@ -416,6 +419,8 @@ export function buildLandmarkEyesAndBrows(
       .copy(canthusIn)
       .sub(center)
       .add(new THREE.Vector3(side * 0.00025 * H, -0.0002 * H, -0.00145 * H));
+    caruncle.castShadow = false;
+    caruncle.userData.__noCastShadow = true;
     adnexaGroup.add(caruncle);
 
     // Wet Tear Meniscus capillary gleam resting subtly along lower lid margin
@@ -435,6 +440,7 @@ export function buildLandmarkEyesAndBrows(
     tearMesh.name = `${sideLabel}TearMeniscus`;
     tearMesh.renderOrder = 4;
     tearMesh.castShadow = false;
+    tearMesh.userData.__noCastShadow = true;
     initMeshMorphTargets(tearMesh);
     adnexaGroup.add(tearMesh);
 
@@ -453,6 +459,8 @@ export function buildLandmarkEyesAndBrows(
     attachBlinkMorphs(upperWaterGeo, buildWaterGeo);
     const upperWaterMesh = new THREE.Mesh(upperWaterGeo, mats.waterlineMat);
     upperWaterMesh.name = `${sideLabel}UpperWaterline`;
+    upperWaterMesh.castShadow = false;
+    upperWaterMesh.userData.__noCastShadow = true;
     initMeshMorphTargets(upperWaterMesh);
     adnexaGroup.add(upperWaterMesh);
 
@@ -501,6 +509,8 @@ export function buildLandmarkEyesAndBrows(
     attachBlinkMorphs(upperLashGeo, buildUpperLashesGeo);
     const upperLashMesh = new THREE.Mesh(upperLashGeo, mats.lashMat);
     upperLashMesh.name = `${sideLabel}UpperEyelashes`;
+    upperLashMesh.castShadow = false;
+    upperLashMesh.userData.__noCastShadow = true;
     initMeshMorphTargets(upperLashMesh);
     adnexaGroup.add(upperLashMesh);
 
@@ -533,6 +543,8 @@ export function buildLandmarkEyesAndBrows(
     attachBlinkMorphs(lowerLashGeo, buildLowerLashesGeo);
     const lowerLashMesh = new THREE.Mesh(lowerLashGeo, mats.lashMat);
     lowerLashMesh.name = `${sideLabel}LowerEyelashes`;
+    lowerLashMesh.castShadow = false;
+    lowerLashMesh.userData.__noCastShadow = true;
     initMeshMorphTargets(lowerLashMesh);
     adnexaGroup.add(lowerLashMesh);
 
@@ -640,6 +652,7 @@ export function buildLandmarkEyesAndBrows(
     const browMesh = new THREE.Mesh(browMerged, mats.lashMat);
     browMesh.name = `${sideLabel}Eyebrow`;
     browMesh.castShadow = false;
+    browMesh.userData.__noCastShadow = true;
     initMeshMorphTargets(browMesh);
     head.add(browMesh);
   }
@@ -957,7 +970,7 @@ function build3DCoilClusterGeometry(H: number): THREE.BufferGeometry {
   ];
   for (const sc of strandConfigs) {
     const pts: THREE.Vector3[] = [];
-    const steps = 16;
+    const steps = 12;
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
       const a = t * Math.PI * 2 * sc.turns + sc.phase;
@@ -973,8 +986,8 @@ function build3DCoilClusterGeometry(H: number): THREE.BufferGeometry {
     parts.push(
       buildTaperedCurveGeometry(
         new THREE.CatmullRomCurve3(pts),
-        18,
-        6,
+        12,
+        5,
         (t) => THREE.MathUtils.lerp(sc.r0, sc.r0 * 0.56, t) * H
       )
     );
@@ -1154,7 +1167,11 @@ export function buildLandmarkHairstyle(
     capGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     capGeo.setIndex(indices);
     capGeo.computeVertexNormals();
-    return new THREE.Mesh(capGeo, mats.hairCapMat);
+    const capMesh = new THREE.Mesh(capGeo, mats.hairCapMat);
+    capMesh.name = 'HairScalpCap';
+    capMesh.castShadow = !isSoftwareGl;
+    capMesh.receiveShadow = true;
+    return capMesh;
   };
 
   const populateInstancedCoils = (
@@ -1165,7 +1182,9 @@ export function buildLandmarkHairstyle(
   ) => {
     const inst = new THREE.InstancedMesh(geo, mats.hairCoilInstMat, seeds.length);
     inst.name = name;
-    inst.castShadow = !isSoftwareGl && name !== 'AfroWispyFlyaways';
+    // Conforming scalp caps & puff cores cast the crisp hair silhouette shadow; skip casting 1.3M micro-coil triangles into shadow pass
+    inst.castShadow = false;
+    inst.userData.__noCastShadow = true;
     inst.receiveShadow = true;
     for (let i = 0; i < seeds.length; i++) {
       const sd = seeds[i];
@@ -1330,7 +1349,9 @@ export function buildLandmarkHairstyle(
       const puffCenter = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.0185 * H);
 
       const puffCore = new THREE.Mesh(new THREE.SphereGeometry(0.0272 * H, 16, 12), mats.hairCapMat);
+      puffCore.name = 'HairPuffCore';
       puffCore.position.copy(puffCenter);
+      puffCore.castShadow = !isSoftwareGl;
       puffsGroup.add(puffCore);
 
       const N_PUFF = 160;
@@ -1416,6 +1437,8 @@ export function buildLandmarkHairstyle(
       const tipPt = spineCurve.getPointAt(1.0);
       const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0048 * H, 10, 8), mats.trimMat);
       bead.position.set(tipPt.x, tipPt.y - 0.0025 * H, tipPt.z);
+      bead.castShadow = false;
+      bead.userData.__noCastShadow = true;
       braidsGroup.add(bead);
     }
     head.add(braidsGroup);

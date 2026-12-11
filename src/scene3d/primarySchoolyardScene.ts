@@ -1925,8 +1925,12 @@ export function buildPrimarySchoolyardEnvironment(options: {
   };
   applyShadows(options.shadowsEnabled());
 
+  let lastWetness = -1;
   const update = (elapsed: number, wetness: number) => {
-    weatherWetnessUniform.value = wetness;
+    if (wetness !== lastWetness) {
+      lastWetness = wetness;
+      weatherWetnessUniform.value = wetness;
+    }
     flagTimeUniform.value = elapsed * (1.0 + SHARED_TREE_WIND_STATE.liveGust * 0.5);
     // Gentle breeze pendulum on the hanging rubber tire swing
     tirePivot.rotation.z =

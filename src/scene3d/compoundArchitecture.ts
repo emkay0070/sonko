@@ -47,7 +47,8 @@ function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
   for (const ry of [0.13, 0.25]) {
     const rib = new THREE.Mesh(ribGeo, plasticMat);
     rib.position.y = ry;
-    rib.castShadow = true;
+    rib.castShadow = false;
+    rib.userData.__noCastShadow = true;
     grp.add(rib);
   }
 
@@ -57,7 +58,8 @@ function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
     plasticMat
   );
   topShoulder.position.set(-0.04, 0.38, 0);
-  topShoulder.castShadow = true;
+  topShoulder.castShadow = false;
+  topShoulder.userData.__noCastShadow = true;
   grp.add(topShoulder);
 
   const handleBar = new THREE.Mesh(
@@ -66,7 +68,8 @@ function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
   );
   handleBar.rotation.z = Math.PI / 2;
   handleBar.position.set(0.055, 0.405, 0);
-  handleBar.castShadow = true;
+  handleBar.castShadow = false;
+  handleBar.userData.__noCastShadow = true;
   grp.add(handleBar);
 
   // Threaded spout & dark HDPE screw cap
@@ -77,7 +80,8 @@ function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
   });
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.032, 14), capMat);
   cap.position.set(-0.065, 0.415, 0);
-  cap.castShadow = true;
+  cap.castShadow = false;
+  cap.userData.__noCastShadow = true;
   grp.add(cap);
 
   if (dustCoat) {
@@ -144,7 +148,8 @@ function buildClayWaterPot(): THREE.Group {
     new THREE.MeshStandardMaterial({ color: '#8f6942', roughness: 0.84 })
   );
   lid.position.y = 0.498;
-  lid.castShadow = true;
+  lid.castShadow = false;
+  lid.userData.__noCastShadow = true;
   grp.add(lid);
 
   return grp;
@@ -226,7 +231,8 @@ function buildCharcoalSigiri(): THREE.Group {
     const prong = new THREE.Mesh(prongGeo, metalMat);
     prong.position.set(Math.cos(a) * 0.135, 0.252, Math.sin(a) * 0.135);
     prong.rotation.y = -a;
-    prong.castShadow = true;
+    prong.castShadow = false;
+    prong.userData.__noCastShadow = true;
     grp.add(prong);
   }
 
@@ -258,10 +264,11 @@ function buildWindowUnit(tex: CompoundTextureLibrary): THREE.Group {
   pane.position.z = 0.015;
   grp.add(pane);
 
-  // Timber frame surround + protruding sloped cement sill
+  // Timber frame surround + protruding sloped cement sill (under veranda eaves)
   const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 0.12), woodMat);
   topBar.position.set(0, 0.54, 0.05);
-  topBar.castShadow = true;
+  topBar.castShadow = false;
+  topBar.userData.__noCastShadow = true;
   grp.add(topBar);
 
   const sill = new THREE.Mesh(
@@ -269,14 +276,16 @@ function buildWindowUnit(tex: CompoundTextureLibrary): THREE.Group {
     new THREE.MeshStandardMaterial({ color: '#8f8980', roughness: 0.9 })
   );
   sill.position.set(0, -0.55, 0.07);
-  sill.castShadow = true;
+  sill.castShadow = false;
+  sill.userData.__noCastShadow = true;
   sill.receiveShadow = true;
   grp.add(sill);
 
   for (const sx of [-0.61, 0, 0.61]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.08, 0.11), woodMat);
     post.position.set(sx, 0, 0.05);
-    post.castShadow = true;
+    post.castShadow = false;
+    post.userData.__noCastShadow = true;
     grp.add(post);
   }
 
@@ -296,9 +305,23 @@ function buildWindowUnit(tex: CompoundTextureLibrary): THREE.Group {
   return grp;
 }
 
+export function setCompoundArchitectureShadows(root: THREE.Group, enabled: boolean): void {
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      if (obj.userData.__origCastShadow === undefined) {
+        obj.userData.__origCastShadow = obj.castShadow;
+        obj.userData.__origReceiveShadow = obj.receiveShadow;
+      }
+      obj.castShadow = enabled && !obj.userData.__noCastShadow && Boolean(obj.userData.__origCastShadow);
+      obj.receiveShadow = enabled && !obj.userData.__noReceiveShadow && Boolean(obj.userData.__origReceiveShadow);
+    }
+  });
+}
+
 export function buildCompoundArchitecture(
   tex: CompoundTextureLibrary,
-  maxAnisotropy = 8
+  maxAnisotropy = 8,
+  shadowsEnabled = true
 ): THREE.Group {
   const root = new THREE.Group();
   root.name = 'UgandanCompoundArchitecture';
@@ -686,7 +709,8 @@ export function buildCompoundArchitecture(
 
       const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.09, 0.46), copingMat);
       pierCap.position.set(0, height + 0.31, zOff);
-      pierCap.castShadow = true;
+      pierCap.castShadow = false;
+      pierCap.userData.__noCastShadow = true;
       segGroup.add(pierCap);
     }
 
@@ -764,5 +788,6 @@ export function buildCompoundArchitecture(
   }
   root.add(bench);
 
+  setCompoundArchitectureShadows(root, shadowsEnabled);
   return root;
 }

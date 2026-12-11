@@ -403,6 +403,7 @@ export interface AnimatedGLBMorphState {
   blinkTimer: number;
   blinkInterval: number;
   phase: number;
+  morphsNeutralSettled?: boolean;
   currentWeights: {
     smile: number;
     frown: number;
@@ -504,7 +505,8 @@ export function updateGLBMorphAndBreath(
   dt: number,
   emotion: CharacterEmotion = 'neutral',
   speechIntensity = 0,
-  expressionOverride: FacialExpressionPreview = 'auto'
+  expressionOverride: FacialExpressionPreview = 'auto',
+  options?: { skipEyeSaccades?: boolean }
 ) {
   const t = elapsed + state.phase;
 
@@ -606,69 +608,96 @@ export function updateGLBMorphAndBreath(
   // Smooth exponential damping for facial transitions
   const cw = state.currentWeights;
   const spd = 12;
-  cw.smile = THREE.MathUtils.damp(cw.smile, tSmile, spd, dt);
-  cw.frown = THREE.MathUtils.damp(cw.frown, tFrown, spd, dt);
-  cw.press = THREE.MathUtils.damp(cw.press, tPress, spd, dt);
-  cw.stretch = THREE.MathUtils.damp(cw.stretch, tStretch, spd, dt);
-  cw.jawOpen = THREE.MathUtils.damp(cw.jawOpen, tJaw, 15, dt);
-  cw.browDown = THREE.MathUtils.damp(cw.browDown, tBrowDown, spd, dt);
-  cw.browInnerUp = THREE.MathUtils.damp(cw.browInnerUp, tBrowInnerUp, spd, dt);
-  cw.browOuterUp = THREE.MathUtils.damp(cw.browOuterUp, tBrowOuterUp, spd, dt);
-  cw.squint = THREE.MathUtils.damp(cw.squint, tSquint, spd, dt);
-  cw.wide = THREE.MathUtils.damp(cw.wide, tWide, spd, dt);
-  cw.sneer = THREE.MathUtils.damp(cw.sneer, tSneer, spd, dt);
+  const dampSnap = (cur: number, target: number, s: number) => {
+    if (cur === target) return target;
+    const next = THREE.MathUtils.damp(cur, target, s, dt);
+    return target === 0 && Math.abs(next) < 1e-4 ? 0 : next;
+  };
+  cw.smile = dampSnap(cw.smile, tSmile, spd);
+  cw.frown = dampSnap(cw.frown, tFrown, spd);
+  cw.press = dampSnap(cw.press, tPress, spd);
+  cw.stretch = dampSnap(cw.stretch, tStretch, spd);
+  cw.jawOpen = dampSnap(cw.jawOpen, tJaw, 15);
+  cw.browDown = dampSnap(cw.browDown, tBrowDown, spd);
+  cw.browInnerUp = dampSnap(cw.browInnerUp, tBrowInnerUp, spd);
+  cw.browOuterUp = dampSnap(cw.browOuterUp, tBrowOuterUp, spd);
+  cw.squint = dampSnap(cw.squint, tSquint, spd);
+  cw.wide = dampSnap(cw.wide, tWide, spd);
+  cw.sneer = dampSnap(cw.sneer, tSneer, spd);
 
   // Real-time speech lip-sync syllable & viseme cycle
   const talk = THREE.MathUtils.clamp(speechIntensity, 0, 1);
-  const syllable = talk > 0.02 ? 0.5 + 0.5 * Math.sin(t * 21.0 + Math.sin(t * 7.3) * 1.4) : 0;
-  const talkJaw = talk * (0.14 + syllable * 0.42);
-  const vPhase = (t * 8.5) % 6;
-  const vAa = talk * Math.max(0, 1 - Math.abs(vPhase - 0.8)) * 0.58;
-  const vE = talk * Math.max(0, 1 - Math.abs(vPhase - 1.8)) * 0.52;
-  const vI = talk * Math.max(0, 1 - Math.abs(vPhase - 2.6)) * 0.48;
-  const vO = talk * Math.max(0, 1 - Math.abs(vPhase - 3.5)) * 0.55;
-  const vU = talk * Math.max(0, 1 - Math.abs(vPhase - 4.3)) * 0.48;
-  const vPP = talk * Math.max(0, 1 - Math.abs(vPhase - 5.0)) * 0.45;
-  const vSS = talk * Math.max(0, 1 - Math.abs(vPhase - 5.6)) * 0.42;
+  const isNeutralIdleFace =
+    emotion === 'neutral' &&
+    expressionOverride === 'auto' &&
+    blinkVal === 0 &&
+    talk < 0.01 &&
+    cw.smile === 0 &&
+    cw.frown === 0 &&
+    cw.press === 0 &&
+    cw.stretch === 0 &&
+    cw.jawOpen === 0 &&
+    cw.browDown === 0 &&
+    cw.browInnerUp === 0 &&
+    cw.browOuterUp === 0 &&
+    cw.squint === 0 &&
+    cw.wide === 0 &&
+    cw.sneer === 0;
 
-  const jawCap = expressionOverride === 'jawOpen' ? 1.0 : 0.85;
-  for (const item of state.meshesWithMorphs) {
-    const inf = item.mesh.morphTargetInfluences;
-    if (!inf) continue;
-    if (item.blinkL !== undefined) inf[item.blinkL] = blinkVal;
-    if (item.blinkR !== undefined) inf[item.blinkR] = blinkVal;
-    if (item.wideL !== undefined) inf[item.wideL] = cw.wide;
-    if (item.wideR !== undefined) inf[item.wideR] = cw.wide;
-    if (item.squintL !== undefined) inf[item.squintL] = cw.squint;
-    if (item.squintR !== undefined) inf[item.squintR] = cw.squint;
-    if (item.browDownL !== undefined) inf[item.browDownL] = cw.browDown;
-    if (item.browDownR !== undefined) inf[item.browDownR] = cw.browDown;
-    if (item.browInnerUp !== undefined) inf[item.browInnerUp] = cw.browInnerUp;
-    if (item.browOuterL !== undefined) inf[item.browOuterL] = cw.browOuterUp;
-    if (item.browOuterR !== undefined) inf[item.browOuterR] = cw.browOuterUp;
-    if (item.jawOpen !== undefined) inf[item.jawOpen] = Math.min(jawCap, Math.max(cw.jawOpen, talkJaw));
-    if (item.smile !== undefined) inf[item.smile] = cw.smile * (1 - talk * 0.35);
-    if (item.frown !== undefined) inf[item.frown] = cw.frown * (1 - talk * 0.35);
-    if (item.pucker !== undefined) inf[item.pucker] = Math.max(vO * 0.4, vU * 0.65);
-    if (item.press !== undefined) inf[item.press] = cw.press * (1 - talk * 0.65);
-    if (item.stretch !== undefined) inf[item.stretch] = cw.stretch;
-    if (item.sneerL !== undefined) inf[item.sneerL] = cw.sneer;
-    if (item.sneerR !== undefined) inf[item.sneerR] = cw.sneer;
-    if (item.upperUp !== undefined) inf[item.upperUp] = Math.max(cw.sneer * 0.4, cw.smile * 0.28);
-    if (item.visemeAa !== undefined) inf[item.visemeAa] = vAa;
-    if (item.visemeE !== undefined) inf[item.visemeE] = vE;
-    if (item.visemeI !== undefined) inf[item.visemeI] = vI;
-    if (item.visemeO !== undefined) {
-      inf[item.visemeO] =
-        emotion === 'surprised' || expressionOverride === 'surprised' ? Math.max(0.35, vO) : vO;
+  if (isNeutralIdleFace && state.morphsNeutralSettled) {
+    // Morph targets are already zeroed; skip iterating meshesWithMorphs
+  } else {
+    state.morphsNeutralSettled = isNeutralIdleFace;
+    const syllable = talk > 0.02 ? 0.5 + 0.5 * Math.sin(t * 21.0 + Math.sin(t * 7.3) * 1.4) : 0;
+    const talkJaw = talk * (0.14 + syllable * 0.42);
+    const vPhase = (t * 8.5) % 6;
+    const vAa = talk * Math.max(0, 1 - Math.abs(vPhase - 0.8)) * 0.58;
+    const vE = talk * Math.max(0, 1 - Math.abs(vPhase - 1.8)) * 0.52;
+    const vI = talk * Math.max(0, 1 - Math.abs(vPhase - 2.6)) * 0.48;
+    const vO = talk * Math.max(0, 1 - Math.abs(vPhase - 3.5)) * 0.55;
+    const vU = talk * Math.max(0, 1 - Math.abs(vPhase - 4.3)) * 0.48;
+    const vPP = talk * Math.max(0, 1 - Math.abs(vPhase - 5.0)) * 0.45;
+    const vSS = talk * Math.max(0, 1 - Math.abs(vPhase - 5.6)) * 0.42;
+
+    const jawCap = expressionOverride === 'jawOpen' ? 1.0 : 0.85;
+    for (const item of state.meshesWithMorphs) {
+      const inf = item.mesh.morphTargetInfluences;
+      if (!inf) continue;
+      if (item.blinkL !== undefined) inf[item.blinkL] = blinkVal;
+      if (item.blinkR !== undefined) inf[item.blinkR] = blinkVal;
+      if (item.wideL !== undefined) inf[item.wideL] = cw.wide;
+      if (item.wideR !== undefined) inf[item.wideR] = cw.wide;
+      if (item.squintL !== undefined) inf[item.squintL] = cw.squint;
+      if (item.squintR !== undefined) inf[item.squintR] = cw.squint;
+      if (item.browDownL !== undefined) inf[item.browDownL] = cw.browDown;
+      if (item.browDownR !== undefined) inf[item.browDownR] = cw.browDown;
+      if (item.browInnerUp !== undefined) inf[item.browInnerUp] = cw.browInnerUp;
+      if (item.browOuterL !== undefined) inf[item.browOuterL] = cw.browOuterUp;
+      if (item.browOuterR !== undefined) inf[item.browOuterR] = cw.browOuterUp;
+      if (item.jawOpen !== undefined) inf[item.jawOpen] = Math.min(jawCap, Math.max(cw.jawOpen, talkJaw));
+      if (item.smile !== undefined) inf[item.smile] = cw.smile * (1 - talk * 0.35);
+      if (item.frown !== undefined) inf[item.frown] = cw.frown * (1 - talk * 0.35);
+      if (item.pucker !== undefined) inf[item.pucker] = Math.max(vO * 0.4, vU * 0.65);
+      if (item.press !== undefined) inf[item.press] = cw.press * (1 - talk * 0.65);
+      if (item.stretch !== undefined) inf[item.stretch] = cw.stretch;
+      if (item.sneerL !== undefined) inf[item.sneerL] = cw.sneer;
+      if (item.sneerR !== undefined) inf[item.sneerR] = cw.sneer;
+      if (item.upperUp !== undefined) inf[item.upperUp] = Math.max(cw.sneer * 0.4, cw.smile * 0.28);
+      if (item.visemeAa !== undefined) inf[item.visemeAa] = vAa;
+      if (item.visemeE !== undefined) inf[item.visemeE] = vE;
+      if (item.visemeI !== undefined) inf[item.visemeI] = vI;
+      if (item.visemeO !== undefined) {
+        inf[item.visemeO] =
+          emotion === 'surprised' || expressionOverride === 'surprised' ? Math.max(0.35, vO) : vO;
+      }
+      if (item.visemeU !== undefined) inf[item.visemeU] = vU;
+      if (item.visemePP !== undefined) inf[item.visemePP] = vPP;
+      if (item.visemeSS !== undefined) inf[item.visemeSS] = vSS;
     }
-    if (item.visemeU !== undefined) inf[item.visemeU] = vU;
-    if (item.visemePP !== undefined) inf[item.visemePP] = vPP;
-    if (item.visemeSS !== undefined) inf[item.visemeSS] = vSS;
   }
 
   // Subtle living eye gaze micro-saccades (centered forward calmly, never glazed or stiff)
-  if (state.eyePivotL && state.eyePivotR) {
+  if (!options?.skipEyeSaccades && state.eyePivotL && state.eyePivotR) {
     const yawSaccade =
       Math.sin(t * 0.65) * 0.018 + Math.sin(t * 2.3) * 0.008 * Math.max(0, Math.sin(t * 0.4));
     const pitchSaccade = Math.cos(t * 0.52) * 0.010;

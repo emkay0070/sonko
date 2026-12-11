@@ -106,8 +106,8 @@ export function buildUgandanVegetation(
     new THREE.Vector3(0.32, 2.65, -0.04),
   ];
   const trunkMesh = new THREE.Mesh(buildTaperedBranch(trunkPts, 0.44, 0.27, 14, 18), barkMat);
-  trunkMesh.castShadow = true;
-  trunkMesh.receiveShadow = true;
+  trunkMesh.castShadow = shadowsActive;
+  trunkMesh.receiveShadow = shadowsActive;
   mango.add(trunkMesh);
 
   // Exposed surface root buttresses gripping red murram soil
@@ -119,8 +119,8 @@ export function buildUgandanVegetation(
       new THREE.Vector3(Math.cos(a) * 0.95, -0.08, Math.sin(a) * 0.95),
     ];
     const rootMesh = new THREE.Mesh(buildTaperedBranch(rootPts, 0.14, 0.035, 8, 10), barkMat);
-    rootMesh.castShadow = true;
-    rootMesh.receiveShadow = true;
+    rootMesh.castShadow = shadowsActive;
+    rootMesh.receiveShadow = shadowsActive;
     mango.add(rootMesh);
   }
 
@@ -142,8 +142,8 @@ export function buildUgandanVegetation(
     mid.y += 0.35;
     mid.x += (rng() - 0.5) * 0.4;
     const limb = new THREE.Mesh(buildTaperedBranch([start, mid, tip], 0.21, 0.075, 10, 14), barkMat);
-    limb.castShadow = true;
-    limb.receiveShadow = true;
+    limb.castShadow = shadowsActive;
+    limb.receiveShadow = shadowsActive;
     mango.add(limb);
 
     crownTips.push(tip.clone());
@@ -160,8 +160,8 @@ export function buildUgandanVegetation(
         buildTaperedBranch([branchOrigin, subMid, subTip], 0.085, 0.028, 7, 10),
         barkMat
       );
-      subMesh.castShadow = true;
-      subMesh.receiveShadow = true;
+      subMesh.castShadow = shadowsActive;
+      subMesh.receiveShadow = shadowsActive;
       mango.add(subMesh);
       crownTips.push(subTip);
     }
@@ -232,8 +232,8 @@ export function buildUgandanVegetation(
   const totalSprays = crownTips.length * spraysPerTip;
   const canopyInst = new THREE.InstancedMesh(sprayGeo, mangoLeafMat, totalSprays);
   canopyInst.name = 'MangoCanopyFoliage';
-  canopyInst.castShadow = true;
-  canopyInst.receiveShadow = true;
+  canopyInst.castShadow = shadowsActive;
+  canopyInst.receiveShadow = shadowsActive;
 
   const dummy = new THREE.Object3D();
   const cLeaf = new THREE.Color();
@@ -385,8 +385,8 @@ export function buildUgandanVegetation(
         bananaStemMat
       );
       trunk.position.y = st.h * 0.5;
-      trunk.castShadow = true;
-      trunk.receiveShadow = true;
+      trunk.castShadow = shadowsActive;
+      trunk.receiveShadow = shadowsActive;
       stemGrp.add(trunk);
 
       // Dry brownish peeled leaf sheath near lower stalk base
@@ -395,6 +395,7 @@ export function buildUgandanVegetation(
         bananaSheathMat
       );
       sheath.position.y = st.h * 0.12;
+      sheath.userData.__noCastShadow = true;
       stemGrp.add(sheath);
 
       // Hanging green matooke banana bunch + dark purple banana bell (empumumpu) on primary pseudostem
@@ -405,7 +406,7 @@ export function buildUgandanVegetation(
 
         const stalk = new THREE.Mesh(peduncleGeo, bananaStemMat);
         stalk.position.y = -0.18;
-        stalk.castShadow = true;
+        stalk.castShadow = shadowsActive;
         bunchGrp.add(stalk);
 
         for (let hand = 0; hand < 4; hand++) {
@@ -418,14 +419,16 @@ export function buildUgandanVegetation(
             finger.position.set(Math.cos(ang) * ringRad, ringY, Math.sin(ang) * ringRad);
             finger.rotation.z = -Math.cos(ang) * 0.55;
             finger.rotation.x = Math.sin(ang) * 0.55;
-            finger.castShadow = true;
+            finger.castShadow = false;
+            finger.userData.__noCastShadow = true;
             bunchGrp.add(finger);
           }
         }
 
         const bell = new THREE.Mesh(bellGeo, empumumpuMat);
         bell.position.y = -0.45;
-        bell.castShadow = true;
+        bell.castShadow = false;
+        bell.userData.__noCastShadow = true;
         bunchGrp.add(bell);
 
         stemGrp.add(bunchGrp);
@@ -442,8 +445,8 @@ export function buildUgandanVegetation(
         const blade = new THREE.Mesh(makeBananaBladeGeo(bladeLen, bladeW, droop), bananaLeafMat);
         blade.rotation.y = a;
         blade.rotation.x = 0.25 + (l % 2) * 0.22;
-        blade.castShadow = true;
-        blade.receiveShadow = true;
+        blade.castShadow = shadowsActive;
+        blade.receiveShadow = shadowsActive;
         crown.add(blade);
       }
       stemGrp.add(crown);
@@ -563,7 +566,8 @@ export function buildUgandanVegetation(
   const fallenLeavesInst = new THREE.InstancedMesh(fallenLeafGeo, fallenLeafMat, leafSpots.length);
   fallenLeavesInst.name = 'FallenDriedMangoLeaves';
   fallenLeavesInst.castShadow = false;
-  fallenLeavesInst.receiveShadow = true;
+  fallenLeavesInst.userData.__noCastShadow = true;
+  fallenLeavesInst.receiveShadow = shadowsActive;
 
   const dryPalettes = ['#7c5628', '#8d642e', '#a47738', '#684522', '#956a32'];
   leafSpots.forEach((ls, idx) => {
@@ -588,6 +592,13 @@ export function buildUgandanVegetation(
       SHARED_TREE_WIND_UNIFORMS.uWindTime.value = timeSec;
     },
     setShadowsEnabled: (enabled: boolean) => {
+      const active = !isSoftwareGl && enabled;
+      group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.castShadow = active && !obj.userData.__noCastShadow;
+          obj.receiveShadow = active && !obj.userData.__noReceiveShadow;
+        }
+      });
       grassField.setShadowsEnabled(enabled);
     },
     dispose: () => {

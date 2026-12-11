@@ -6,11 +6,13 @@ import {
   ExternalLink,
   Gamepad2,
   Monitor,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Smartphone,
   Volume2,
 } from 'lucide-react';
+import { applyAppUpdate, useAppUpdate } from '../game/appUpdate';
 import { TiltStatus } from '../hooks/useDeviceTilt';
 import { Link } from '../router';
 import {
@@ -45,6 +47,7 @@ interface SettingsModalProps {
   tiltStatus?: TiltStatus;
   onRequestTiltEnable?: () => Promise<boolean>;
   onCalibrateTilt?: () => void;
+  canUpdateNow?: boolean;
 }
 
 const PIXEL_DENSITY_OPTIONS: Array<{ id: number; label: string }> = [
@@ -99,7 +102,9 @@ export function SettingsModal({
   tiltStatus = 'disabled',
   onRequestTiltEnable,
   onCalibrateTilt,
+  canUpdateNow = true,
 }: SettingsModalProps) {
+  const { currentBuild, updateAvailable, isApplyingUpdate } = useAppUpdate();
   const handleQualityPreset = (quality: GraphicsQuality) => {
     const preset = QUALITY_PRESET_VALUES[quality];
     onUpdateSettings({
@@ -624,21 +629,52 @@ export function SettingsModal({
 
         {/* Footer */}
         <ModalFooter className="py-3.5 text-xs text-[#E5D3BE]/70">
-          <span>
-            Saved automatically ·{' '}
-            {settings.graphicsQuality === DEFAULT_SETTINGS.graphicsQuality &&
-            settings.shadowsEnabled === DEFAULT_SETTINGS.shadowsEnabled &&
-            settings.dynamicWeather === DEFAULT_SETTINGS.dynamicWeather
-              ? 'Ready for play'
-              : 'Custom profile active'}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`px-5 py-2 rounded-lg text-xs whitespace-nowrap ${UI_CONTROL.amberAction}`}
-          >
-            Done
-          </button>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              Saved automatically ·{' '}
+              {settings.graphicsQuality === DEFAULT_SETTINGS.graphicsQuality &&
+              settings.shadowsEnabled === DEFAULT_SETTINGS.shadowsEnabled &&
+              settings.dynamicWeather === DEFAULT_SETTINGS.dynamicWeather
+                ? 'Ready for play'
+                : 'Custom profile active'}
+            </span>
+            {currentBuild.buildId && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num text-[11px] text-[#E5D3BE]/55">
+                  Build {currentBuild.buildId}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {updateAvailable && canUpdateNow && (
+              <button
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                disabled={isApplyingUpdate}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap disabled:opacity-65 ${UI_CONTROL.secondaryButton}`}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-amber-300 ${isApplyingUpdate ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{isApplyingUpdate ? 'Updating...' : 'Update Sonko'}</span>
+              </button>
+            )}
+            {updateAvailable && !canUpdateNow && (
+              <span className="text-[11px] text-amber-300/90 whitespace-nowrap">
+                Update queued until match ends
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className={`px-5 py-2 rounded-lg text-xs whitespace-nowrap ${UI_CONTROL.amberAction}`}
+            >
+              Done
+            </button>
+          </div>
         </ModalFooter>
     </ModalShell>
   );

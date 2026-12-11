@@ -2315,6 +2315,16 @@ async function startServer() {
       }
     );
 
+    app.get('/version.json', (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.status(200).json({
+        buildId: 'dev-local',
+        commitSha: 'local',
+        builtAt: new Date().toISOString(),
+      });
+    });
+
     app.use(vite.middlewares);
 
     // Unknown HTML routes in dev return HTTP 404 with NotFoundPage shell
@@ -2337,7 +2347,29 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir, { index: false }));
+      app.use(
+        express.static(distDir, {
+          index: false,
+          setHeaders(res, filePath) {
+            const rel = path.relative(distDir, filePath).replace(/\\/g, '/');
+            if (rel === 'sw.js' || rel === 'version.json') {
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            } else if (
+              rel.endsWith('.html') ||
+              rel === 'manifest.webmanifest'
+            ) {
+              res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+            } else if (
+              /^assets\/[^/]+-[a-zA-Z0-9_-]{6,}\./.test(rel) ||
+              /^workbox-[a-f0-9]+\.js$/.test(rel)
+            ) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            } else {
+              res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+            }
+          },
+        })
+      );
       app.get('*', (req: Request, res: Response) => {
         if (req.path === '/privacy-policy' || req.path === '/privacy-policy.html') {
           res.redirect(301, '/privacy');
@@ -2361,6 +2393,7 @@ async function startServer() {
         res
           .status(isNotFound ? 404 : 200)
           .setHeader('Content-Type', 'text/html; charset=utf-8')
+          .setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
           .send(finalHtml);
       });
     }

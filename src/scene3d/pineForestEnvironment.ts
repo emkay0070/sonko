@@ -213,25 +213,36 @@ export function buildPineForestSurroundings(options: {
   const nrm = new THREE.Vector3();
   const cTmp = new THREE.Color();
 
+  // Cardinal 90° wedges ('N','E','S','W') or North/South halves ('N','S') so Three.js frustum-culls out-of-view trees/shrubs
+  const cardinalWedge = (x: number, z: number): 'N' | 'E' | 'S' | 'W' => {
+    if (Math.abs(z) >= Math.abs(x)) return z <= 0 ? 'N' : 'S';
+    return x >= 0 ? 'E' : 'W';
+  };
+
   // =========================================================================
   // 1. FAR-WORLD PROCEDURAL PINUS PATULA TREES & SAPLINGS (Zero shadow cost)
   // =========================================================================
   const pinePrototypes = getProceduralPinePrototypes(options.maxAnisotropy);
-  const addPineBatch = (specs: PlacementSpec[], label: string) => {
-    const byVariant = new Map<number, PlacementSpec[]>();
+  const addPineBatch = (specs: PlacementSpec[], label: string, fourWay: boolean) => {
+    const byChunk = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
     for (const sp of specs) {
       const vIdx = ((sp.variant % pinePrototypes.length) + pinePrototypes.length) % pinePrototypes.length;
-      const list = byVariant.get(vIdx) ?? [];
-      list.push(sp);
-      byVariant.set(vIdx, list);
+      const sector = fourWay ? cardinalWedge(sp.x, sp.z) : sp.z <= 0 ? 'N' : 'S';
+      const key = `${vIdx}_${sector}`;
+      let entry = byChunk.get(key);
+      if (!entry) {
+        entry = { vIdx, list: [] };
+        byChunk.set(key, entry);
+      }
+      entry.list.push(sp);
     }
 
-    for (const [vIdx, list] of byVariant.entries()) {
+    for (const [key, { vIdx, list }] of byChunk.entries()) {
       const proto = pinePrototypes[vIdx];
       for (let pIdx = 0; pIdx < proto.length; pIdx++) {
         const part = proto[pIdx];
         const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-        im.name = `${label}_V${vIdx}_P${pIdx}`;
+        im.name = `${label}_V${key}_P${pIdx}`;
         im.userData.__noCastShadow = true;
         im.userData.__noReceiveShadow = true;
         im.castShadow = false;
@@ -261,26 +272,31 @@ export function buildPineForestSurroundings(options: {
     }
   };
 
-  addPineBatch(FAR_WORLD_BIOME.maturePines, 'FarWorldPine');
-  addPineBatch(FAR_WORLD_BIOME.saplings, 'FarWorldSapling');
+  addPineBatch(FAR_WORLD_BIOME.maturePines, 'FarWorldPine', true);
+  addPineBatch(FAR_WORLD_BIOME.saplings, 'FarWorldSapling', false);
 
   // =========================================================================
   // 2. FAR-WORLD BROADLEAF ACACIA / OAK WOODLANDS
   // =========================================================================
   const oakPrototypes = getProceduralOakTreePrototypes(options.maxAnisotropy);
-  const oakByVar = new Map<number, PlacementSpec[]>();
+  const oakByChunk = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
   for (const sp of FAR_WORLD_BIOME.broadleaf) {
     const vIdx = ((sp.variant % oakPrototypes.length) + oakPrototypes.length) % oakPrototypes.length;
-    const list = oakByVar.get(vIdx) ?? [];
-    list.push(sp);
-    oakByVar.set(vIdx, list);
+    const sector = cardinalWedge(sp.x, sp.z);
+    const key = `${vIdx}_${sector}`;
+    let entry = oakByChunk.get(key);
+    if (!entry) {
+      entry = { vIdx, list: [] };
+      oakByChunk.set(key, entry);
+    }
+    entry.list.push(sp);
   }
-  for (const [vIdx, list] of oakByVar.entries()) {
+  for (const [key, { vIdx, list }] of oakByChunk.entries()) {
     const proto = oakPrototypes[vIdx];
     for (let pIdx = 0; pIdx < proto.length; pIdx++) {
       const part = proto[pIdx];
       const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-      im.name = `FarWorldBroadleaf_V${vIdx}_P${pIdx}`;
+      im.name = `FarWorldBroadleaf_V${key}_P${pIdx}`;
       im.userData.__noCastShadow = true;
       im.userData.__noReceiveShadow = true;
       im.castShadow = false;
@@ -312,15 +328,10 @@ export function buildPineForestSurroundings(options: {
   const shrubGeo = trackGeo(buildWoodlandShrubGeometry());
   const shrubMat = trackMat(createWoodlandShrubMaterial());
   const shrubCount = options.isSoftwareGl ? 110 : 260;
-  const shrubIm = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount);
-  shrubIm.name = 'FarWorldUnderstoryShrubs';
-  shrubIm.userData.__noCastShadow = true;
-  shrubIm.userData.__noReceiveShadow = true;
-  shrubIm.castShadow = false;
-  shrubIm.receiveShadow = false;
 
   const anchorTrees =
     FAR_WORLD_BIOME.maturePines.length > 0 ? FAR_WORLD_BIOME.maturePines : FAR_WORLD_BIOME.broadleaf;
+  const shrubsBySector = new Map<string, Array<{ mat: THREE.Matrix4; col: THREE.Color }>>();
   let placedShrubs = 0;
   for (let i = 0; i < shrubCount * 3 && placedShrubs < shrubCount && anchorTrees.length > 0; i++) {
     let sx = 0;
@@ -350,18 +361,32 @@ export function buildPineForestSurroundings(options: {
     const sc = 0.88 + hash(i * 43) * 1.15;
     dummy.scale.set(sc, sc * (0.85 + hash(i * 47) * 0.35), sc);
     dummy.updateMatrix();
-    shrubIm.setMatrixAt(placedShrubs, dummy.matrix);
 
     cTmp.set('#84a44a').lerp(new THREE.Color('#a4b65c'), hash(i * 53) * 0.65);
-    shrubIm.setColorAt(placedShrubs, cTmp);
+    const sec = cardinalWedge(sx, sz);
+    const bucket = shrubsBySector.get(sec) ?? [];
+    bucket.push({ mat: dummy.matrix.clone(), col: cTmp.clone() });
+    shrubsBySector.set(sec, bucket);
     placedShrubs++;
   }
-  shrubIm.count = placedShrubs;
-  shrubIm.instanceMatrix.needsUpdate = true;
-  if (shrubIm.instanceColor) shrubIm.instanceColor.needsUpdate = true;
-  shrubIm.computeBoundingSphere();
-  group.add(shrubIm);
-  instancedMeshes.push(shrubIm);
+
+  for (const [sec, items] of shrubsBySector.entries()) {
+    const shrubIm = new THREE.InstancedMesh(shrubGeo, shrubMat, items.length);
+    shrubIm.name = `FarWorldUnderstoryShrubs_${sec}`;
+    shrubIm.userData.__noCastShadow = true;
+    shrubIm.userData.__noReceiveShadow = true;
+    shrubIm.castShadow = false;
+    shrubIm.receiveShadow = false;
+    items.forEach((it, idx) => {
+      shrubIm.setMatrixAt(idx, it.mat);
+      shrubIm.setColorAt(idx, it.col);
+    });
+    shrubIm.instanceMatrix.needsUpdate = true;
+    if (shrubIm.instanceColor) shrubIm.instanceColor.needsUpdate = true;
+    shrubIm.computeBoundingSphere();
+    group.add(shrubIm);
+    instancedMeshes.push(shrubIm);
+  }
 
   // =========================================================================
   // 4. SCULPTED ROCKY HILL & TERRACE ESCARPMENT OUTCROPS (InstancedMesh)
@@ -377,13 +402,7 @@ export function buildPineForestSurroundings(options: {
     })
   );
   const boulderGeo = trackGeo(buildMossyLateriteBoulderGeometry());
-  const rockIm = new THREE.InstancedMesh(boulderGeo, rockMat, FAR_WORLD_BIOME.rockyHills.length);
-  rockIm.name = 'FarWorldRockyOutcrops';
-  rockIm.userData.__noCastShadow = true;
-  rockIm.userData.__noReceiveShadow = true;
-  rockIm.castShadow = false;
-  rockIm.receiveShadow = false;
-
+  const rocksBySector = new Map<string, Array<{ mat: THREE.Matrix4; col: THREE.Color }>>();
   FAR_WORLD_BIOME.rockyHills.forEach((sp, idx) => {
     const gy = groundHeightAt(sp.x, sp.z) - (sp.sink ?? 0.24);
     dummy.position.set(sp.x, gy, sp.z);
@@ -394,15 +413,30 @@ export function buildPineForestSurroundings(options: {
       sp.scale * (0.92 + ((sp.variant + 1) % 3) * 0.18)
     );
     dummy.updateMatrix();
-    rockIm.setMatrixAt(idx, dummy.matrix);
     cTmp.set('#e8dfd6').lerp(new THREE.Color('#c2b19d'), (sp.variant % 4) * 0.25);
-    rockIm.setColorAt(idx, cTmp);
+    const sec = cardinalWedge(sp.x, sp.z);
+    const bucket = rocksBySector.get(sec) ?? [];
+    bucket.push({ mat: dummy.matrix.clone(), col: cTmp.clone() });
+    rocksBySector.set(sec, bucket);
   });
-  rockIm.instanceMatrix.needsUpdate = true;
-  if (rockIm.instanceColor) rockIm.instanceColor.needsUpdate = true;
-  rockIm.computeBoundingSphere();
-  group.add(rockIm);
-  instancedMeshes.push(rockIm);
+
+  for (const [sec, items] of rocksBySector.entries()) {
+    const rockIm = new THREE.InstancedMesh(boulderGeo, rockMat, items.length);
+    rockIm.name = `FarWorldRockyOutcrops_${sec}`;
+    rockIm.userData.__noCastShadow = true;
+    rockIm.userData.__noReceiveShadow = true;
+    rockIm.castShadow = false;
+    rockIm.receiveShadow = false;
+    items.forEach((it, idx) => {
+      rockIm.setMatrixAt(idx, it.mat);
+      rockIm.setColorAt(idx, it.col);
+    });
+    rockIm.instanceMatrix.needsUpdate = true;
+    if (rockIm.instanceColor) rockIm.instanceColor.needsUpdate = true;
+    rockIm.computeBoundingSphere();
+    group.add(rockIm);
+    instancedMeshes.push(rockIm);
+  }
 
   // =========================================================================
   // 5. VILLAGE ROAD SHOULDER SIGNPOST (17.8, 7.6 — clean off roadbed!)

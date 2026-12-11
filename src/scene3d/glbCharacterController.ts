@@ -107,6 +107,7 @@ interface LoadedGLBSlot {
   baseRotY: number;
   modelHeight: number;
   walkBlend: number;
+  distantAnimAccum?: number;
   isBuiltIn?: boolean;
 }
 
@@ -627,7 +628,8 @@ export class GLBCharacterController {
     elapsed: number,
     dt: number,
     poses: Partial<Record<ChildStyle, CharacterPoseCommand>>,
-    applyPreviewPose = false
+    applyPreviewPose = false,
+    camPos?: THREE.Vector3
   ) {
     for (const slotSpec of CHARACTER_SLOTS) {
       let cmd = poses[slotSpec.id];
@@ -724,39 +726,71 @@ export class GLBCharacterController {
         };
       }
 
-      if (cmd) {
+      if (cmd && marker && marker.visible) {
         const gy = groundHeightAt(cmd.worldX, cmd.worldZ);
-        if (marker && marker.visible) {
-          marker.position.set(cmd.worldX, gy + 0.015, cmd.worldZ);
-          marker.rotation.y = cmd.facingYaw;
-        }
+        marker.position.set(cmd.worldX, gy + 0.015, cmd.worldZ);
+        marker.rotation.y = cmd.facingYaw;
       }
 
       if (!entry) continue;
       entry.wrapper.visible = slotSpec.id !== this.firstPersonHiddenSlot;
 
-      if (entry.morphState) {
+      if (!entry.wrapper.visible) {
+        // Hidden in first-person eye view: keep world root synced when cmd provided, skip morph/bone work
+        if (cmd) {
+          entry.wrapper.position.x = cmd.worldX;
+          entry.wrapper.position.z = cmd.worldZ;
+          entry.wrapper.position.y = groundHeightAt(cmd.worldX, cmd.worldZ) + cmd.zLift;
+          entry.wrapper.rotation.y = cmd.facingYaw;
+          entry.handStoneSocket.visible = false;
+        }
+        continue;
+      }
+
+      const camDistSq = camPos ? entry.wrapper.position.distanceToSquared(camPos) : 0;
+
+      if (entry.morphState && (!camPos || camDistSq <= 18 * 18)) {
         updateGLBMorphAndBreath(
           entry.morphState,
           elapsed,
           dt,
           cmd?.emotion ?? 'neutral',
-          cmd?.speechIntensity ?? 0
+          cmd?.speechIntensity ?? 0,
+          'auto',
+          { skipEyeSaccades: Boolean(camPos && camDistSq > 9 * 9) }
         );
       }
 
       const { bones, bindQuats } = entry;
       const t = elapsed + slotSpec.phase;
 
+      // Throttle distant (>30m) skeletal pose slerps & mixer stepping to ~15 Hz while keeping root smooth
+      let animDt = dt;
+      let runSkeletalAnim = true;
+      if (camPos && camDistSq > 30 * 30) {
+        const accum = (entry.distantAnimAccum ?? 0) + dt;
+        if (accum < 0.066) {
+          entry.distantAnimAccum = accum;
+          runSkeletalAnim = false;
+        } else {
+          entry.distantAnimAccum = 0;
+          animDt = accum;
+        }
+      } else {
+        entry.distantAnimAccum = 0;
+      }
+
       if (!cmd) {
         entry.handStoneSocket.visible = slotSpec.id === 'kato';
-        if (entry.animRig) {
-          stepCharacterAnimationRig(entry.animRig, 'idle', dt, 0.25, 1.0);
-        } else if (entry.mixer) {
-          entry.mixer.update(dt);
-        } else {
-          applyBoneOffset(bones.spine, bindQuats, Math.sin(t * 1.4) * 0.03, 0, 0, dt, 8);
-          applyBoneOffset(bones.head, bindQuats, 0, Math.sin(t * 0.65) * 0.09, 0, dt, 8);
+        if (runSkeletalAnim) {
+          if (entry.animRig) {
+            stepCharacterAnimationRig(entry.animRig, 'idle', animDt, 0.25, 1.0);
+          } else if (entry.mixer) {
+            entry.mixer.update(animDt);
+          } else {
+            applyBoneOffset(bones.spine, bindQuats, Math.sin(t * 1.4) * 0.03, 0, 0, animDt, 8);
+            applyBoneOffset(bones.head, bindQuats, 0, Math.sin(t * 0.65) * 0.09, 0, animDt, 8);
+          }
         }
         continue;
       }
@@ -814,9 +848,13 @@ export class GLBCharacterController {
 
       entry.handStoneSocket.visible = cmd.stoneInHand;
 
+      if (!runSkeletalAnim) {
+        continue;
+      }
+
       const hasBones = Boolean(bones.spine || bones.upperArmR || bones.thighL);
       if (!hasBones) {
-        entry.mixer?.update(dt);
+        entry.mixer?.update(animDt);
         continue;
       }
 
@@ -869,17 +907,17 @@ export class GLBCharacterController {
           speed = 1.0;
         }
 
-        stepCharacterAnimationRig(entry.animRig, clipName, dt, fade, speed, syncHop);
+        stepCharacterAnimationRig(entry.animRig, clipName, animDt, fade, speed, syncHop);
 
         // Layer subtle live crosswind balance sway & talk nod smoothly over AnimationMixer pose
         if (isHopFootActive && Math.abs(cmd.balanceSway) > 0.02) {
           const sway = THREE.MathUtils.clamp(cmd.balanceSway, -1, 1);
-          applyBoneOffset(bones.spine, bindQuats, 0.12, 0, sway * 0.24, dt, 16);
-          applyBoneOffset(bones.upperArmL, bindQuats, -0.14, 0, 0.68 + sway * 0.36, dt, 16);
-          applyBoneOffset(bones.upperArmR, bindQuats, -0.14, 0, -0.68 + sway * 0.36, dt, 16);
+          applyBoneOffset(bones.spine, bindQuats, 0.12, 0, sway * 0.24, animDt, 16);
+          applyBoneOffset(bones.upperArmL, bindQuats, -0.14, 0, 0.68 + sway * 0.36, animDt, 16);
+          applyBoneOffset(bones.upperArmR, bindQuats, -0.14, 0, -0.68 + sway * 0.36, animDt, 16);
         }
         if (Math.abs(talkBob) > 0.005) {
-          applyBoneOffset(bones.head, bindQuats, talkBob, 0, 0, dt, 14);
+          applyBoneOffset(bones.head, bindQuats, talkBob, 0, 0, animDt, 14);
         }
         continue;
       }

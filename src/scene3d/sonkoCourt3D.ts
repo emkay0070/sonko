@@ -1011,7 +1011,7 @@ export class SonkoCourt3D {
     };
   }
 
-  public sync(state: CourtRenderSyncState, elapsed: number, dt: number) {
+  public sync(state: CourtRenderSyncState, elapsed: number, dt: number, camPos?: THREE.Vector3) {
     this.syncCalls++;
     const activeWeather =
       state.weatherCondition ?? (state.venue === 'jinja_rain' ? 'storm_shower' : 'clear');
@@ -1052,7 +1052,7 @@ export class SonkoCourt3D {
       }
     }
 
-    if (this.puddlesGroup.children.length > 0) {
+    if (this.puddlesGroup.children.length > 0 && this.weatherIntensitySmoothed > 0.04) {
       this.rippleTimeUniform.value = elapsed;
     }
     if (this.rainIntensityUniform.value !== this.weatherIntensitySmoothed) {
@@ -1082,17 +1082,23 @@ export class SonkoCourt3D {
     }
 
     // 2. Venue Night Lanterns/Fireflies & Dynamic Weather Rain + Splash Rings
+    const camDx = camPos ? camPos.x - COURT_WORLD_CENTER_X : 0;
+    const camDz = camPos ? camPos.z - COURT_WORLD_CENTER_Z : 0;
+    const camDistToCourtSq = camPos ? camDx * camDx + camDz * camDz : 0;
+
     const isNightAtmosphere = state.venue === 'ndere_night' || this.activePlace === 'ndere_festival';
     this.nightGroup.visible = isNightAtmosphere;
     // Ndere Festival world provides its own perimeter catenary lanterns & campfire light budget
     this.nightLanternRigGroup.visible =
       state.venue === 'ndere_night' && this.activePlace !== 'ndere_festival';
-    if (this.nightGroup.visible) {
+    if (this.nightGroup.visible && camDistToCourtSq < 44 * 44) {
       const fAttr = this.fireflyGeo.attributes.position as THREE.BufferAttribute;
+      const fArr = fAttr.array as Float32Array;
       for (let i = 0; i < FIREFLY_COUNT; i++) {
         const ph = this.fireflyPhase[i];
-        fAttr.setX(i, fAttr.getX(i) + Math.sin(elapsed * 1.4 + ph) * 0.004);
-        fAttr.setY(i, 0.65 + Math.sin(elapsed * 1.9 + ph) * 0.35 + ((i * 5) % 9) * 0.14);
+        const idx = i * 3;
+        fArr[idx] += Math.sin(elapsed * 1.4 + ph) * 0.004;
+        fArr[idx + 1] = 0.65 + Math.sin(elapsed * 1.9 + ph) * 0.35 + ((i * 5) % 9) * 0.14;
       }
       fAttr.needsUpdate = true;
       if (this.nightLanternRigGroup.visible) {
@@ -1102,7 +1108,10 @@ export class SonkoCourt3D {
       }
     }
 
-    const rainActive = this.dynamicWeatherEnabled && this.weatherIntensitySmoothed > 0.025;
+    const rainActive =
+      this.dynamicWeatherEnabled &&
+      this.weatherIntensitySmoothed > 0.025 &&
+      camDistToCourtSq < 54 * 54;
     this.rainGroup.visible = rainActive;
     if (rainActive) {
       const { dirX, dirZ, strength: treeWindStrength, liveGust } = SHARED_TREE_WIND_STATE;

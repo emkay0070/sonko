@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { RouterProvider, useRouter } from './router';
 import { SiteLayout } from './components/SiteLayout';
 import { SonkoGameExperience } from './components/SonkoGameExperience';
+import { UpdateNotification } from './components/UpdateNotification';
 import { HomePage } from './pages/HomePage';
 import { HowToPlayPage } from './pages/HowToPlayPage';
 import { AboutPage } from './pages/AboutPage';
@@ -35,16 +36,19 @@ function AppRoutes() {
   }
 
   return (
-    <SiteLayout>
-      {route === '/' && <HomePage />}
-      {route === '/studio' && <CharacterStudioPage />}
-      {route === '/how-to-play' && <HowToPlayPage />}
-      {route === '/about' && <AboutPage />}
-      {route === '/privacy' && <PrivacyPage />}
-      {route === '/terms' && <TermsPage />}
-      {route === '/contact' && <ContactPage />}
-      {route === '/404' && <NotFoundPage />}
-    </SiteLayout>
+    <>
+      <SiteLayout>
+        {route === '/' && <HomePage />}
+        {route === '/studio' && <CharacterStudioPage />}
+        {route === '/how-to-play' && <HowToPlayPage />}
+        {route === '/about' && <AboutPage />}
+        {route === '/privacy' && <PrivacyPage />}
+        {route === '/terms' && <TermsPage />}
+        {route === '/contact' && <ContactPage />}
+        {route === '/404' && <NotFoundPage />}
+      </SiteLayout>
+      <UpdateNotification canShowPrompt={true} placement="site" />
+    </>
   );
 }
 

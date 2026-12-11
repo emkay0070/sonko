@@ -1737,9 +1737,13 @@ export function buildEntebbeLakesideEnvironment(options: {
     });
   };
 
+  let lastWetness = -1;
   const update = (elapsed: number, wetness: number) => {
     waterTimeUniform.value = elapsed;
-    weatherWetnessUniform.value = wetness;
+    if (wetness !== lastWetness) {
+      lastWetness = wetness;
+      weatherWetnessUniform.value = wetness;
+    }
     cloudsGroup.position.x = Math.sin(elapsed * 0.012) * 8.0;
     boatGroup.position.y = boatBaseY + Math.sin(elapsed * 1.45) * 0.032;
     boatGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.032;
