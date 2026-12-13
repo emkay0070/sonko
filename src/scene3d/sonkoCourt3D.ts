@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getStoneSpec, WorldPlaceId } from '../game/progression';
-import { CourtSize, CourtSquare, CourtVenueId, StencilId, StoneId, WeatherCondition } from '../game/types';
+import { CourtSize, CourtSquare, CourtVenueId, LandingPreviewMode, StencilId, StoneId, WeatherCondition } from '../game/types';
 import { WEATHER_SPECS } from '../game/weather';
 import { groundHeightAt } from './terrain';
 import { SHARED_TREE_WIND_STATE } from './treeWind';
@@ -52,6 +52,9 @@ export interface CourtRenderSyncState {
   windX: number;
   isClaimAim: boolean;
   weatherCondition?: WeatherCondition;
+  aimPreviewMode?: LandingPreviewMode;
+  aimArcFraction?: number;
+  forceNight?: boolean;
 }
 
 interface DustParticle {
@@ -196,6 +199,8 @@ export class SonkoCourt3D {
   private lastAimWindX = Number.NaN;
   private lastAimClaim = false;
   private lastAimPlace: WorldPlaceId | '' = '';
+  private lastAimPreviewMode: LandingPreviewMode | '' = '';
+  private lastAimArcFraction = Number.NaN;
 
   // Phase 2 perf counters
   private syncCalls = 0;
@@ -1098,11 +1103,15 @@ export class SonkoCourt3D {
     const camDz = camPos ? camPos.z - COURT_WORLD_CENTER_Z : 0;
     const camDistToCourtSq = camPos ? camDx * camDx + camDz * camDz : 0;
 
-    const isNightAtmosphere = state.venue === 'ndere_night' || this.activePlace === 'ndere_festival';
+    const isNightAtmosphere =
+      state.venue === 'ndere_night' ||
+      this.activePlace === 'ndere_festival' ||
+      Boolean(state.forceNight);
     this.nightGroup.visible = isNightAtmosphere;
     // Ndere Festival world provides its own perimeter catenary lanterns & campfire light budget
     this.nightLanternRigGroup.visible =
-      state.venue === 'ndere_night' && this.activePlace !== 'ndere_festival';
+      (state.venue === 'ndere_night' || Boolean(state.forceNight)) &&
+      this.activePlace !== 'ndere_festival';
     if (this.nightGroup.visible && camDistToCourtSq < 40 * 40) {
       this.fireflyAccum += dt;
       if (this.fireflyAccum >= 1 / 30) {
@@ -1248,8 +1257,11 @@ export class SonkoCourt3D {
     }
 
     // 4. 3D Aiming Arc + Landing Ring
-    this.aimGroup.visible = state.showAimArc;
-    if (state.showAimArc) {
+    const previewMode: LandingPreviewMode = state.aimPreviewMode ?? 'full';
+    const arcFraction = Math.max(0, Math.min(1, state.aimArcFraction ?? (previewMode === 'full' ? 1 : previewMode === 'partial' ? 0.45 : 0)));
+    const showAimVisual = state.showAimArc && !(previewMode === 'none' && arcFraction <= 0);
+    this.aimGroup.visible = showAimVisual;
+    if (showAimVisual) {
       if (
         !this.lastAimValid ||
         state.aimStartNx !== this.lastAimStartNx ||
@@ -1258,7 +1270,9 @@ export class SonkoCourt3D {
         state.aimLandNy !== this.lastAimLandNy ||
         state.windX !== this.lastAimWindX ||
         state.isClaimAim !== this.lastAimClaim ||
-        this.activePlace !== this.lastAimPlace
+        this.activePlace !== this.lastAimPlace ||
+        previewMode !== this.lastAimPreviewMode ||
+        arcFraction !== this.lastAimArcFraction
       ) {
         this.lastAimValid = true;
         this.lastAimStartNx = state.aimStartNx;
@@ -1268,6 +1282,8 @@ export class SonkoCourt3D {
         this.lastAimWindX = state.windX;
         this.lastAimClaim = state.isClaimAim;
         this.lastAimPlace = this.activePlace;
+        this.lastAimPreviewMode = previewMode;
+        this.lastAimArcFraction = arcFraction;
         this.aimArcRecomputes++;
 
         const startW = courtNormalizedToWorld(state.aimStartNx, state.aimStartNy);
@@ -1279,26 +1295,50 @@ export class SonkoCourt3D {
         const peakHeight = 0.55 + dist * 0.28;
         const windWorldX = state.windX * 0.25 * COURT_WORLD_WIDTH;
 
+        const visibleBeads =
+          previewMode === 'full'
+            ? AIM_ARC_SEGMENTS
+            : Math.max(1, Math.round(AIM_ARC_SEGMENTS * arcFraction));
+
         for (let i = 0; i < AIM_ARC_SEGMENTS; i++) {
+          const bead = this.aimBeads[i];
+          if (i >= visibleBeads) {
+            bead.visible = false;
+            continue;
+          }
+          bead.visible = true;
           const u = (i + 1) / (AIM_ARC_SEGMENTS + 1);
           const px = THREE.MathUtils.lerp(startW.x, landW.x, u) + windWorldX * u * u;
           const pz = THREE.MathUtils.lerp(startW.z, landW.z, u);
           const py = THREE.MathUtils.lerp(startGy, endGy, u) + Math.sin(u * Math.PI) * peakHeight;
-          this.aimBeads[i].position.set(px, py, pz);
+          bead.position.set(px, py, pz);
+          if (previewMode === 'full') {
+            bead.scale.setScalar(1);
+          } else {
+            const taper = i >= visibleBeads - 2 ? 0.65 : 0.92;
+            bead.scale.setScalar(taper);
+          }
         }
 
-        const ringX = landW.x + windWorldX;
-        const ringZ = landW.z;
-        const ringGy = groundHeightAt(ringX, ringZ) + 0.022;
-        this.targetRingMesh.position.set(ringX, ringGy, ringZ);
-        this.targetRingInnerMesh.position.set(ringX, ringGy + 0.002, ringZ);
+        const showRing = previewMode === 'full';
+        this.targetRingMesh.visible = showRing;
+        this.targetRingInnerMesh.visible = showRing;
+        if (showRing) {
+          const ringX = landW.x + windWorldX;
+          const ringZ = landW.z;
+          const ringGy = groundHeightAt(ringX, ringZ) + 0.022;
+          this.targetRingMesh.position.set(ringX, ringGy, ringZ);
+          this.targetRingInnerMesh.position.set(ringX, ringGy + 0.002, ringZ);
 
-        const ringCol = state.isClaimAim ? '#34D399' : '#FBBF24';
-        (this.targetRingMesh.material as THREE.MeshBasicMaterial).color.set(ringCol);
+          const ringCol = state.isClaimAim ? '#34D399' : '#FBBF24';
+          (this.targetRingMesh.material as THREE.MeshBasicMaterial).color.set(ringCol);
+        }
       }
 
-      const pulse = 0.94 + Math.sin(elapsed * 6.0) * 0.08;
-      this.targetRingMesh.scale.setScalar(pulse);
+      if (this.targetRingMesh.visible) {
+        const pulse = 0.94 + Math.sin(elapsed * 6.0) * 0.08;
+        this.targetRingMesh.scale.setScalar(pulse);
+      }
     } else {
       this.lastAimValid = false;
     }

@@ -12,6 +12,7 @@ import {
   writeBuiltInAppearance,
 } from '../game/modelPersistence';
 import {
+  ChallengeModifiers,
   CourtVenueId,
   Difficulty,
   HudSnapshot,
@@ -396,7 +397,7 @@ export interface UgandanCompoundController {
       won: boolean,
       humanStats: PlayerState,
       venue: CourtVenueId,
-      meta?: { mode: PlayMode; difficulty: Difficulty }
+      meta?: { mode: PlayMode; difficulty: Difficulty; modifiers: ChallengeModifiers }
     ) => void
   ) => void;
   exportGLB: () => Promise<Blob>;
@@ -431,7 +432,7 @@ export interface MountCompoundOptions {
     won: boolean,
     humanStats: PlayerState,
     venue: CourtVenueId,
-    meta?: { mode: PlayMode; difficulty: Difficulty }
+    meta?: { mode: PlayMode; difficulty: Difficulty; modifiers: ChallengeModifiers }
   ) => void;
   onArrivalStateChange?: (playing: boolean) => void;
   onLoadProgress?: (info: SceneLoadProgress) => void;
@@ -962,6 +963,7 @@ export function mountUgandanCompoundScene(
   let lastSyncPlace: WorldPlaceId | '' = '';
   let lastSyncIsLobby: boolean | null = null;
   let lastSyncDaylight: DaylightPreset | '' = '';
+  let lastSyncForcedNight = false;
 
   const resolveAtmosphereKey = (): AtmosphereKey => {
     const venue = engine.getActiveVenue();
@@ -969,10 +971,15 @@ export function mountUgandanCompoundScene(
     const isEntebbe = venue === 'entebbe_sand' || currentWorldPlace === 'entebbe_lakeside';
     const isSchoolyard = currentWorldPlace === 'primary_schoolyard';
     const isLobby = engine.getScreen() === 'TITLE_MENU';
+    const forcedNight = engine.isNightForced();
     lastSyncVenue = venue;
     lastSyncPlace = currentWorldPlace;
     lastSyncIsLobby = isLobby;
     lastSyncDaylight = daylightOverride;
+    lastSyncForcedNight = forcedNight;
+    if (forcedNight) {
+      return 'night';
+    }
     return daylightOverride === 'auto'
       ? isNdere
         ? 'night'
@@ -1845,6 +1852,7 @@ export function mountUgandanCompoundScene(
       currentWorldPlace !== lastSyncPlace ||
       isLobbyScreen !== lastSyncIsLobby ||
       daylightOverride !== lastSyncDaylight ||
+      engine.isNightForced() !== lastSyncForcedNight ||
       smoothedSkyDimming !== lastAtmoDim ||
       smoothedMistIntensity !== lastAtmoMist ||
       smoothedRainIntensity !== lastAtmoRain ||

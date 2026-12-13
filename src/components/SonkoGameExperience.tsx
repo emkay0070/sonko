@@ -22,7 +22,9 @@ import {
   ShoppingBag,
   Wind,
   Globe,
+  Heart,
   Target,
+  Timer,
   Trophy,
 } from 'lucide-react';
 import { AchievementsModal, AchievementGlyph } from './AchievementsModal';
@@ -112,6 +114,14 @@ import {
   SonkoSettings,
 } from '../game/settings';
 import {
+  countActiveModifiers,
+  createDefaultModifiers,
+  getActiveModifierSpecs,
+} from '../game/difficulty';
+import { getDifficultyLabel } from '../game/matchLabels';
+import {
+  ChallengeModifierId,
+  ChallengeModifiers,
   CourtSize,
   CourtVenueId,
   Difficulty,
@@ -131,6 +141,7 @@ const INITIAL_HUD: HudSnapshot = {
   screen: 'TITLE_MENU',
   mode: 'VS_BOT',
   difficulty: 'NORMAL',
+  challengeModifiers: createDefaultModifiers(),
   courtSize: 10,
   venue: 'kampala_murram',
   windX: 0,
@@ -158,6 +169,8 @@ const INITIAL_HUD: HudSnapshot = {
       perfectTosses: 0,
       fouls: 0,
       roundsCleared: 0,
+      lives: 0,
+      maxLives: 0,
     },
     {
       id: 1,
@@ -177,15 +190,28 @@ const INITIAL_HUD: HudSnapshot = {
       perfectTosses: 0,
       fouls: 0,
       roundsCleared: 0,
+      lives: 0,
+      maxLives: 0,
     },
   ],
   teamScores: [0, 0],
   teamTargets: [1, 1],
+  teamLives: [0, 0],
+  livesEnabled: false,
+  maxLives: 0,
   phase: 'TOSS_AIM',
   balance: 100,
   balanceSway: 0,
   isBalancingOneFoot: false,
   hopNextStepLabel: null,
+  hopTimerRemaining: null,
+  hopTimerMax: null,
+  scoopCheckActive: false,
+  scoopGaugePos: 0.5,
+  scoopSweetCenter: 0.5,
+  scoopSweetWidth: 0.36,
+  scoopAttemptsLeft: 0,
+  landingPreviewMode: 'full',
   aimPower: 0.06,
   isCharging: false,
   statusBanner: 'Hold Click or Space — Release inside Square 1',
@@ -241,11 +267,25 @@ export function SonkoGameExperience() {
   hudScreenRef.current = hud.screen;
   const [selectedMode, setSelectedMode] = useState<PlayMode>('VS_BOT');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('NORMAL');
+  const [selectedModifiers, setSelectedModifiers] = useState<ChallengeModifiers>(() =>
+    createDefaultModifiers()
+  );
   const [selectedCourtSize, setSelectedCourtSize] = useState<CourtSize>(10);
   const [selectedPlace, setSelectedPlace] = useState<WorldPlaceId>('kampala_compound');
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodPreset>('auto');
   const [selectedWeatherMode, setSelectedWeatherMode] = useState<WeatherMode>('auto');
   const [selectedVenue, setSelectedVenue] = useState<CourtVenueId>('kampala_murram');
+
+  const handleToggleModifier = useCallback((id: ChallengeModifierId) => {
+    setSelectedModifiers((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  }, []);
+
+  const handleClearModifiers = useCallback(() => {
+    setSelectedModifiers(createDefaultModifiers());
+  }, []);
   const [settings, setSettings] = useState<SonkoSettings>(() => loadSettings());
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -598,13 +638,19 @@ export function SonkoGameExperience() {
       won: boolean,
       humanStats: PlayerState,
       venue: CourtVenueId,
-      meta?: { mode: PlayMode; difficulty: Difficulty }
+      meta?: { mode: PlayMode; difficulty: Difficulty; modifiers: ChallengeModifiers }
     ) => {
       const isCleanWin = won && humanStats.fouls === 0;
       const isHardWin =
         won &&
-        meta?.difficulty === 'HARD' &&
+        (meta?.difficulty === 'HARD' || meta?.difficulty === 'MASTER') &&
         (meta.mode === 'VS_BOT' || meta.mode === 'TEAM_2V2');
+      const isMasterWin =
+        won &&
+        meta?.difficulty === 'MASTER' &&
+        (meta.mode === 'VS_BOT' || meta.mode === 'TEAM_2V2');
+      const isModifierWin =
+        won && countActiveModifiers(meta?.modifiers ?? createDefaultModifiers()) > 0;
       const isOnlineWin = won && meta?.mode === 'ONLINE_1V1';
       const matchId =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -655,6 +701,8 @@ export function SonkoGameExperience() {
               bestStreak: Math.max(prev.stats.bestStreak, humanStats.bestStreak),
               cleanMatchesWon: prev.stats.cleanMatchesWon + (isCleanWin ? 1 : 0),
               hardWins: prev.stats.hardWins + (isHardWin ? 1 : 0),
+              masterWins: prev.stats.masterWins + (isMasterWin ? 1 : 0),
+              modifierWins: prev.stats.modifierWins + (isModifierWin ? 1 : 0),
               onlineWins: prev.stats.onlineWins + (isOnlineWin ? 1 : 0),
             },
           };
@@ -947,10 +995,11 @@ export function SonkoGameExperience() {
       mode,
       selectedDifficulty,
       selectedCourtSize,
-      selectedVenue
+      selectedVenue,
+      selectedModifiers
     );
     compoundRef.current?.setCameraPreset(cam);
-  }, [selectedMode, selectedDifficulty, selectedCourtSize, selectedVenue]);
+  }, [selectedMode, selectedDifficulty, selectedCourtSize, selectedVenue, selectedModifiers]);
 
   const handleStartTourStop = useCallback(
     (venueId: CourtVenueId) => {
@@ -961,10 +1010,16 @@ export function SonkoGameExperience() {
       setRoamPlayingMode(false);
       const cam = settingsRef.current.defaultCamera;
       setMatchCamera(cam);
-      compoundRef.current?.startGame('VS_BOT', selectedDifficulty, selectedCourtSize, venueId);
+      compoundRef.current?.startGame(
+        'VS_BOT',
+        selectedDifficulty,
+        selectedCourtSize,
+        venueId,
+        selectedModifiers
+      );
       compoundRef.current?.setCameraPreset(cam);
     },
-    [handleSelectVenue, selectedDifficulty, selectedCourtSize]
+    [handleSelectVenue, selectedDifficulty, selectedCourtSize, selectedModifiers]
   );
 
   const handleOpenOnlineLobby = useCallback(() => {
@@ -1034,10 +1089,12 @@ export function SonkoGameExperience() {
           primaryColor: progression.avatar.primaryColor,
           accentColor: progression.avatar.accentColor,
         },
-        isPublic
+        isPublic,
+        selectedDifficulty,
+        selectedModifiers
       );
     },
-    [onlineName, selectedCourtSize, selectedVenue, progression]
+    [onlineName, selectedCourtSize, selectedVenue, progression, selectedDifficulty, selectedModifiers]
   );
 
   const handleJoinOnlineRoom = useCallback(
@@ -1320,7 +1377,9 @@ export function SonkoGameExperience() {
     hud.screen === 'TITLE_MENU'
       ? characterPose
       : hud.screen === 'GAME_OVER'
-        ? 'victory'
+        ? hud.mode === 'SOLO' && hud.winnerTeamId !== 0
+          ? 'idle'
+          : 'victory'
         : hud.screen === 'PLAYING'
           ? hud.phase === 'ROUND_CLEAR' || hud.phase === 'TURN_HOME'
             ? 'landing'
@@ -1651,6 +1710,8 @@ export function SonkoGameExperience() {
               selectedMode={selectedMode}
               onSelectMode={setSelectedMode}
               selectedCourtSize={selectedCourtSize}
+              selectedDifficulty={selectedDifficulty}
+              selectedModifiers={selectedModifiers}
               progression={progression}
               dailyMission={progression.dailyMission}
               missionRerollAvailable={missionRerollAvailable}
@@ -1678,6 +1739,8 @@ export function SonkoGameExperience() {
               onSelectMode={setSelectedMode}
               selectedDifficulty={selectedDifficulty}
               onSelectDifficulty={setSelectedDifficulty}
+              selectedModifiers={selectedModifiers}
+              onToggleModifier={handleToggleModifier}
               selectedCourtSize={selectedCourtSize}
               onSelectCourtSize={setSelectedCourtSize}
               selectedPlace={selectedPlace}
@@ -1719,7 +1782,8 @@ export function SonkoGameExperience() {
                   mode,
                   selectedDifficulty,
                   selectedCourtSize,
-                  selectedVenue
+                  selectedVenue,
+                  selectedModifiers
                 );
                 compoundRef.current?.setCameraPreset(cam);
               }}
@@ -1978,6 +2042,25 @@ export function SonkoGameExperience() {
                               <span>{teamHouses}</span>
                             </span>
                           )}
+                          {hud.livesEnabled && hud.maxLives > 0 && (
+                            <span
+                              className="inline-flex items-center gap-0.5 ml-0.5"
+                              aria-label={`${hud.teamLives[teamId]} lives left`}
+                            >
+                              {Array.from({ length: hud.maxLives }).map((_, lifeIdx) => {
+                                const alive = lifeIdx < (hud.teamLives[teamId] ?? 0);
+                                return (
+                                  <Heart
+                                    key={lifeIdx}
+                                    className={`w-2.5 h-2.5 ${
+                                      alive ? 'text-rose-400 fill-rose-400' : 'text-white/20'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                );
+                              })}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div
@@ -2024,6 +2107,25 @@ export function SonkoGameExperience() {
                             <span className="inline-flex items-center gap-0.5 text-amber-300">
                               <Home className="w-2.5 h-2.5" aria-hidden="true" />
                               <span>{p.housesOwned.length}</span>
+                            </span>
+                          )}
+                          {hud.livesEnabled && hud.maxLives > 0 && (
+                            <span
+                              className="inline-flex items-center gap-0.5 ml-0.5"
+                              aria-label={`${p.lives} lives left`}
+                            >
+                              {Array.from({ length: hud.maxLives }).map((_, lifeIdx) => {
+                                const alive = lifeIdx < p.lives;
+                                return (
+                                  <Heart
+                                    key={lifeIdx}
+                                    className={`w-2.5 h-2.5 ${
+                                      alive ? 'text-rose-400 fill-rose-400' : 'text-white/20'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                );
+                              })}
                             </span>
                           )}
                         </div>
@@ -2168,6 +2270,74 @@ export function SonkoGameExperience() {
             </div>
           </div>
 
+          {/* Contextual Timed Hopping & Timed Stone Scoop Bars (local turn only) */}
+          {isLocalTurn && !arrivalPlaying && ((hud.hopTimerRemaining !== null && hud.hopTimerMax && hud.hopTimerMax > 0) || (hud.phase === 'PICKUP_STONE' && hud.scoopCheckActive)) && (
+            <div className="mx-auto flex flex-col items-center gap-2 max-w-sm w-full px-2">
+              {hud.hopTimerRemaining !== null && hud.hopTimerMax && hud.hopTimerMax > 0 && (
+                <div className={`w-full ${UI_SURFACE.hudGlass} border border-amber-400/45 rounded-2xl px-3.5 py-2 flex items-center gap-3 shadow-lg`}>
+                  <Timer className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                  <span className="text-[11px] font-semibold text-[#FAF3E8] whitespace-nowrap">
+                    Hop Timer
+                  </span>
+                  <div className="flex-1 h-2 bg-black/55 rounded-full overflow-hidden border border-white/15">
+                    <div
+                      className="h-full transition-[width] duration-75"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, (hud.hopTimerRemaining / hud.hopTimerMax) * 100))}%`,
+                        backgroundColor:
+                          hud.hopTimerRemaining / hud.hopTimerMax < 0.35 ? '#F87171' : '#FBBF24',
+                      }}
+                    />
+                  </div>
+                  <span
+                    className={`font-mono-num tabular-nums text-xs font-bold w-10 text-right ${
+                      hud.hopTimerRemaining / hud.hopTimerMax < 0.35 ? 'text-red-300' : 'text-amber-200'
+                    }`}
+                  >
+                    {hud.hopTimerRemaining.toFixed(1)}s
+                  </span>
+                </div>
+              )}
+
+              {hud.phase === 'PICKUP_STONE' && hud.scoopCheckActive && (
+                <div className={`pointer-events-auto w-full ${UI_SURFACE.hudGlass} border border-emerald-400/55 rounded-2xl px-4 py-2.5 flex flex-col gap-2 shadow-xl`}>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-emerald-300">
+                      Timed Stone Scoop · Press Space / E / Click
+                    </span>
+                    <span className="font-mono-num tabular-nums text-[#E5D3BE]/80">
+                      {hud.scoopAttemptsLeft} {hud.scoopAttemptsLeft === 1 ? 'try' : 'tries'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <div className="relative flex-1 h-4 bg-black/65 rounded-lg overflow-hidden border border-white/15">
+                      <div
+                        className="absolute inset-y-0 bg-emerald-400/45 border-x border-emerald-300"
+                        style={{
+                          left: `${Math.max(0, (hud.scoopSweetCenter - hud.scoopSweetWidth / 2) * 100)}%`,
+                          width: `${Math.min(100, hud.scoopSweetWidth * 100)}%`,
+                        }}
+                      />
+                      <div
+                        className="absolute inset-y-0 w-1.5 -ml-0.75 bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]"
+                        style={{
+                          left: `${Math.max(0, Math.min(100, hud.scoopGaugePos * 100))}%`,
+                        }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => compoundRef.current?.triggerAction()}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${UI_CONTROL.amberAction}`}
+                    >
+                      Scoop!
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Desktop Slim Camera Switcher & Toss Power Bar (hidden on small screens where virtual controller handles power/aim) */}
           <div className="hidden lg:flex items-end justify-between gap-4">
             {settings.touchControlsMode === 'always' && isLocalTurn && !arrivalPlaying ? (
@@ -2289,6 +2459,12 @@ export function SonkoGameExperience() {
                       : hud.mode === 'ONLINE_1V1'
                         ? `Online Room ${hud.onlineRoomCode ?? ''}`
                         : '2-Player Courtyard Match'}{' '}
+                · {getDifficultyLabel(hud.difficulty)}
+                {countActiveModifiers(hud.challengeModifiers) > 0
+                  ? ` · ${getActiveModifierSpecs(hud.challengeModifiers)
+                      .map((m) => m.shortLabel)
+                      .join(' · ')}`
+                  : ''}{' '}
                 · Turn {hud.turnCount}
               </p>
             </div>
@@ -2449,7 +2625,32 @@ export function SonkoGameExperience() {
                   <span>Houses +{hud.lastMatchReward.housesCowries}</span>
                   <span aria-hidden="true">·</span>
                   <span>Bonus +{hud.lastMatchReward.winBonusCowries}</span>
+                  {(hud.lastMatchReward.difficultyMultiplier ?? 1) > 1 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-amber-300">
+                        {getDifficultyLabel(hud.difficulty)} {hud.lastMatchReward.difficultyMultiplier}x
+                      </span>
+                    </>
+                  )}
+                  {(hud.lastMatchReward.modifierBonusMultiplier ?? 1) > 1 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-amber-300">
+                        {hud.lastMatchReward.activeModifierCount ?? 0} Mods{' '}
+                        {hud.lastMatchReward.modifierBonusMultiplier}x
+                      </span>
+                    </>
+                  )}
                 </div>
+                {countActiveModifiers(hud.challengeModifiers) > 0 && (
+                  <div className="text-[11px] text-[#E5D3BE]/65 font-sans">
+                    Active Rules: {getDifficultyLabel(hud.difficulty)} ·{' '}
+                    {getActiveModifierSpecs(hud.challengeModifiers)
+                      .map((m) => m.shortLabel)
+                      .join(' · ')}
+                  </div>
+                )}
 
                 {hud.lastMatchReward.totalEarned > 0 && currentMatchId && (
                   <div className="pt-1 border-t border-white/10 flex flex-col gap-1.5">
@@ -2591,6 +2792,9 @@ export function SonkoGameExperience() {
           onSelectMode={setSelectedMode}
           selectedDifficulty={selectedDifficulty}
           onSelectDifficulty={setSelectedDifficulty}
+          selectedModifiers={selectedModifiers}
+          onToggleModifier={handleToggleModifier}
+          onClearModifiers={handleClearModifiers}
           selectedCourtSize={selectedCourtSize}
           onSelectCourtSize={setSelectedCourtSize}
           selectedPlace={selectedPlace}
@@ -2612,9 +2816,12 @@ export function SonkoGameExperience() {
           selectedVenue={selectedVenue}
           selectedCourtSize={selectedCourtSize}
           selectedDifficulty={selectedDifficulty}
+          selectedModifiers={selectedModifiers}
           onSelectVenue={handleSelectVenue}
           onSelectCourtSize={setSelectedCourtSize}
           onSelectDifficulty={setSelectedDifficulty}
+          onToggleModifier={handleToggleModifier}
+          onClearModifiers={handleClearModifiers}
           onStartTourStop={handleStartTourStop}
           onClose={() => setTourOpen(false)}
         />
@@ -2698,6 +2905,10 @@ export function SonkoGameExperience() {
           onPlayerNameChange={setOnlineName}
           selectedCourtSize={selectedCourtSize}
           selectedVenue={selectedVenue}
+          selectedDifficulty={selectedDifficulty}
+          onSelectDifficulty={setSelectedDifficulty}
+          selectedModifiers={selectedModifiers}
+          onToggleModifier={handleToggleModifier}
           initialJoinCode={inviteJoinCode}
           activeRoom={onlineRoom}
           yourSlot={onlineSlot}

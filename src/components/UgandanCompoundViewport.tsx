@@ -26,6 +26,7 @@ import { AvatarCustomization, WorldPlaceId } from '../game/progression';
 import { sonkoVoice } from '../game/voiceEngine';
 import { ChildStyle } from '../scene3d/characters';
 import {
+  ChallengeModifiers,
   CourtSize,
   CourtVenueId,
   Difficulty,
@@ -74,7 +75,13 @@ export type {
 };
 
 export interface UgandanCompoundHandle {
-  startGame: (mode: PlayMode, difficulty: Difficulty, courtSize: CourtSize, venue?: CourtVenueId) => void;
+  startGame: (
+    mode: PlayMode,
+    difficulty: Difficulty,
+    courtSize: CourtSize,
+    venue?: CourtVenueId,
+    modifiers?: Partial<ChallengeModifiers>
+  ) => void;
   startOnlineGame: (room: OnlineRoomState, localSlot: 0 | 1) => void;
   pauseGame: () => void;
   resumeGame: () => void;
@@ -128,7 +135,7 @@ interface UgandanCompoundViewportProps {
     won: boolean,
     humanStats: PlayerState,
     venue: CourtVenueId,
-    meta?: { mode: PlayMode; difficulty: Difficulty }
+    meta?: { mode: PlayMode; difficulty: Difficulty; modifiers: ChallengeModifiers }
   ) => void;
   onLoadProgress?: (info: SceneLoadProgress) => void;
   onReady?: () => void;
@@ -420,10 +427,11 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
     }, [speechState]);
 
     useImperativeHandle(ref, () => ({
-      startGame: (mode, difficulty, courtSize, venue) => {
+      startGame: (mode, difficulty, courtSize, venue, modifiers) => {
         controllerRef.current?.engine.startGame(mode, difficulty, courtSize, venue, {
           period: daylightProp ?? daylight,
           weatherMode: weatherModeProp ?? weatherMode,
+          modifiers,
         });
       },
       startOnlineGame: (room, localSlot) => {

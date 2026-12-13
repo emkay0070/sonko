@@ -2,7 +2,21 @@ export type GameScreen = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'ROUND_SUMMARY' |
 
 export type PlayMode = 'SOLO' | 'VS_BOT' | 'TWO_PLAYER' | 'TEAM_2V2' | 'ONLINE_1V1';
 
-export type Difficulty = 'EASY' | 'NORMAL' | 'HARD';
+export type Difficulty = 'EASY' | 'NORMAL' | 'HARD' | 'MASTER';
+
+export type ChallengeModifierId =
+  | 'no_reticle'
+  | 'three_lives'
+  | 'strong_winds'
+  | 'strict_chalk'
+  | 'unstable_balance'
+  | 'timed_hopping'
+  | 'difficult_scoop'
+  | 'storm_night';
+
+export type ChallengeModifiers = Record<ChallengeModifierId, boolean>;
+
+export type LandingPreviewMode = 'full' | 'partial' | 'none';
 
 export type CourtSize = 5 | 10;
 
@@ -87,6 +101,8 @@ export interface PlayerState {
   perfectTosses: number;
   fouls: number;
   roundsCleared: number;
+  lives: number;
+  maxLives: number;
 }
 
 export interface MatchRewardSummary {
@@ -96,6 +112,9 @@ export interface MatchRewardSummary {
   housesCowries: number;
   winBonusCowries: number;
   venueMultiplier: number;
+  difficultyMultiplier?: number;
+  modifierBonusMultiplier?: number;
+  activeModifierCount?: number;
   totalEarned: number;
 }
 
@@ -123,6 +142,7 @@ export interface HudSnapshot {
   screen: GameScreen;
   mode: PlayMode;
   difficulty: Difficulty;
+  challengeModifiers: ChallengeModifiers;
   courtSize: CourtSize;
   venue: CourtVenueId;
   weatherCondition: WeatherCondition;
@@ -134,11 +154,22 @@ export interface HudSnapshot {
   players: PlayerState[];
   teamScores: [number, number];
   teamTargets: [number, number];
+  teamLives: [number, number];
+  livesEnabled: boolean;
+  maxLives: number;
   phase: TurnPhase;
   balance: number; // 0..100
   balanceSway: number; // -1.05..1.05
   isBalancingOneFoot: boolean;
   hopNextStepLabel: 'Hop' | 'Land 2-Feet' | 'Leap' | 'Scoop' | null;
+  hopTimerRemaining: number | null;
+  hopTimerMax: number | null;
+  scoopCheckActive: boolean;
+  scoopGaugePos: number;
+  scoopSweetCenter: number;
+  scoopSweetWidth: number;
+  scoopAttemptsLeft: number;
+  landingPreviewMode: LandingPreviewMode;
   aimPower: number; // 0..1
   isCharging: boolean;
   statusBanner: string;

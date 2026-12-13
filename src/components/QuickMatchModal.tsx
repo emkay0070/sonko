@@ -1,10 +1,17 @@
 import React from 'react';
-import { CloudRain, MapPin, Play, Sun } from 'lucide-react';
+import { CloudRain, MapPin, Play, ShieldAlert, Sun } from 'lucide-react';
+import {
+  CHALLENGE_MODIFIER_ORDER,
+  CHALLENGE_MODIFIER_SPECS,
+  countActiveModifiers,
+  DIFFICULTY_PROFILES,
+} from '../game/difficulty';
 import {
   COURT_SIZE_SECTION_LABEL,
   DIFFICULTY_ORDER,
   DIFFICULTY_SECTION_LABEL,
   getCourtSizeLabel,
+  getDifficultyDescription,
   getDifficultyLabel,
   PLAY_MODE_LABELS,
   QUICK_MATCH_MODE_ORDER,
@@ -12,7 +19,14 @@ import {
 import { PeriodPreset } from '../game/settings';
 import { getVenueSpec, ProgressionData, WORLD_PLACES, WorldPlaceId } from '../game/progression';
 import { getWorldPlaceImage } from '../game/worldMedia';
-import { CourtSize, Difficulty, PlayMode, WeatherMode } from '../game/types';
+import {
+  ChallengeModifierId,
+  ChallengeModifiers,
+  CourtSize,
+  Difficulty,
+  PlayMode,
+  WeatherMode,
+} from '../game/types';
 import { WEATHER_MODE_OPTIONS } from '../game/weather';
 import {
   GameModeCard,
@@ -21,7 +35,10 @@ import {
   ModalShell,
   SectionHeader,
   SegmentedControl,
+  UI_BORDER,
   UI_CONTROL,
+  UI_SURFACE,
+  UI_TEXT,
   WorldCard,
 } from './ui';
 
@@ -30,6 +47,9 @@ interface QuickMatchModalProps {
   onSelectMode: (mode: PlayMode) => void;
   selectedDifficulty: Difficulty;
   onSelectDifficulty: (diff: Difficulty) => void;
+  selectedModifiers: ChallengeModifiers;
+  onToggleModifier: (id: ChallengeModifierId) => void;
+  onClearModifiers: () => void;
   selectedCourtSize: CourtSize;
   onSelectCourtSize: (size: CourtSize) => void;
   selectedPlace: WorldPlaceId;
@@ -58,6 +78,9 @@ export function QuickMatchModal({
   onSelectMode,
   selectedDifficulty,
   onSelectDifficulty,
+  selectedModifiers,
+  onToggleModifier,
+  onClearModifiers,
   selectedCourtSize,
   onSelectCourtSize,
   selectedPlace,
@@ -72,6 +95,13 @@ export function QuickMatchModal({
 }: QuickMatchModalProps) {
   const activeMode: Exclude<PlayMode, 'ONLINE_1V1'> =
     selectedMode === 'ONLINE_1V1' ? 'VS_BOT' : selectedMode;
+  const activeModCount = countActiveModifiers(selectedModifiers);
+  const diffMult = DIFFICULTY_PROFILES[selectedDifficulty].cowrieMultiplier;
+  const bonusPct = CHALLENGE_MODIFIER_ORDER.reduce(
+    (sum, id) => sum + (selectedModifiers[id] ? CHALLENGE_MODIFIER_SPECS[id].cowrieBonusPct : 0),
+    0
+  );
+  const modMult = Number((1 + Math.min(1.0, bonusPct / 100)).toFixed(2));
 
   return (
     <ModalShell
@@ -82,7 +112,7 @@ export function QuickMatchModal({
       {/* Header */}
       <ModalHeader
         title="Quick Match"
-        subtitle="Choose mode, courtyard place, time of day, and chalk layout"
+        subtitle="Choose mode, courtyard place, difficulty, and challenge modifiers"
         onClose={onClose}
         closeAriaLabel="Close Quick Match"
       />
@@ -185,9 +215,9 @@ export function QuickMatchModal({
             />
           </div>
 
-          {/* Court & AI Difficulty */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+          {/* Court & Gameplay Difficulty (applies across all modes) */}
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
+            <div className="sm:col-span-2">
               <SectionHeader title={COURT_SIZE_SECTION_LABEL} className="mb-2" />
               <SegmentedControl
                 options={([10, 5] as const).map((id) => ({
@@ -203,22 +233,91 @@ export function QuickMatchModal({
               />
             </div>
 
-            {(activeMode === 'VS_BOT' || activeMode === 'TEAM_2V2') && (
-              <div>
-                <SectionHeader title={DIFFICULTY_SECTION_LABEL} className="mb-2" />
-                <SegmentedControl
-                  options={DIFFICULTY_ORDER.map((diff) => ({
-                    id: diff,
-                    label: getDifficultyLabel(diff),
-                  }))}
-                  value={selectedDifficulty}
-                  onChange={onSelectDifficulty}
-                  ariaLabel={DIFFICULTY_SECTION_LABEL}
-                  variant="light"
-                  containerClassName="grid-cols-3 gap-1.5"
-                />
-              </div>
-            )}
+            <div className="sm:col-span-3">
+              <SectionHeader
+                title={DIFFICULTY_SECTION_LABEL}
+                rightSlot={
+                  <span className={`text-[11px] text-amber-300 ${UI_TEXT.monoNum}`}>
+                    {diffMult}x Cowries
+                  </span>
+                }
+                className="mb-2"
+              />
+              <SegmentedControl
+                options={DIFFICULTY_ORDER.map((diff) => ({
+                  id: diff,
+                  label: getDifficultyLabel(diff),
+                }))}
+                value={selectedDifficulty}
+                onChange={onSelectDifficulty}
+                ariaLabel={DIFFICULTY_SECTION_LABEL}
+                variant="light"
+                containerClassName="grid-cols-2 sm:grid-cols-4 gap-1.5"
+              />
+              <p className="mt-1.5 text-[11px] text-[#E5D3BE]/75">
+                {getDifficultyDescription(selectedDifficulty)}
+              </p>
+            </div>
+          </div>
+
+          {/* Challenge Modifiers */}
+          <div>
+            <SectionHeader
+              title="Challenge Modifiers"
+              icon={<ShieldAlert className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />}
+              rightSlot={
+                <div className="flex items-center gap-2.5 text-[11px]">
+                  <span className={`text-amber-300 font-semibold ${UI_TEXT.monoNum}`}>
+                    {activeModCount} Active · {modMult}x Bonus
+                  </span>
+                  {activeModCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onClearModifiers}
+                      className="text-[#E5D3BE]/75 hover:text-white underline underline-offset-2 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              }
+              className="mb-2.5"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {CHALLENGE_MODIFIER_ORDER.map((id) => {
+                const spec = CHALLENGE_MODIFIER_SPECS[id];
+                const active = Boolean(selectedModifiers[id]);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onToggleModifier(id)}
+                    className={`min-h-[44px] flex items-start justify-between gap-3 p-3 rounded-xl border text-left transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
+                      active
+                        ? 'bg-amber-500/18 border-amber-400/75 text-[#FAF3E8]'
+                        : `${UI_SURFACE.recessedSoft} ${UI_BORDER.subtle} text-[#E5D3BE]/85 hover:bg-white/[0.08]`
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#FAF3E8] flex items-center gap-2">
+                        <span>{spec.label}</span>
+                      </div>
+                      <p className="text-[11px] text-[#E5D3BE]/70 mt-0.5 leading-snug">
+                        {spec.description}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 text-[11px] font-bold ${UI_TEXT.monoNum} ${
+                        active ? 'text-amber-300' : 'text-[#E5D3BE]/55'
+                      }`}
+                    >
+                      +{spec.cowrieBonusPct}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

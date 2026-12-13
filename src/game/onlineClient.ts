@@ -1,4 +1,13 @@
-import { CourtSize, CourtVenueId, HairStyle, OutfitId, StencilId, StoneId } from './types';
+import {
+  ChallengeModifiers,
+  CourtSize,
+  CourtVenueId,
+  Difficulty,
+  HairStyle,
+  OutfitId,
+  StencilId,
+  StoneId,
+} from './types';
 
 export interface OnlinePlayerCosmetics {
   stoneId: StoneId;
@@ -23,6 +32,7 @@ export interface OnlineRoomPlayer {
   perfectTosses: number;
   fouls: number;
   roundsCleared: number;
+  lives: number;
 }
 
 export interface OnlineRoomState {
@@ -30,6 +40,8 @@ export interface OnlineRoomState {
   isPublic: boolean;
   courtSize: CourtSize;
   venue: CourtVenueId;
+  difficulty: Difficulty;
+  modifiers: ChallengeModifiers;
   status: 'WAITING' | 'PLAYING' | 'GAME_OVER';
   activeSlot: 0 | 1;
   turnCount: number;
@@ -181,7 +193,9 @@ export class SonkoOnlineClient {
     courtSize: CourtSize,
     venue: CourtVenueId,
     cosmetics: OnlinePlayerCosmetics,
-    isPublic = false
+    isPublic = false,
+    difficulty: Difficulty = 'NORMAL',
+    modifiers?: Partial<ChallengeModifiers>
   ) {
     this.activeName = playerName;
     this.activeCosmetics = cosmetics;
@@ -192,6 +206,8 @@ export class SonkoOnlineClient {
       playerName,
       courtSize,
       venue,
+      difficulty,
+      modifiers,
       cosmetics,
     });
   }

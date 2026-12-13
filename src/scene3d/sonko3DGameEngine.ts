@@ -13,6 +13,13 @@ import {
   evaluateStoneLanding,
   getSquareCenter,
 } from '../game/courtLayout';
+import {
+  createDefaultModifiers,
+  EffectiveGameplayRules,
+  resolveEffectiveGameplayRules,
+  sanitizeChallengeModifiers,
+  sanitizeDifficulty,
+} from '../game/difficulty';
 import { OnlinePlayerCosmetics, OnlineRoomState, sonkoOnline } from '../game/onlineClient';
 import {
   AvatarCustomization,
@@ -23,6 +30,7 @@ import {
 } from '../game/progression';
 import { PeriodPreset } from '../game/settings';
 import {
+  ChallengeModifiers,
   CourtSize,
   CourtSquare,
   CourtVenueId,
@@ -107,7 +115,8 @@ const SLOT_ORDER: ChildStyle[] = ['kato', 'namukasa', 'ssemakula', 'auma'];
 function createInitialPlayers(
   mode: PlayMode,
   outfitId: OutfitId,
-  avatar: AvatarCustomization
+  avatar: AvatarCustomization,
+  startingLives = 0
 ): PlayerState[] {
   const outfit = getOutfitSpec(outfitId);
   const p0Primary = avatar.primaryColor || outfit.primaryColor;
@@ -141,6 +150,8 @@ function createInitialPlayers(
     perfectTosses: 0,
     fouls: 0,
     roundsCleared: 0,
+    lives: startingLives,
+    maxLives: startingLives,
   });
 
   if (mode === 'SOLO') {
@@ -175,6 +186,12 @@ export class Sonko3DGameEngine {
   private screen: GameScreen = 'TITLE_MENU';
   private mode: PlayMode = 'VS_BOT';
   private difficulty: Difficulty = 'NORMAL';
+  private modifiers: ChallengeModifiers = createDefaultModifiers();
+  private rules: EffectiveGameplayRules = resolveEffectiveGameplayRules(
+    'NORMAL',
+    undefined,
+    'kampala_murram'
+  );
   private courtSize: CourtSize = 10;
   private venue: CourtVenueId = 'kampala_murram';
   private periodPreset: PeriodPreset = 'auto';
@@ -188,6 +205,7 @@ export class Sonko3DGameEngine {
   private players: PlayerState[];
   private teamTargets: [number, number] = [1, 1];
   private teamScores: [number, number] = [0, 0];
+  private teamLives: [number, number] = [0, 0];
   private phase: TurnPhase = 'TOSS_AIM';
   private turnCount = 1;
   private winnerTeamId: 0 | 1 | null = null;
@@ -229,7 +247,7 @@ export class Sonko3DGameEngine {
   private playerStance: 'TWO_FEET' | 'LEFT_FOOT' | 'RIGHT_FOOT' | 'BENDING' = 'TWO_FEET';
   private throwFollowTimer = 0;
 
-  // Hop tween state
+  // Hop tween state & timing penalties
   private hopAnimating = false;
   private hopFromX = 0.5;
   private hopFromY = 0.945;
@@ -243,6 +261,17 @@ export class Sonko3DGameEngine {
   private stepCountTotal = 0;
   private turnTimer = 0;
   private phaseTimer = 0;
+  private hopTimerRemaining: number | null = null;
+  private hopTimerMax: number | null = null;
+  private oneFootIdleTime = 0;
+
+  // Timed Stone Scoop challenge state
+  private scoopCheckActive = false;
+  private scoopGaugePos = 0.5;
+  private scoopGaugeDir: 1 | -1 = 1;
+  private scoopSweetCenter = 0.5;
+  private scoopSweetWidth = 0.34;
+  private scoopAttemptsLeft = 2;
 
   // Single-foot balance
   private balance = 100;
@@ -295,7 +324,7 @@ export class Sonko3DGameEngine {
       won: boolean,
       humanStats: PlayerState,
       venue: CourtVenueId,
-      meta?: { mode: PlayMode; difficulty: Difficulty }
+      meta?: { mode: PlayMode; difficulty: Difficulty; modifiers: ChallengeModifiers }
     ) => void
   ) {
     this.cosmetics = initialCosmetics;
@@ -304,6 +333,7 @@ export class Sonko3DGameEngine {
     this.squares = buildCourtSquares(this.courtSize);
     this.periodPreset = initialCosmetics.previewPeriod ?? 'auto';
     this.weatherMode = initialCosmetics.weatherMode ?? 'auto';
+    this.rules = resolveEffectiveGameplayRules(this.difficulty, this.modifiers, this.venue);
     this.applyPreviewWeatherState(this.weatherMode === 'random');
     this.players = createInitialPlayers('VS_BOT', initialCosmetics.equippedOutfit, initialCosmetics.avatar);
     this.subscribeOnlineEvents();
@@ -317,7 +347,7 @@ export class Sonko3DGameEngine {
       won: boolean,
       humanStats: PlayerState,
       venue: CourtVenueId,
-      meta?: { mode: PlayMode; difficulty: Difficulty }
+      meta?: { mode: PlayMode; difficulty: Difficulty; modifiers: ChallengeModifiers }
     ) => void
   ) {
     this.onHudChange = onHudChange;
@@ -453,6 +483,14 @@ export class Sonko3DGameEngine {
     return this.screen === 'TITLE_MENU' ? this.cosmetics.previewVenue : this.venue;
   }
 
+  public isNightForced(): boolean {
+    return this.screen !== 'TITLE_MENU' && this.rules.forceNight;
+  }
+
+  public getModifiers(): ChallengeModifiers {
+    return { ...this.modifiers };
+  }
+
   public getWindX(): number {
     return this.windX;
   }
@@ -520,20 +558,30 @@ export class Sonko3DGameEngine {
     difficulty: Difficulty,
     courtSize: CourtSize,
     venue: CourtVenueId = 'kampala_murram',
-    options?: { period?: PeriodPreset; weatherMode?: WeatherMode }
+    options?: {
+      period?: PeriodPreset;
+      weatherMode?: WeatherMode;
+      modifiers?: Partial<ChallengeModifiers>;
+    }
   ) {
     if (this.mode === 'ONLINE_1V1') {
       sonkoOnline.leaveRoom();
     }
     this.mode = mode;
-    this.difficulty = difficulty;
+    this.difficulty = sanitizeDifficulty(difficulty);
+    if (options?.modifiers !== undefined) {
+      this.modifiers = sanitizeChallengeModifiers(options.modifiers);
+    }
     this.courtSize = courtSize;
     this.venue = venue;
     if (options?.period) this.periodPreset = options.period;
     if (options?.weatherMode) this.weatherMode = options.weatherMode;
 
-    this.weatherCondition =
-      this.weatherMode === 'random'
+    this.rules = resolveEffectiveGameplayRules(this.difficulty, this.modifiers, venue);
+
+    this.weatherCondition = this.rules.forcedWeather
+      ? this.rules.forcedWeather
+      : this.weatherMode === 'random'
         ? rollRandomMatchWeather(this.periodPreset, venue)
         : this.weatherMode === 'auto'
           ? resolveWeatherFromPeriodAndVenue(this.periodPreset, venue)
@@ -548,11 +596,14 @@ export class Sonko3DGameEngine {
     this.squares = buildCourtSquares(courtSize);
     this.houses = {};
     this.activePlayerIndex = 0;
+    const startLives = this.rules.livesEnabled ? this.rules.maxLives : 0;
     this.players = createInitialPlayers(
       mode,
       this.cosmetics.equippedOutfit,
-      this.cosmetics.avatar
+      this.cosmetics.avatar,
+      startLives
     );
+    this.teamLives = [startLives, startLives];
     this.teamTargets = [1, 1];
     this.teamScores = [0, 0];
     this.turnCount = 1;
@@ -578,7 +629,8 @@ export class Sonko3DGameEngine {
 
   public startOnlineGame(room: OnlineRoomState, localSlot: 0 | 1) {
     this.mode = 'ONLINE_1V1';
-    this.difficulty = 'NORMAL';
+    this.difficulty = sanitizeDifficulty(room.difficulty);
+    this.modifiers = sanitizeChallengeModifiers(room.modifiers);
     this.onlineLocalSlot = localSlot;
     this.squares = buildCourtSquares(room.courtSize);
     this.syncFromOnlineRoom(room);
@@ -621,7 +673,9 @@ export class Sonko3DGameEngine {
       sonkoOnline.requestRematch();
       return;
     }
-    this.startGame(this.mode, this.difficulty, this.courtSize, this.venue);
+    this.startGame(this.mode, this.difficulty, this.courtSize, this.venue, {
+      modifiers: this.modifiers,
+    });
   }
 
   public returnToTitle() {
@@ -958,6 +1012,9 @@ export class Sonko3DGameEngine {
       windX: this.windX,
       isClaimAim: this.phase === 'CLAIM_AIM',
       weatherCondition: this.weatherCondition,
+      aimPreviewMode: this.rules.landingPreviewMode,
+      aimArcFraction: this.rules.previewArcFraction,
+      forceNight: this.isNightForced(),
     };
   }
 
@@ -1000,11 +1057,14 @@ export class Sonko3DGameEngine {
     if (this.screen === 'GAME_OVER') {
       const winTeam = this.winnerTeamId ?? 0;
       const curPl = this.players[this.activePlayerIndex];
+      const hasWinningRosterPlayer = this.players.some((pl) => pl.teamId === winTeam);
       const leadWinnerIdx =
-        curPl && curPl.teamId === winTeam
-          ? this.activePlayerIndex
-          : Math.max(0, this.players.findIndex((pl) => pl.teamId === winTeam));
-      const leadWinnerSlot = this.getSlotForPlayer(leadWinnerIdx);
+        hasWinningRosterPlayer
+          ? curPl && curPl.teamId === winTeam
+            ? this.activePlayerIndex
+            : Math.max(0, this.players.findIndex((pl) => pl.teamId === winTeam))
+          : -1;
+      const leadWinnerSlot = leadWinnerIdx >= 0 ? this.getSlotForPlayer(leadWinnerIdx) : null;
       const STAGE_X = 0.48;
       const STAGE_Z = 1.72;
       const SIDELINE_SPOTS: Record<ChildStyle, { x: number; z: number }> = {
@@ -1051,8 +1111,18 @@ export class Sonko3DGameEngine {
           worldZ: sp.z,
           zLift: 0,
           facingYaw: isWinningMate ? 0 : lookYaw,
-          mode: isWinningMate ? 'VICTORY_DANCE' : (emo.emoteMode ?? 'SIDELINE_IDLE'),
-          emotion: isWinningMate ? 'cheer' : (emo.emotion !== 'neutral' ? emo.emotion : 'happy'),
+          mode: isWinningMate
+            ? 'VICTORY_DANCE'
+            : !hasWinningRosterPlayer && playerForSlot
+              ? 'EMOTE_ANNOYED'
+              : (emo.emoteMode ?? 'SIDELINE_IDLE'),
+          emotion: isWinningMate
+            ? 'cheer'
+            : !hasWinningRosterPlayer && playerForSlot
+              ? 'annoyed'
+              : emo.emotion !== 'neutral'
+                ? emo.emotion
+                : 'happy',
           speechIntensity,
           speechState,
           hopProgress: 0,
@@ -1216,7 +1286,8 @@ export class Sonko3DGameEngine {
 
   private pushHud(force = false) {
     const now = performance.now();
-    if (!force && now - this.lastHudPushTime < 90) return;
+    const minInterval = this.scoopCheckActive || this.isCharging ? 28 : 90;
+    if (!force && now - this.lastHudPushTime < minInterval) return;
     this.lastHudPushTime = now;
     const isBalancingOneFoot =
       (this.phase === 'HOP_OUT' ||
@@ -1230,6 +1301,7 @@ export class Sonko3DGameEngine {
       screen: this.screen,
       mode: this.mode,
       difficulty: this.difficulty,
+      challengeModifiers: { ...this.modifiers },
       courtSize: this.courtSize,
       venue: this.venue,
       windX: this.windX,
@@ -1238,11 +1310,23 @@ export class Sonko3DGameEngine {
       players: this.players.map((pl) => ({ ...pl })),
       teamScores: [this.teamScores[0], this.teamScores[1]],
       teamTargets: [this.teamTargets[0], this.teamTargets[1]],
+      teamLives: [this.teamLives[0], this.teamLives[1]],
+      livesEnabled: this.rules.livesEnabled,
+      maxLives: this.rules.maxLives,
       phase: this.phase,
       balance: Math.round(this.balance),
       balanceSway: Number(this.balanceSway.toFixed(3)),
       isBalancingOneFoot,
       hopNextStepLabel: this.getHopNextStepLabel(),
+      hopTimerRemaining:
+        this.hopTimerRemaining !== null ? Number(Math.max(0, this.hopTimerRemaining).toFixed(2)) : null,
+      hopTimerMax: this.hopTimerMax,
+      scoopCheckActive: this.scoopCheckActive,
+      scoopGaugePos: Number(this.scoopGaugePos.toFixed(3)),
+      scoopSweetCenter: this.scoopSweetCenter,
+      scoopSweetWidth: this.scoopSweetWidth,
+      scoopAttemptsLeft: this.scoopAttemptsLeft,
+      landingPreviewMode: this.rules.landingPreviewMode,
       aimPower: this.aimPower,
       isCharging: this.isCharging,
       statusBanner: this.statusBanner,
@@ -1287,6 +1371,82 @@ export class Sonko3DGameEngine {
     };
   }
 
+  private estimateExpectedBounceSlide(targetSquareId: number): { dx: number; dy: number } {
+    const inPuddle = this.puddleSquares.includes(targetSquareId);
+    const baseRatio = inPuddle ? 0.22 : this.venue === 'entebbe_sand' ? 0.06 : 0.09;
+    const bounceVz = inPuddle ? 0.18 : this.venue === 'entebbe_sand' ? 0.14 : 0.22;
+    const slideRatio = Math.min(0.45, baseRatio * this.rules.bounceSlideMultiplier);
+    const bounceDur = (2 * bounceVz) / 2.6;
+    const flightTime = 0.56;
+    const targetSq = this.squares.find((sq) => sq.id === targetSquareId);
+    const center = targetSq ? getSquareCenter(targetSq) : { x: 0.5, y: 0.5 };
+    const vy = (center.y - this.playerY) / (flightTime * 1.025);
+    const vx = (center.x - this.playerX) / (flightTime * 1.025);
+    return {
+      dx: vx * slideRatio * bounceDur,
+      dy: vy * slideRatio * bounceDur,
+    };
+  }
+
+  private pickBotClaimTargetSquare(bot: PlayerState): CourtSquare | null {
+    const claimable = this.squares.filter((sq) => !sq.isHome && this.houses[sq.id] === undefined);
+    if (claimable.length === 0) return null;
+
+    const rivals = this.players.filter((pl) => pl.teamId !== bot.teamId);
+    const rivalTarget =
+      rivals.length > 0 ? Math.max(...rivals.map((r) => r.targetSquare)) : bot.targetSquare;
+
+    const scored = claimable.map((sq) => {
+      let score = 0;
+      // Single-foot squares act as rhythm chokepoints for opponents
+      if (!sq.isDouble) score += 38;
+      // Blocking squares at or just ahead of the rival's current target hurts most
+      if (sq.id >= rivalTarget) {
+        score += 24;
+        if (sq.id <= rivalTarget + 2) score += 18;
+      } else {
+        score += 4;
+      }
+      // Adjacent Houses create demanding multi-square jumps
+      const prevOwner = this.houses[sq.id - 1];
+      const nextOwner = this.houses[sq.id + 1];
+      if (prevOwner === bot.teamId || nextOwner === bot.teamId) {
+        score += 24;
+      }
+      // Prefer mid-court squares for safer blind throws (less extreme short/long variance)
+      score += (1 - Math.abs(sq.y + sq.h / 2 - 0.5)) * 8;
+      return { sq, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    const skill = this.rules.botClaimStrategySkill;
+    if (Math.random() <= skill) {
+      // High skill: select from top 1..2 best squares
+      const poolSize = skill >= 0.9 ? 1 : Math.min(2, scored.length);
+      return scored[Math.floor(Math.random() * poolSize)].sq;
+    }
+    return claimable[Math.floor(Math.random() * claimable.length)];
+  }
+
+  private resetStepHopTimer(isPickup = false) {
+    const p = this.players[this.activePlayerIndex];
+    const isRemote = this.mode === 'ONLINE_1V1' && this.activePlayerIndex !== this.onlineLocalSlot;
+    if (!p || p.isBot || isRemote) {
+      this.hopTimerMax = null;
+      this.hopTimerRemaining = null;
+      return;
+    }
+    const baseLimit = this.rules.hopTimeLimitSec;
+    if (baseLimit === null) {
+      this.hopTimerMax = null;
+      this.hopTimerRemaining = null;
+      return;
+    }
+    const limit = isPickup && this.scoopCheckActive ? Math.max(baseLimit, 3.0) : baseLimit;
+    this.hopTimerMax = limit;
+    this.hopTimerRemaining = limit;
+  }
+
   private resetTurnToBaseline(phase: TurnPhase) {
     const p = this.players[this.activePlayerIndex] ?? this.players[0];
     this.phase = phase;
@@ -1297,6 +1457,10 @@ export class Sonko3DGameEngine {
     this.playerStance = 'TWO_FEET';
     this.throwFollowTimer = 0;
     this.hopAnimating = false;
+    this.hopTimerMax = null;
+    this.hopTimerRemaining = null;
+    this.oneFootIdleTime = 0;
+    this.scoopCheckActive = false;
     this.stoneInHand = true;
     this.stonePlacedSquareId = null;
     this.stoneX = 0.5;
@@ -1313,10 +1477,12 @@ export class Sonko3DGameEngine {
 
     if (this.mode !== 'ONLINE_1V1') {
       const weatherSpec = WEATHER_SPECS[this.weatherCondition];
-      if (this.venue === 'entebbe_sand' || weatherSpec.windStrength >= 0.35) {
+      const baseRaw = (this.venue === 'entebbe_sand' ? 0.04 : 0) + weatherSpec.windStrength * 0.07;
+      const scaledBase = baseRaw * this.rules.windScale;
+      if (scaledBase > 0 || this.rules.minWindMagnitude > 0) {
         const dir = Math.random() > 0.5 ? 1 : -1;
-        const baseWind = (this.venue === 'entebbe_sand' ? 0.04 : 0) + weatherSpec.windStrength * 0.07;
-        this.windX = dir * (baseWind * (0.65 + Math.random() * 0.55));
+        const mag = Math.max(this.rules.minWindMagnitude, scaledBase * (0.65 + Math.random() * 0.55));
+        this.windX = Number((dir * mag).toFixed(4));
       } else {
         this.windX = 0;
       }
@@ -1326,9 +1492,33 @@ export class Sonko3DGameEngine {
     if (phase === 'CLAIM_AIM') {
       if (p.isBot) {
         this.statusBanner = `${p.name} tosses over the shoulder for a House...`;
-        this.botTargetPower = 0.22 + Math.random() * 0.52;
-        this.botTargetAngle = (Math.random() - 0.5) * 0.28;
-        this.botTimer = 0.5;
+        const chosenSq = this.pickBotClaimTargetSquare(p);
+        if (chosenSq) {
+          const center = getSquareCenter(chosenSq);
+          const windDriftEst = this.windX * 0.227 * this.rules.botWindCompFactor;
+          const slideEst = this.estimateExpectedBounceSlide(chosenSq.id);
+          const errScale = this.rules.botClaimErrorScale;
+          const dx =
+            center.x -
+            windDriftEst -
+            slideEst.dx * this.rules.botBounceCompFactor -
+            0.5 +
+            (Math.random() - 0.5) * errScale;
+          const dy =
+            center.y -
+            slideEst.dy * this.rules.botBounceCompFactor -
+            0.945 +
+            (Math.random() - 0.5) * errScale;
+          this.botTargetPower = Math.max(
+            AIM_IDLE_POWER,
+            Math.min(0.98, distanceToAimPower(Math.abs(dy)))
+          );
+          this.botTargetAngle = Math.max(-0.4, Math.min(0.4, Math.atan2(dx / 0.65, Math.abs(dy))));
+        } else {
+          this.botTargetPower = 0.22 + Math.random() * 0.52;
+          this.botTargetAngle = (Math.random() - 0.5) * 0.28;
+        }
+        this.botTimer = 0.45;
         this.botSubPhase = 'AIM';
       } else if (this.mode === 'ONLINE_1V1' && this.activePlayerIndex !== this.onlineLocalSlot) {
         this.statusBanner = `${p.name} aims over the shoulder for a House...`;
@@ -1339,17 +1529,24 @@ export class Sonko3DGameEngine {
       this.statusBanner = `${p.name} is aiming for Square ${p.targetSquare}...`;
       const targetSq = this.squares.find((sq) => sq.id === p.targetSquare);
       const center = targetSq ? getSquareCenter(targetSq) : { x: 0.5, y: 0.5 };
-      const errScale =
-        this.difficulty === 'EASY' ? 0.075 : this.difficulty === 'NORMAL' ? 0.036 : 0.018;
-      const windCompFactor =
-        this.difficulty === 'HARD' ? 0.9 : this.difficulty === 'NORMAL' ? 0.55 : 0.2;
-      const windDriftEst = this.windX * 0.25 * windCompFactor;
-      const dx = center.x - windDriftEst - 0.5 + (Math.random() - 0.5) * errScale;
-      const dy = center.y - 0.945 + (Math.random() - 0.5) * errScale;
+      const errScale = this.rules.botThrowErrorScale;
+      const windDriftEst = this.windX * 0.227 * this.rules.botWindCompFactor;
+      const slideEst = this.estimateExpectedBounceSlide(p.targetSquare);
+      const dx =
+        center.x -
+        windDriftEst -
+        slideEst.dx * this.rules.botBounceCompFactor -
+        0.5 +
+        (Math.random() - 0.5) * errScale;
+      const dy =
+        center.y -
+        slideEst.dy * this.rules.botBounceCompFactor -
+        0.945 +
+        (Math.random() - 0.5) * errScale;
       const neededDist = Math.abs(dy);
       this.botTargetPower = Math.max(AIM_IDLE_POWER, Math.min(0.98, distanceToAimPower(neededDist)));
-      this.botTargetAngle = Math.atan2(dx / 0.65, Math.abs(dy));
-      this.botTimer = 0.55;
+      this.botTargetAngle = Math.max(-0.4, Math.min(0.4, Math.atan2(dx / 0.65, Math.abs(dy))));
+      this.botTimer = this.difficulty === 'MASTER' ? 0.4 : this.difficulty === 'HARD' ? 0.46 : 0.55;
       this.botSubPhase = 'AIM';
     } else if (this.mode === 'ONLINE_1V1' && this.activePlayerIndex !== this.onlineLocalSlot) {
       this.statusBanner = `Waiting for ${p.name} to toss into Square ${p.targetSquare}...`;
@@ -1391,6 +1588,10 @@ export class Sonko3DGameEngine {
     const activeSlot = this.getSlotForPlayer(this.activePlayerIndex);
     p.fouls += 1;
     p.streak = 0;
+    this.hopTimerRemaining = null;
+    this.hopTimerMax = null;
+    this.scoopCheckActive = false;
+    this.oneFootIdleTime = 0;
     this.phase = 'FOUL_RECOVERY';
     this.foulReason = reason;
     this.foulSquareId = squareId;
@@ -1418,7 +1619,39 @@ export class Sonko3DGameEngine {
 
     if (this.mode === 'ONLINE_1V1' && this.activePlayerIndex === this.onlineLocalSlot) {
       sonkoOnline.sendTurnEnd('FOUL', reason);
+      this.pushHud(true);
+      return;
     }
+
+    if (this.rules.livesEnabled) {
+      this.teamLives[p.teamId] = Math.max(0, this.teamLives[p.teamId] - 1);
+      for (const mate of this.players) {
+        if (mate.teamId === p.teamId) {
+          mate.lives = this.teamLives[p.teamId];
+        }
+      }
+      if (this.teamLives[p.teamId] <= 0) {
+        if (this.mode === 'SOLO') {
+          this.finalizeMatch(1, 'Out of Lives!', `Lost all ${this.rules.maxLives} hearts (${reason})`);
+        } else {
+          const otherTeam: 0 | 1 = p.teamId === 0 ? 1 : 0;
+          const otherPlayer = this.players.find((pl) => pl.teamId === otherTeam);
+          const label =
+            this.mode === 'TEAM_2V2'
+              ? otherTeam === 0
+                ? 'Team Cranes Win!'
+                : 'Team Waves Win!'
+              : `${otherPlayer?.name ?? 'Rival'} Wins!`;
+          this.finalizeMatch(
+            otherTeam,
+            label,
+            `${p.name} lost all ${this.rules.maxLives} lives (${reason})`
+          );
+        }
+        return;
+      }
+    }
+
     this.pushHud(true);
   }
 
@@ -1452,7 +1685,7 @@ export class Sonko3DGameEngine {
       return;
     }
     const landing = this.computePredictedLanding();
-    const jitter = isClaim ? 0.04 : this.difficulty === 'HARD' ? 0.012 : 0.005;
+    const jitter = isClaim ? this.rules.claimScatter : this.rules.throwScatter;
     const targetX = landing.x + (Math.random() - 0.5) * jitter;
     const targetY = landing.y + (Math.random() - 0.5) * jitter;
     this.launchStoneWithCoords(isClaim, targetX, targetY);
@@ -1536,29 +1769,59 @@ export class Sonko3DGameEngine {
       this.playerStance = 'TWO_FEET';
       sonkoAudio.playHop(true, this.stepCountTotal + 1);
     } else if (this.phase === 'PICKUP_STONE') {
+      if (!fromRemote && this.scoopCheckActive) {
+        const hit = Math.abs(this.scoopGaugePos - this.scoopSweetCenter) <= this.scoopSweetWidth * 0.5;
+        if (!hit) {
+          this.scoopAttemptsLeft -= 1;
+          this.balance = Math.max(0, this.balance - 34);
+          this.balanceSway = Math.max(
+            -1,
+            Math.min(1, this.balanceSway + (this.balanceDriftDir || 1) * 0.42)
+          );
+          this.shakeMag = 0.09;
+          sonkoAudio.playFoul();
+          if (this.scoopAttemptsLeft <= 0 || this.balance <= 0) {
+            this.scoopCheckActive = false;
+            this.triggerFoul('Fumbled stone scoop!');
+            return;
+          }
+          this.addCallout('FUMBLED SCOOP!', this.playerX, this.playerY - 0.05, '#FCA5A5');
+          this.statusBanner = 'Missed the green zone! 1 try left — press E / Space cleanly!';
+          this.pushHud(true);
+          return;
+        }
+        this.scoopCheckActive = false;
+      }
+
       if (this.mode === 'ONLINE_1V1' && !fromRemote && this.activePlayerIndex === this.onlineLocalSlot) {
         sonkoOnline.sendPickup();
       }
       this.playerStance = 'BENDING';
       this.stoneInHand = true;
       this.stonePlacedSquareId = null;
-      this.balance = Math.min(100, this.balance + 18);
-      this.players[this.activePlayerIndex].score += 40;
-      this.teamScores[this.players[this.activePlayerIndex].teamId] += 40;
+      this.oneFootIdleTime = 0;
+      const scoopBonus = this.rules.scoopMode === 'timed_sweetspot' ? 60 : 40;
+      this.balance = Math.min(100, this.balance + (this.rules.scoopMode === 'timed_sweetspot' ? 12 : 18));
+      this.players[this.activePlayerIndex].score += scoopBonus;
+      this.teamScores[this.players[this.activePlayerIndex].teamId] += scoopBonus;
       sonkoAudio.playPickup();
       this.court3D.spawnBurst(this.stoneX, this.stoneY, 10, '#FDE047');
-      this.addCallout('STONE SCOOPED +40', this.playerX, this.playerY - 0.05, '#FEF08A');
+      this.addCallout(`STONE SCOOPED +${scoopBonus}`, this.playerX, this.playerY - 0.05, '#FEF08A');
 
       const p = this.players[this.activePlayerIndex];
       const remoteTurn = this.mode === 'ONLINE_1V1' && this.activePlayerIndex !== this.onlineLocalSlot;
       if (this.stepCursor < this.backSteps.length) {
         this.phase = 'HOP_BACK';
+        this.botTimer = this.rules.botHopDelay;
+        this.resetStepHopTimer(false);
         this.statusBanner =
           p.isBot || remoteTurn
             ? `${p.name} scooped the stone and hops back!`
             : 'Hop back to the baseline! (Space / S / Click tile)';
       } else {
         this.phase = 'HOP_EXIT';
+        this.botTimer = this.rules.botHopDelay;
+        this.resetStepHopTimer(false);
         this.statusBanner =
           p.isBot || remoteTurn
             ? `${p.name} leaps out to finish!`
@@ -1572,6 +1835,9 @@ export class Sonko3DGameEngine {
     this.winnerTeamId = winnerTeamId;
     this.winnerLabel = winnerLabel;
     this.winReason = reason;
+    this.hopTimerRemaining = null;
+    this.hopTimerMax = null;
+    this.scoopCheckActive = false;
     const localSlot = this.mode === 'ONLINE_1V1' ? (this.onlineLocalSlot ?? 0) : 0;
     const team0Players = this.players.filter((pl) => pl.teamId === localSlot);
     const primaryHuman = this.players[localSlot] ?? this.players[0];
@@ -1585,19 +1851,33 @@ export class Sonko3DGameEngine {
       fouls: primaryHuman.fouls,
     };
     const won = winnerTeamId === localSlot;
-    const reward = computeMatchRewards(aggregatedHuman, won, this.mode, this.difficulty, this.venue);
+    const reward = computeMatchRewards(
+      aggregatedHuman,
+      won,
+      this.mode,
+      this.difficulty,
+      this.venue,
+      this.modifiers
+    );
     this.lastMatchReward = reward;
     this.victoryElapsed = 0;
     this.screen = 'GAME_OVER';
-    sonkoAudio.playVictory();
-    this.court3D.spawnBurst(0.5, 0.72, 22, '#FDE047');
+    if (won) {
+      sonkoAudio.playVictory();
+      this.court3D.spawnBurst(0.5, 0.72, 22, '#FDE047');
+    } else {
+      sonkoAudio.playFoul();
+    }
     const winIdx = this.players.findIndex((pl) => pl.teamId === winnerTeamId);
-    const winnerSlot = this.getSlotForPlayer(winIdx >= 0 ? winIdx : 0);
-    this.setSlotEmotion(winnerSlot, 'cheer', 8.0, 'SIDELINE_CHEER');
-    sonkoVoice.speakEvent(winnerSlot, 'WIN', 'cheer', { priority: 'high' });
+    if (winIdx >= 0) {
+      const winnerSlot = this.getSlotForPlayer(winIdx);
+      this.setSlotEmotion(winnerSlot, 'cheer', 8.0, 'SIDELINE_CHEER');
+      sonkoVoice.speakEvent(winnerSlot, 'WIN', 'cheer', { priority: 'high' });
+    }
     this.onMatchComplete?.(reward, won, aggregatedHuman, this.venue, {
       mode: this.mode,
       difficulty: this.difficulty,
+      modifiers: { ...this.modifiers },
     });
     this.pushHud(true);
   }
@@ -1691,17 +1971,24 @@ export class Sonko3DGameEngine {
 
     // 1. Aiming & Charging
     if (this.phase === 'TOSS_AIM' || this.phase === 'CLAIM_AIM') {
+      const waveFactor = 1 + Math.sin(this.time * 9.5) * this.rules.chargeOscillationAmp;
+      const chargeVel =
+        this.rules.chargeSpeed *
+        (this.aimChargeDir < 0 ? this.rules.chargeReverseMultiplier : 1) *
+        Math.max(0.45, waveFactor);
+
       if (activePlayer.isBot) {
         this.botTimer -= dt;
         if (this.botSubPhase === 'AIM') {
-          this.aimAngleOffset += (this.botTargetAngle - this.aimAngleOffset) * Math.min(1, dt * 6);
+          this.aimAngleOffset += (this.botTargetAngle - this.aimAngleOffset) * Math.min(1, dt * 7);
           if (this.botTimer <= 0) {
             this.botSubPhase = 'CHARGE';
             this.isCharging = true;
             this.aimPower = AIM_CHARGE_START_POWER;
+            this.aimChargeDir = 1;
           }
         } else if (this.botSubPhase === 'CHARGE') {
-          this.aimPower += dt * AIM_CHARGE_SPEED;
+          this.aimPower += dt * chargeVel;
           if (this.aimPower >= this.botTargetPower) {
             this.aimPower = this.botTargetPower;
             this.launchStoneThrow(this.phase === 'CLAIM_AIM');
@@ -1724,8 +2011,7 @@ export class Sonko3DGameEngine {
           );
         }
         if (this.isCharging) {
-          const speed = AIM_CHARGE_SPEED;
-          this.aimPower += this.aimChargeDir * speed * dt;
+          this.aimPower += this.aimChargeDir * chargeVel * dt;
           if (this.aimPower >= 1) {
             this.aimPower = 1;
             this.aimChargeDir = -1;
@@ -1768,19 +2054,22 @@ export class Sonko3DGameEngine {
               this.stoneY <= sq.y + sq.h
           );
           const inPuddle = hitSq !== undefined && this.puddleSquares.includes(hitSq.id);
+          const slideMult = this.rules.bounceSlideMultiplier;
+          const randKickX = (Math.random() - 0.5) * this.rules.bounceRandomKick;
+          const randKickY = (Math.random() - 0.5) * this.rules.bounceRandomKick;
 
           if (inPuddle) {
             sonkoAudio.playSplash();
             this.court3D.spawnBurst(this.stoneX, this.stoneY, 16, '#93C5FD');
             this.stoneVz = 0.18;
-            this.stoneVx *= 0.22;
-            this.stoneVy *= 0.25;
+            this.stoneVx = this.stoneVx * Math.min(0.45, 0.22 * slideMult) + randKickX;
+            this.stoneVy = this.stoneVy * Math.min(0.45, 0.25 * slideMult) + randKickY;
           } else if (this.venue === 'entebbe_sand') {
             sonkoAudio.playStoneBounce(0.65);
             this.court3D.spawnBurst(this.stoneX, this.stoneY, 12, '#FDE68A');
             this.stoneVz = 0.14;
-            this.stoneVx *= 0.06;
-            this.stoneVy *= 0.06;
+            this.stoneVx = this.stoneVx * Math.min(0.32, 0.06 * slideMult) + randKickX;
+            this.stoneVy = this.stoneVy * Math.min(0.32, 0.06 * slideMult) + randKickY;
           } else {
             sonkoAudio.playStoneBounce(1);
             const dustCol =
@@ -1789,15 +2078,15 @@ export class Sonko3DGameEngine {
                 : '#D68C6B';
             this.court3D.spawnBurst(this.stoneX, this.stoneY, 12, dustCol);
             this.stoneVz = 0.22;
-            this.stoneVx *= 0.09;
-            this.stoneVy *= 0.09;
+            this.stoneVx = this.stoneVx * Math.min(0.36, 0.09 * slideMult) + randKickX;
+            this.stoneVy = this.stoneVy * Math.min(0.36, 0.09 * slideMult) + randKickY;
           }
         } else {
           this.stoneVx = 0;
           this.stoneVy = 0;
           this.stoneVz = 0;
 
-          const lineTol = this.venue === 'ndere_night' ? 0.019 : 0.016;
+          const lineTol = this.rules.lineTolerance;
 
           if (this.phase === 'CLAIM_FLIGHT') {
             const res = evaluateClaimLanding(
@@ -1912,8 +2201,10 @@ export class Sonko3DGameEngine {
             this.backSteps = seq.backSteps;
             this.stepCursor = 0;
             this.stepCountTotal = 0;
+            this.oneFootIdleTime = 0;
             this.phase = 'HOP_OUT';
-            this.botTimer = 0.45;
+            this.botTimer = this.rules.botHopDelay;
+            this.resetStepHopTimer(false);
             const remoteTurn =
               this.mode === 'ONLINE_1V1' && this.activePlayerIndex !== this.onlineLocalSlot;
             this.statusBanner =
@@ -1935,18 +2226,46 @@ export class Sonko3DGameEngine {
       return;
     }
 
-    // 3. Hop Animation & Balance Update
+    // 3. Hop Animation, Timed Scoop, & Balance Update
     if (
       this.phase === 'HOP_OUT' ||
       this.phase === 'HOP_BACK' ||
       this.phase === 'PICKUP_STONE' ||
       this.phase === 'HOP_EXIT'
     ) {
-      const controlsBalanceLocally =
+      const controlsLocally =
         !activePlayer.isBot &&
         (this.mode !== 'ONLINE_1V1' || this.activePlayerIndex === this.onlineLocalSlot);
 
-      if (controlsBalanceLocally && this.playerStance !== 'TWO_FEET' && !this.hopAnimating) {
+      if (this.phase === 'PICKUP_STONE' && this.scoopCheckActive && controlsLocally) {
+        this.scoopGaugePos += this.scoopGaugeDir * this.rules.scoopSweepSpeed * dt;
+        if (this.scoopGaugePos >= 1) {
+          this.scoopGaugePos = 1 - (this.scoopGaugePos - 1);
+          this.scoopGaugeDir = -1;
+        } else if (this.scoopGaugePos <= 0) {
+          this.scoopGaugePos = -this.scoopGaugePos;
+          this.scoopGaugeDir = 1;
+        }
+        this.pushHud(false);
+      }
+
+      if (controlsLocally && !this.hopAnimating && this.hopTimerRemaining !== null) {
+        this.hopTimerRemaining -= dt;
+        if (this.hopTimerRemaining <= 0) {
+          this.hopTimerRemaining = 0;
+          this.triggerFoul('Hesitated too long — lost rhythm!');
+          return;
+        }
+        this.pushHud(false);
+      }
+
+      if (controlsLocally && this.playerStance !== 'TWO_FEET' && !this.hopAnimating) {
+        this.oneFootIdleTime += dt;
+        const hesitationMult =
+          this.oneFootIdleTime > this.rules.hesitationGraceSec
+            ? this.rules.hesitationDriftMultiplier
+            : 1;
+
         const standingSq = this.squares.find(
           (sq) =>
             this.playerX >= sq.x &&
@@ -1957,29 +2276,36 @@ export class Sonko3DGameEngine {
         const inPuddle = standingSq !== undefined && this.puddleSquares.includes(standingSq.id);
         const puddleMult = inPuddle ? 1.32 : 1;
         const roundDifficulty =
-          (0.28 + (activePlayer.targetSquare / this.courtSize) * 0.34) * puddleMult;
+          (this.rules.balanceDriftBase +
+            (activePlayer.targetSquare / this.courtSize) * this.rules.balanceDriftPerRound) *
+          puddleMult *
+          hesitationMult;
 
-        if (Math.random() < dt * 1.4) {
+        if (Math.random() < dt * this.rules.balanceFlipRate) {
           this.balanceDriftDir = Math.random() > 0.5 ? 1 : -1;
         }
-        this.balanceSway += (this.balanceDriftDir * roundDifficulty + this.windX * 1.1) * dt;
+        this.balanceSway +=
+          (this.balanceDriftDir * roundDifficulty + this.windX * this.rules.balanceWindFactor) * dt;
 
         if (this.heldKeys.has('ArrowLeft') || this.heldKeys.has('KeyA')) {
-          this.balanceSway -= 1.65 * dt;
+          this.balanceSway -= this.rules.balanceSteerSpeed * dt;
         }
         if (this.heldKeys.has('ArrowRight') || this.heldKeys.has('KeyD')) {
-          this.balanceSway += 1.65 * dt;
+          this.balanceSway += this.rules.balanceSteerSpeed * dt;
         }
         const combinedBalanceAxis = Math.max(-1, Math.min(1, this.touchAxisX + this.tiltAxisX));
         if (Math.abs(combinedBalanceAxis) > 0.01) {
-          this.balanceSway += combinedBalanceAxis * 1.75 * dt;
+          this.balanceSway += combinedBalanceAxis * (this.rules.balanceSteerSpeed + 0.1) * dt;
         }
         this.balanceSway = Math.max(-1.05, Math.min(1.05, this.balanceSway));
 
-        if (Math.abs(this.balanceSway) > 0.65) {
-          this.balance = Math.max(0, this.balance - Math.abs(this.balanceSway) * 32 * dt);
+        if (Math.abs(this.balanceSway) > this.rules.balanceSafeThreshold) {
+          this.balance = Math.max(
+            0,
+            this.balance - Math.abs(this.balanceSway) * this.rules.balanceDrainRate * dt
+          );
         } else {
-          this.balance = Math.min(100, this.balance + 10 * dt);
+          this.balance = Math.min(100, this.balance + this.rules.balanceRecoveryRate * dt);
         }
 
         if (this.mode === 'ONLINE_1V1') {
@@ -2004,6 +2330,7 @@ export class Sonko3DGameEngine {
         if (this.hopProgress >= 1) {
           this.hopProgress = 1;
           this.hopAnimating = false;
+          this.oneFootIdleTime = 0;
           this.playerX = this.hopToX;
           this.playerY = this.hopToY;
           this.playerZ = 0;
@@ -2031,15 +2358,17 @@ export class Sonko3DGameEngine {
           }
 
           if (this.playerStance === 'TWO_FEET') {
-            this.balance = 100;
+            this.balance = Math.min(100, Math.max(this.balance, this.rules.twoFootBalanceReset));
             this.balanceSway *= 0.2;
           } else {
-            this.balance = Math.min(100, this.balance + 14);
+            this.balance = Math.min(100, this.balance + this.rules.hopBalanceHeal);
             this.balanceSway *= 0.55;
           }
           activePlayer.score += 15;
 
           if (this.phase === 'HOP_EXIT') {
+            this.hopTimerRemaining = null;
+            this.hopTimerMax = null;
             this.completeRoundForActivePlayer();
             return;
           }
@@ -2050,10 +2379,25 @@ export class Sonko3DGameEngine {
 
           if (landedStep?.triggersPickupAfterLand) {
             this.phase = 'PICKUP_STONE';
-            this.botTimer = 0.42;
-            this.statusBanner = activePlayer.isBot
-              ? `${activePlayer.name} stops to scoop the stone...`
-              : 'Press E / Space or Click stone to scoop it up!';
+            this.botTimer = Math.max(0.28, this.rules.botHopDelay + 0.06);
+            const isLocal =
+              !activePlayer.isBot &&
+              (this.mode !== 'ONLINE_1V1' || this.activePlayerIndex === this.onlineLocalSlot);
+            if (isLocal && this.rules.scoopMode === 'timed_sweetspot') {
+              this.scoopCheckActive = true;
+              this.scoopGaugePos = Math.random() < 0.5 ? 0.08 : 0.92;
+              this.scoopGaugeDir = this.scoopGaugePos < 0.5 ? 1 : -1;
+              this.scoopSweetWidth = this.rules.scoopSweetWidth;
+              this.scoopSweetCenter = 0.32 + Math.random() * 0.36;
+              this.scoopAttemptsLeft = 2;
+              this.statusBanner = 'Press E / Space or Click in the green zone to scoop!';
+            } else {
+              this.scoopCheckActive = false;
+              this.statusBanner = activePlayer.isBot
+                ? `${activePlayer.name} stops to scoop the stone...`
+                : 'Press E / Space or Click stone to scoop it up!';
+            }
+            this.resetStepHopTimer(true);
             this.pushHud(true);
             return;
           }
@@ -2061,6 +2405,8 @@ export class Sonko3DGameEngine {
           if (this.phase === 'HOP_OUT' && this.stepCursor >= this.outSteps.length) {
             this.phase = 'TURN_HOME';
             this.turnTimer = 0.34;
+            this.hopTimerRemaining = null;
+            this.hopTimerMax = null;
             this.statusBanner = 'Turning around at Home!';
             this.pushHud(true);
             return;
@@ -2068,7 +2414,8 @@ export class Sonko3DGameEngine {
 
           if (this.phase === 'HOP_BACK' && this.stepCursor >= this.backSteps.length) {
             this.phase = 'HOP_EXIT';
-            this.botTimer = 0.34;
+            this.botTimer = this.rules.botHopDelay;
+            this.resetStepHopTimer(false);
             this.statusBanner = activePlayer.isBot
               ? `${activePlayer.name} leaps to baseline!`
               : 'Final leap past Square 1 to baseline! (Space / Click)';
@@ -2076,6 +2423,7 @@ export class Sonko3DGameEngine {
             return;
           }
 
+          this.resetStepHopTimer(false);
           this.pushHud(true);
         } else {
           const t = this.hopProgress;
@@ -2087,14 +2435,23 @@ export class Sonko3DGameEngine {
       } else if (activePlayer.isBot) {
         this.botTimer -= dt;
         if (this.botTimer <= 0) {
-          const foulChance =
-            this.difficulty === 'EASY' ? 0.045 : this.difficulty === 'NORMAL' ? 0.015 : 0;
-          if (this.playerStance !== 'TWO_FEET' && Math.random() < foulChance) {
+          if (this.phase === 'PICKUP_STONE') {
+            if (
+              this.rules.scoopMode === 'timed_sweetspot' &&
+              Math.random() > this.rules.botScoopSuccessChance
+            ) {
+              this.triggerFoul('Fumbled stone scoop!');
+              return;
+            }
+          } else if (
+            this.playerStance !== 'TWO_FEET' &&
+            Math.random() < this.rules.botHopFoulChance
+          ) {
             this.triggerFoul('Stepped on a line!');
             return;
           }
           this.advanceHopAction();
-          this.botTimer = 0.36;
+          this.botTimer = this.rules.botHopDelay;
         }
       }
       return;
@@ -2108,15 +2465,18 @@ export class Sonko3DGameEngine {
       if (this.turnTimer <= 0) {
         this.playerFacingYaw = 0;
         this.stepCursor = 0;
+        this.oneFootIdleTime = 0;
         if (this.backSteps.length > 0) {
           this.phase = 'HOP_BACK';
-          this.botTimer = 0.35;
+          this.botTimer = this.rules.botHopDelay;
+          this.resetStepHopTimer(false);
           this.statusBanner = activePlayer.isBot
             ? `${activePlayer.name} hops back!`
             : 'Hop back down the court! (Space / S / Click tile)';
         } else {
           this.phase = 'HOP_EXIT';
-          this.botTimer = 0.35;
+          this.botTimer = this.rules.botHopDelay;
+          this.resetStepHopTimer(false);
         }
         this.pushHud(true);
       }
@@ -2179,10 +2539,14 @@ export class Sonko3DGameEngine {
   private syncFromOnlineRoom(room: OnlineRoomState) {
     this.courtSize = room.courtSize;
     this.venue = room.venue;
+    this.difficulty = sanitizeDifficulty(room.difficulty);
+    this.modifiers = sanitizeChallengeModifiers(room.modifiers);
+    this.rules = resolveEffectiveGameplayRules(this.difficulty, this.modifiers, this.venue);
     this.windX = room.windX;
     this.puddleSquares = room.puddleSquares;
-    this.weatherCondition =
-      room.puddleSquares.length > 0 || room.venue === 'jinja_rain'
+    this.weatherCondition = this.rules.forcedWeather
+      ? this.rules.forcedWeather
+      : room.puddleSquares.length > 0 || room.venue === 'jinja_rain'
         ? 'storm_shower'
         : Math.abs(room.windX) > 0.025
           ? 'breezy'
@@ -2203,6 +2567,10 @@ export class Sonko3DGameEngine {
       this.onlineCosmetics = [p0.cosmetics, p1.cosmetics];
       this.teamScores = [p0.score, p1.score];
       this.teamTargets = [p0.targetSquare, p1.targetSquare];
+      const maxLives = this.rules.livesEnabled ? this.rules.maxLives : 0;
+      const p0Lives = this.rules.livesEnabled ? Math.max(0, p0.lives ?? maxLives) : 0;
+      const p1Lives = this.rules.livesEnabled ? Math.max(0, p1.lives ?? maxLives) : 0;
+      this.teamLives = [p0Lives, p1Lives];
       this.players = [
         {
           id: 0,
@@ -2222,6 +2590,8 @@ export class Sonko3DGameEngine {
           perfectTosses: p0.perfectTosses,
           fouls: p0.fouls,
           roundsCleared: p0.roundsCleared,
+          lives: p0Lives,
+          maxLives,
         },
         {
           id: 1,
@@ -2241,6 +2611,8 @@ export class Sonko3DGameEngine {
           perfectTosses: p1.perfectTosses,
           fouls: p1.fouls,
           roundsCleared: p1.roundsCleared,
+          lives: p1Lives,
+          maxLives,
         },
       ];
     }

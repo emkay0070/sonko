@@ -72,20 +72,42 @@ export function getPlayModeLabel(
 export interface DifficultyLabelSpec {
   id: Difficulty;
   label: string;
+  shortDesc: string;
 }
 
-export const DIFFICULTY_SECTION_LABEL = 'AI Difficulty';
+export const DIFFICULTY_SECTION_LABEL = 'Difficulty';
 
 export const DIFFICULTY_LABELS: Record<Difficulty, DifficultyLabelSpec> = {
-  EASY: { id: 'EASY', label: 'Easy' },
-  NORMAL: { id: 'NORMAL', label: 'Normal' },
-  HARD: { id: 'HARD', label: 'Hard' },
+  EASY: {
+    id: 'EASY',
+    label: 'Easy',
+    shortDesc: 'Full arc, calm gusts, steady balance & forgiving lines',
+  },
+  NORMAL: {
+    id: 'NORMAL',
+    label: 'Normal',
+    shortDesc: 'Balanced traditional Ugandan Sonko court rules',
+  },
+  HARD: {
+    id: 'HARD',
+    label: 'Hard',
+    shortDesc: 'Partial arc, brisk meter, tight lines, hop timer & scoop timing',
+  },
+  MASTER: {
+    id: 'MASTER',
+    label: 'Master',
+    shortDesc: 'No landing ring, fast throw, fierce sway & tactical AI',
+  },
 };
 
-export const DIFFICULTY_ORDER: Difficulty[] = ['EASY', 'NORMAL', 'HARD'];
+export const DIFFICULTY_ORDER: Difficulty[] = ['EASY', 'NORMAL', 'HARD', 'MASTER'];
 
 export function getDifficultyLabel(difficulty: Difficulty): string {
   return (DIFFICULTY_LABELS[difficulty] ?? DIFFICULTY_LABELS.NORMAL).label;
+}
+
+export function getDifficultyDescription(difficulty: Difficulty): string {
+  return (DIFFICULTY_LABELS[difficulty] ?? DIFFICULTY_LABELS.NORMAL).shortDesc;
 }
 
 export interface CourtSizeLabelSpec {

@@ -15,6 +15,11 @@ import {
 import { Link } from '../../router';
 import { ACHIEVEMENT_CATALOG } from '../../game/achievements';
 import {
+  CHALLENGE_MODIFIER_ORDER,
+  CHALLENGE_MODIFIER_SPECS,
+  countActiveModifiers,
+} from '../../game/difficulty';
+import {
   COURT_SIZE_SECTION_LABEL,
   DIFFICULTY_ORDER,
   DIFFICULTY_SECTION_LABEL,
@@ -32,7 +37,15 @@ import {
 } from '../../game/progression';
 import { getWorldPlaceImage } from '../../game/worldMedia';
 import { PeriodPreset } from '../../game/settings';
-import { CourtSize, Difficulty, PlayMode, SpeechState, WeatherMode } from '../../game/types';
+import {
+  ChallengeModifierId,
+  ChallengeModifiers,
+  CourtSize,
+  Difficulty,
+  PlayMode,
+  SpeechState,
+  WeatherMode,
+} from '../../game/types';
 import { WEATHER_MODE_OPTIONS } from '../../game/weather';
 import {
   CharacterViewportPose,
@@ -62,6 +75,8 @@ interface LobbySectionDrawerProps {
   onSelectMode: (mode: PlayMode) => void;
   selectedDifficulty: Difficulty;
   onSelectDifficulty: (diff: Difficulty) => void;
+  selectedModifiers: ChallengeModifiers;
+  onToggleModifier: (id: ChallengeModifierId) => void;
   selectedCourtSize: CourtSize;
   onSelectCourtSize: (size: CourtSize) => void;
   selectedPlace: WorldPlaceId;
@@ -150,6 +165,8 @@ export function LobbySectionDrawer({
   onSelectMode,
   selectedDifficulty,
   onSelectDifficulty,
+  selectedModifiers,
+  onToggleModifier,
   selectedCourtSize,
   onSelectCourtSize,
   selectedPlace,
@@ -298,9 +315,44 @@ export function LobbySectionDrawer({
                       ariaLabel={DIFFICULTY_SECTION_LABEL}
                       variant="rule"
                       size="sm"
-                      containerClassName="grid-cols-3"
+                      containerClassName="grid-cols-4"
                       buttonClassName="px-1 text-[11px]"
                     />
+                  </div>
+                </div>
+
+                {/* Compact Challenge Modifiers */}
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-[#E5D3BE]/75 mb-1.5">
+                    <span className="font-medium">Challenge Modifiers</span>
+                    <span className={`${UI_TEXT.monoNum} text-amber-300`}>
+                      {countActiveModifiers(selectedModifiers)} Active
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Challenge Modifiers">
+                    {CHALLENGE_MODIFIER_ORDER.map((id) => {
+                      const spec = CHALLENGE_MODIFIER_SPECS[id];
+                      const active = Boolean(selectedModifiers[id]);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={active}
+                          title={spec.description}
+                          onClick={() => onToggleModifier(id)}
+                          className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-[11px] font-medium flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
+                            active
+                              ? 'bg-amber-500/20 border-amber-400/70 text-amber-100'
+                              : `${UI_SURFACE.recessedSoft} ${UI_BORDER.subtle} text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]`
+                          }`}
+                        >
+                          <span className="truncate">{spec.shortLabel}</span>
+                          <span className={`${UI_TEXT.monoNum} text-[10px] ${active ? 'text-amber-300' : 'text-[#E5D3BE]/50'}`}>
+                            +{spec.cowrieBonusPct}%
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

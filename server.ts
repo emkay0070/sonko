@@ -18,6 +18,12 @@ import {
   resolveSafeOrigin,
 } from './server/adsenseCompliance.ts';
 import { AIM_IDLE_POWER, aimPowerToDistance } from './src/game/courtLayout.ts';
+import {
+  resolveEffectiveGameplayRules,
+  sanitizeChallengeModifiers,
+  sanitizeDifficulty,
+} from './src/game/difficulty.ts';
+import type { ChallengeModifiers, Difficulty } from './src/game/types.ts';
 import { normalizePathname } from './src/seo/routeMeta.ts';
 import { applyRouteSeoToHtml } from './src/seo/staticPrerender.ts';
 
@@ -51,6 +57,7 @@ interface ServerPlayerSlot {
   perfectTosses: number;
   fouls: number;
   roundsCleared: number;
+  lives: number;
   ws: WebSocket | null;
 }
 
@@ -59,6 +66,8 @@ interface RoomState {
   isPublic: boolean;
   courtSize: CourtSize;
   venue: CourtVenueId;
+  difficulty: Difficulty;
+  modifiers: ChallengeModifiers;
   status: 'WAITING' | 'PLAYING' | 'GAME_OVER';
   activeSlot: 0 | 1;
   turnCount: number;
@@ -162,14 +171,28 @@ function generateRoomCode(existing: Map<string, RoomState>): string {
   return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
-function rollVenueWind(venue: CourtVenueId): number {
-  if (venue !== 'entebbe_sand') return 0;
+function rollVenueWind(
+  venue: CourtVenueId,
+  difficulty: Difficulty,
+  modifiers: ChallengeModifiers
+): number {
+  const rules = resolveEffectiveGameplayRules(difficulty, modifiers, venue);
+  const weatherWind =
+    rules.forcedWeather === 'storm_shower' ? 0.9 : venue === 'jinja_rain' ? 0.5 : 0;
+  const baseRaw = (venue === 'entebbe_sand' ? 0.04 : 0) + weatherWind * 0.07;
+  const scaledBase = baseRaw * rules.windScale;
+  if (scaledBase <= 0 && rules.minWindMagnitude <= 0) return 0;
   const dir = Math.random() > 0.5 ? 1 : -1;
-  return Number((dir * (0.045 + Math.random() * 0.08)).toFixed(4));
+  const mag = Math.max(rules.minWindMagnitude, scaledBase * (0.65 + Math.random() * 0.55));
+  return Number((dir * mag).toFixed(4));
 }
 
-function getVenuePuddles(venue: CourtVenueId, courtSize: CourtSize): number[] {
-  if (venue !== 'jinja_rain') return [];
+function getVenuePuddles(
+  venue: CourtVenueId,
+  courtSize: CourtSize,
+  modifiers: ChallengeModifiers
+): number[] {
+  if (venue !== 'jinja_rain' && !modifiers.storm_night) return [];
   return courtSize === 10 ? [2, 5, 8] : [2, 4];
 }
 
@@ -179,6 +202,8 @@ function serializeRoom(room: RoomState) {
     isPublic: room.isPublic,
     courtSize: room.courtSize,
     venue: room.venue,
+    difficulty: room.difficulty,
+    modifiers: room.modifiers,
     status: room.status,
     activeSlot: room.activeSlot,
     turnCount: room.turnCount,
@@ -203,6 +228,7 @@ function serializeRoom(room: RoomState) {
             perfectTosses: slot.perfectTosses,
             fouls: slot.fouls,
             roundsCleared: slot.roundsCleared,
+            lives: slot.lives,
           }
         : null
     ),
@@ -672,7 +698,7 @@ async function startServer() {
   const VALID_MISSION_ID_SET = new Set<string>(VALID_MISSION_IDS);
   const MATCH_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
   const MONETIZATION_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-  const MAX_MATCH_DOUBLE_COWRIES = 600;
+  const MAX_MATCH_DOUBLE_COWRIES = 3000;
   const MAX_DOUBLE_CLAIMS_PER_DAY = 25;
   const BONUS_CHEST_TIERS = [30, 35, 40, 45, 50] as const;
   const AD_SESSION_TTL_MS = 10 * 60 * 1000;
@@ -2441,7 +2467,8 @@ async function startServer() {
     clientId: string,
     name: string,
     cosmetics: PlayerCosmetics,
-    ws: WebSocket
+    ws: WebSocket,
+    lives = 0
   ): ServerPlayerSlot => ({
     clientId,
     slot,
@@ -2456,15 +2483,18 @@ async function startServer() {
     perfectTosses: 0,
     fouls: 0,
     roundsCleared: 0,
+    lives,
     ws,
   });
 
   const resetRoomForMatch = (room: RoomState) => {
+    const rules = resolveEffectiveGameplayRules(room.difficulty, room.modifiers, room.venue);
+    const startLives = rules.livesEnabled ? rules.maxLives : 0;
     room.status = 'PLAYING';
     room.activeSlot = 0;
     room.turnCount = 1;
-    room.windX = rollVenueWind(room.venue);
-    room.puddleSquares = getVenuePuddles(room.venue, room.courtSize);
+    room.windX = rollVenueWind(room.venue, room.difficulty, room.modifiers);
+    room.puddleSquares = getVenuePuddles(room.venue, room.courtSize, room.modifiers);
     room.houses = {};
     room.winnerSlot = null;
     room.winReason = null;
@@ -2479,6 +2509,7 @@ async function startServer() {
       sl.perfectTosses = 0;
       sl.fouls = 0;
       sl.roundsCleared = 0;
+      sl.lives = startLives;
     }
   };
 
@@ -2507,14 +2538,19 @@ async function startServer() {
         const venue: CourtVenueId = ['kampala_murram', 'entebbe_sand', 'jinja_rain', 'ndere_night'].includes(venueRaw)
           ? venueRaw
           : 'kampala_murram';
+        const difficulty = sanitizeDifficulty(msg.difficulty);
+        const modifiers = sanitizeChallengeModifiers(msg.modifiers);
+        const modSig = JSON.stringify(modifiers);
         const cosmetics = defaultCosmetics(msg.cosmetics as Partial<PlayerCosmetics> | undefined);
 
-        // For Quick Match, look for an existing waiting public room first
+        // For Quick Match, look for an existing waiting public room matching difficulty & modifiers
         if (isPublic) {
           for (const existing of rooms.values()) {
             if (
               existing.isPublic &&
               existing.status === 'WAITING' &&
+              existing.difficulty === difficulty &&
+              JSON.stringify(existing.modifiers) === modSig &&
               existing.slots[0] &&
               existing.slots[0].clientId !== clientId &&
               !existing.slots[1]
@@ -2541,22 +2577,26 @@ async function startServer() {
           }
         }
 
+        const rules = resolveEffectiveGameplayRules(difficulty, modifiers, venue);
+        const startLives = rules.livesEnabled ? rules.maxLives : 0;
         const code = generateRoomCode(rooms);
         const room: RoomState = {
           code,
           isPublic,
           courtSize,
           venue,
+          difficulty,
+          modifiers,
           status: 'WAITING',
           activeSlot: 0,
           turnCount: 1,
-          windX: rollVenueWind(venue),
-          puddleSquares: getVenuePuddles(venue, courtSize),
+          windX: rollVenueWind(venue, difficulty, modifiers),
+          puddleSquares: getVenuePuddles(venue, courtSize, modifiers),
           houses: {},
           winnerSlot: null,
           winReason: null,
           rematchVotes: [false, false],
-          slots: [makeSlot(0, clientId, playerName, cosmetics, ws), null],
+          slots: [makeSlot(0, clientId, playerName, cosmetics, ws, startLives), null],
           lastActiveAt: Date.now(),
         };
         rooms.set(code, room);
@@ -2666,7 +2706,8 @@ async function startServer() {
         const isClaim = Boolean(msg.isClaim);
         const angleOffset = Math.max(-0.48, Math.min(0.48, Number(msg.angleOffset ?? 0)));
         const aimPower = Math.max(0, Math.min(1, Number(msg.aimPower ?? AIM_IDLE_POWER)));
-        const jitter = isClaim ? 0.04 : 0.005;
+        const rules = resolveEffectiveGameplayRules(room.difficulty, room.modifiers, room.venue);
+        const jitter = isClaim ? rules.claimScatter : rules.throwScatter;
         const dist = aimPowerToDistance(aimPower);
         const angle = -Math.PI / 2 + angleOffset;
         const targetX = 0.5 + Math.cos(angle) * dist * 0.65 + (Math.random() - 0.5) * jitter;
@@ -2696,7 +2737,8 @@ async function startServer() {
       }
 
       if (type === 'player:pickup') {
-        player.score += 40;
+        const rules = resolveEffectiveGameplayRules(room.difficulty, room.modifiers, room.venue);
+        player.score += rules.scoopMode === 'timed_sweetspot' ? 60 : 40;
         broadcastRoom(
           room,
           {
@@ -2745,16 +2787,32 @@ async function startServer() {
       }
 
       if (type === 'player:turn_end') {
+        const rules = resolveEffectiveGameplayRules(room.difficulty, room.modifiers, room.venue);
         const outcome = String(msg.outcome ?? 'FOUL');
         if (outcome === 'FOUL') {
           player.fouls += 1;
           player.streak = 0;
+          const reasonStr = String(msg.reason ?? 'Foul!');
+          if (rules.livesEnabled) {
+            player.lives = Math.max(0, player.lives - 1);
+            if (player.lives <= 0) {
+              const otherSlot: 0 | 1 = meta.slot === 0 ? 1 : 0;
+              room.status = 'GAME_OVER';
+              room.winnerSlot = otherSlot;
+              room.winReason = `${player.name} lost all ${rules.maxLives} lives (${reasonStr})`;
+              broadcastRoom(room, {
+                type: 'game:over',
+                room: serializeRoom(room),
+              });
+              return;
+            }
+          }
           room.activeSlot = room.activeSlot === 0 ? 1 : 0;
           room.turnCount += 1;
-          room.windX = rollVenueWind(room.venue);
+          room.windX = rollVenueWind(room.venue, room.difficulty, room.modifiers);
           broadcastRoom(room, {
             type: 'game:turn_advance',
-            reason: String(msg.reason ?? 'Foul!'),
+            reason: reasonStr,
             room: serializeRoom(room),
           });
           return;
@@ -2795,7 +2853,7 @@ async function startServer() {
 
           // Player continues playing from square to square unless they foul
           room.turnCount += 1;
-          room.windX = rollVenueWind(room.venue);
+          room.windX = rollVenueWind(room.venue, room.difficulty, room.modifiers);
           broadcastRoom(room, {
             type: 'game:turn_advance',
             reason: 'ROUND_CLEAR',
@@ -2809,7 +2867,7 @@ async function startServer() {
             room.activeSlot = room.activeSlot === 0 ? 1 : 0;
           }
           room.turnCount += 1;
-          room.windX = rollVenueWind(room.venue);
+          room.windX = rollVenueWind(room.venue, room.difficulty, room.modifiers);
           broadcastRoom(room, {
             type: 'game:turn_advance',
             reason: 'CLAIM_COMPLETE',

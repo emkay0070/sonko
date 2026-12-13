@@ -1,4 +1,5 @@
 import {
+  ChallengeModifiers,
   CourtVenueId,
   Difficulty,
   HairStyle,
@@ -9,6 +10,7 @@ import {
   StencilId,
   StoneId,
 } from './types';
+import { resolveEffectiveGameplayRules } from './difficulty';
 import {
   DailyStreakState,
   DEFAULT_DAILY_STREAK,
@@ -370,6 +372,8 @@ export interface ProgressionData {
     bestStreak: number;
     cleanMatchesWon: number;
     hardWins: number;
+    masterWins: number;
+    modifierWins: number;
     onlineWins: number;
   };
 }
@@ -465,6 +469,8 @@ const DEFAULT_PROGRESSION: ProgressionData = {
     bestStreak: 0,
     cleanMatchesWon: 0,
     hardWins: 0,
+    masterWins: 0,
+    modifierWins: 0,
     onlineWins: 0,
   },
 };
@@ -558,6 +564,8 @@ export function loadProgression(): ProgressionData {
         bestStreak: parsed.stats?.bestStreak ?? 0,
         cleanMatchesWon: parsed.stats?.cleanMatchesWon ?? 0,
         hardWins: parsed.stats?.hardWins ?? 0,
+        masterWins: parsed.stats?.masterWins ?? 0,
+        modifierWins: parsed.stats?.modifierWins ?? 0,
         onlineWins: parsed.stats?.onlineWins ?? 0,
       },
     };
@@ -597,18 +605,14 @@ export function computeMatchRewards(
   won: boolean,
   mode: PlayMode,
   difficulty: Difficulty,
-  venue: CourtVenueId
+  venue: CourtVenueId,
+  modifiers?: Partial<ChallengeModifiers>
 ): MatchRewardSummary {
-  const diffMult =
-    mode === 'VS_BOT' || mode === 'TEAM_2V2'
-      ? difficulty === 'HARD'
-        ? 1.5
-        : difficulty === 'NORMAL'
-          ? 1.25
-          : 1
-      : 1;
+  const rules = resolveEffectiveGameplayRules(difficulty, modifiers, venue);
+  const diffMult = mode === 'TWO_PLAYER' ? 1 : rules.cowrieMultiplier;
+  const modMult = mode === 'TWO_PLAYER' ? 1 : rules.modifierBonusMultiplier;
   const venueSpec = getVenueSpec(venue);
-  const mult = diffMult * venueSpec.cowrieMultiplier;
+  const mult = diffMult * modMult * venueSpec.cowrieMultiplier;
   const cleanTossCowries = Math.round(humanPlayer.roundsCleared * 4 * mult);
   const bullseyeCowries = Math.round(humanPlayer.perfectTosses * 10 * mult);
   const roundsCowries = Math.round((humanPlayer.roundsCleared * 12 + humanPlayer.bestStreak * 4) * mult);
@@ -625,6 +629,9 @@ export function computeMatchRewards(
     housesCowries,
     winBonusCowries,
     venueMultiplier: venueSpec.cowrieMultiplier,
+    difficultyMultiplier: diffMult,
+    modifierBonusMultiplier: modMult,
+    activeModifierCount: rules.activeModifierCount,
     totalEarned,
   };
 }

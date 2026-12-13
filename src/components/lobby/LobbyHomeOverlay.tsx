@@ -10,14 +10,16 @@ import {
 } from 'lucide-react';
 import { Link } from '../../router';
 import { DailyMissionState } from '../../game/dailyMission';
+import { countActiveModifiers } from '../../game/difficulty';
 import {
   getCourtSizeLabel,
+  getDifficultyLabel,
   getPlayModeLabel,
   LOCAL_PLAY_MODE_ORDER,
 } from '../../game/matchLabels';
 import { COURT_VENUES, ProgressionData, WorldPlaceSpec } from '../../game/progression';
 import { getWorldPlaceImage } from '../../game/worldMedia';
-import { CourtSize, PlayMode } from '../../game/types';
+import { ChallengeModifiers, CourtSize, Difficulty, PlayMode } from '../../game/types';
 import { DailyMissionCard } from '../DailyMissionCard';
 import { SegmentedControl, UI_BORDER, UI_CONTROL, UI_SURFACE, UI_TEXT } from '../ui';
 import { LobbyTabId } from './LobbyTopBar';
@@ -28,6 +30,8 @@ interface LobbyHomeOverlayProps {
   selectedMode: PlayMode;
   onSelectMode: (mode: PlayMode) => void;
   selectedCourtSize: CourtSize;
+  selectedDifficulty: Difficulty;
+  selectedModifiers: ChallengeModifiers;
   progression: ProgressionData;
   dailyMission: DailyMissionState;
   missionRerollAvailable: boolean;
@@ -56,6 +60,8 @@ export function LobbyHomeOverlay({
   selectedMode,
   onSelectMode,
   selectedCourtSize,
+  selectedDifficulty,
+  selectedModifiers,
   progression,
   dailyMission,
   missionRerollAvailable,
@@ -79,6 +85,7 @@ export function LobbyHomeOverlay({
 
   const effectiveMode: PlayMode = selectedMode === 'ONLINE_1V1' ? 'VS_BOT' : selectedMode;
   const activeWorldImg = getWorldPlaceImage(activePlaceSpec.id);
+  const activeModCount = countActiveModifiers(selectedModifiers);
 
   return (
     <>
@@ -131,6 +138,18 @@ export function LobbyHomeOverlay({
                 </div>
                 <div className={`mt-0.5 text-[11px] text-[#E5D3BE]/75 [@media(max-height:540px)]:hidden ${UI_TEXT.monoNum}`}>
                   {getCourtSizeLabel(selectedCourtSize, 'squares')}
+                  <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
+                  <span className="font-sans text-amber-200/90">
+                    {getDifficultyLabel(selectedDifficulty)}
+                  </span>
+                  {activeModCount > 0 && (
+                    <>
+                      <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
+                      <span className="font-sans text-amber-300">
+                        {activeModCount} {activeModCount === 1 ? 'Mod' : 'Mods'}
+                      </span>
+                    </>
+                  )}
                   <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
                   <span className="font-sans">{weatherLabel}</span>
                 </div>

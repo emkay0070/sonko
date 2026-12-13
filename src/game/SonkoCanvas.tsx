@@ -22,6 +22,7 @@ import {
   SidelineCharacter,
   unprojectCourt,
 } from './courtyardRenderer';
+import { createDefaultModifiers } from './difficulty';
 import { OnlinePlayerCosmetics, OnlineRoomState, sonkoOnline } from './onlineClient';
 import { AvatarCustomization, computeMatchRewards, getOutfitSpec, getStoneSpec } from './progression';
 import {
@@ -205,6 +206,8 @@ function createInitialPlayers(
     perfectTosses: 0,
     fouls: 0,
     roundsCleared: 0,
+    lives: 0,
+    maxLives: 0,
   });
 
   if (mode === 'SOLO') {
@@ -380,6 +383,7 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
         screen: s.screen,
         mode: s.mode,
         difficulty: s.difficulty,
+        challengeModifiers: createDefaultModifiers(),
         courtSize: s.courtSize,
         venue: s.venue,
         windX: s.windX,
@@ -391,6 +395,9 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
         players: s.players.map((pl) => ({ ...pl })),
         teamScores: [s.teamScores[0], s.teamScores[1]],
         teamTargets: [s.teamTargets[0], s.teamTargets[1]],
+        teamLives: [0, 0],
+        livesEnabled: false,
+        maxLives: 0,
         phase: s.phase,
         balance: Math.round(s.balance),
         balanceSway: Number(s.balanceSway.toFixed(3)),
@@ -410,6 +417,14 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
               : s.phase === 'HOP_OUT' || s.phase === 'HOP_BACK'
                 ? 'Hop'
                 : null,
+        hopTimerRemaining: null,
+        hopTimerMax: null,
+        scoopCheckActive: false,
+        scoopGaugePos: 0.5,
+        scoopSweetCenter: 0.5,
+        scoopSweetWidth: 0.36,
+        scoopAttemptsLeft: 0,
+        landingPreviewMode: 'full',
         aimPower: s.aimPower,
         isCharging: s.isCharging,
         statusBanner: s.statusBanner,
@@ -869,6 +884,8 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
             perfectTosses: p0.perfectTosses,
             fouls: p0.fouls,
             roundsCleared: p0.roundsCleared,
+            lives: p0.lives ?? 0,
+            maxLives: p0.lives ?? 0,
           },
           {
             id: 1,
@@ -888,6 +905,8 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
             perfectTosses: p1.perfectTosses,
             fouls: p1.fouls,
             roundsCleared: p1.roundsCleared,
+            lives: p1.lives ?? 0,
+            maxLives: p1.lives ?? 0,
           },
         ];
       }

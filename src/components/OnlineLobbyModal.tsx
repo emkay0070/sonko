@@ -1,16 +1,46 @@
 import React, { useState } from 'react';
 import { Check, Copy, Globe, KeyRound, Link2, Loader2, Sparkles } from 'lucide-react';
-import { getCourtSizeLabel } from '../game/matchLabels';
+import {
+  CHALLENGE_MODIFIER_ORDER,
+  CHALLENGE_MODIFIER_SPECS,
+  countActiveModifiers,
+  createDefaultModifiers,
+} from '../game/difficulty';
+import {
+  DIFFICULTY_ORDER,
+  DIFFICULTY_SECTION_LABEL,
+  getCourtSizeLabel,
+  getDifficultyLabel,
+} from '../game/matchLabels';
 import { OnlineRoomState } from '../game/onlineClient';
 import { COURT_VENUES, getVenueSpec } from '../game/progression';
-import { CourtSize, CourtVenueId } from '../game/types';
-import { ModalHeader, ModalShell, UI_BORDER, UI_CONTROL, UI_SURFACE, UI_TEXT } from './ui';
+import {
+  ChallengeModifierId,
+  ChallengeModifiers,
+  CourtSize,
+  CourtVenueId,
+  Difficulty,
+} from '../game/types';
+import {
+  ModalHeader,
+  ModalShell,
+  SectionHeader,
+  SegmentedControl,
+  UI_BORDER,
+  UI_CONTROL,
+  UI_SURFACE,
+  UI_TEXT,
+} from './ui';
 
 interface OnlineLobbyModalProps {
   playerName: string;
   onPlayerNameChange: (name: string) => void;
   selectedCourtSize: CourtSize;
   selectedVenue: CourtVenueId;
+  selectedDifficulty: Difficulty;
+  onSelectDifficulty: (diff: Difficulty) => void;
+  selectedModifiers: ChallengeModifiers;
+  onToggleModifier: (id: ChallengeModifierId) => void;
   initialJoinCode?: string;
   activeRoom: OnlineRoomState | null;
   yourSlot: 0 | 1 | null;
@@ -27,6 +57,10 @@ export function OnlineLobbyModal({
   onPlayerNameChange,
   selectedCourtSize,
   selectedVenue,
+  selectedDifficulty,
+  onSelectDifficulty,
+  selectedModifiers,
+  onToggleModifier,
   initialJoinCode = '',
   activeRoom,
   yourSlot,
@@ -41,6 +75,10 @@ export function OnlineLobbyModal({
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
 
   const venueSpec = getVenueSpec(activeRoom?.venue ?? selectedVenue);
+  const selectedModCount = countActiveModifiers(selectedModifiers);
+  const roomMods = activeRoom?.modifiers ?? createDefaultModifiers();
+  const roomModCount = countActiveModifiers(roomMods);
+  const roomDiffLabel = getDifficultyLabel(activeRoom?.difficulty ?? selectedDifficulty);
 
   const handleCopy = async (kind: 'code' | 'link') => {
     if (!activeRoom) return;
@@ -71,7 +109,7 @@ export function OnlineLobbyModal({
         closeAriaLabel="Close Online Lobby"
       />
 
-        <div className="p-6 flex flex-col gap-5">
+        <div className="p-6 flex flex-col gap-5 max-h-[78vh] overflow-y-auto">
           {/* Player Name Input */}
           <div>
             <label
@@ -113,9 +151,10 @@ export function OnlineLobbyModal({
                 <div className="text-right text-xs text-[#E5D3BE]/80">
                   <div className="font-semibold text-[#FAF3E8]">{venueSpec.name}</div>
                   <div className={UI_TEXT.monoNum}>
-                    {getCourtSizeLabel(activeRoom.courtSize, 'full')} · Slot{' '}
-                    {(yourSlot ?? 0) + 1}/2
+                    {getCourtSizeLabel(activeRoom.courtSize, 'full')} · {roomDiffLabel}
+                    {roomModCount > 0 ? ` · ${roomModCount} Mods` : ''}
                   </div>
+                  <div className={UI_TEXT.monoNum}>Slot {(yourSlot ?? 0) + 1}/2</div>
                 </div>
               </div>
 
@@ -173,14 +212,69 @@ export function OnlineLobbyModal({
             </div>
           ) : (
             <div className="flex flex-col gap-4">
+              {/* Match Rules & Modifiers */}
+              <div>
+                <SectionHeader title={DIFFICULTY_SECTION_LABEL} className="mb-1.5" />
+                <SegmentedControl
+                  options={DIFFICULTY_ORDER.map((diff) => ({
+                    id: diff,
+                    label: getDifficultyLabel(diff),
+                  }))}
+                  value={selectedDifficulty}
+                  onChange={onSelectDifficulty}
+                  ariaLabel={DIFFICULTY_SECTION_LABEL}
+                  variant="light"
+                  size="sm"
+                  containerClassName="grid-cols-4 gap-1"
+                />
+              </div>
+
+              <div>
+                <SectionHeader
+                  title="Challenge Modifiers"
+                  rightSlot={
+                    <span className={`text-[11px] text-amber-300 ${UI_TEXT.monoNum}`}>
+                      {selectedModCount} Active
+                    </span>
+                  }
+                  className="mb-1.5"
+                />
+                <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Online Challenge Modifiers">
+                  {CHALLENGE_MODIFIER_ORDER.map((id) => {
+                    const spec = CHALLENGE_MODIFIER_SPECS[id];
+                    const active = Boolean(selectedModifiers[id]);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={active}
+                        title={spec.description}
+                        onClick={() => onToggleModifier(id)}
+                        className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-[11px] font-medium flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
+                          active
+                            ? 'bg-amber-500/20 border-amber-400/75 text-[#FAF3E8]'
+                            : `${UI_SURFACE.recessedSoft} ${UI_BORDER.subtle} text-[#E5D3BE]/80 hover:bg-white/[0.08]`
+                        }`}
+                      >
+                        <span className="truncate">{spec.shortLabel}</span>
+                        <span className={`${UI_TEXT.monoNum} text-[10px] ${active ? 'text-amber-300' : 'text-[#E5D3BE]/55'}`}>
+                          +{spec.cowrieBonusPct}%
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Match Settings Preview */}
               <div className={`flex items-center justify-between text-xs text-[#E5D3BE]/80 px-3 py-2 rounded-lg ${UI_SURFACE.recessedSoft} border ${UI_BORDER.subtle}`}>
                 <span>
                   Hosting on <strong className="text-[#FAF3E8]">{getVenueSpec(selectedVenue).name}</strong>{' '}
-                  ({getCourtSizeLabel(selectedCourtSize, 'full')})
+                  ({getCourtSizeLabel(selectedCourtSize, 'full')} · {getDifficultyLabel(selectedDifficulty)}
+                  {selectedModCount > 0 ? ` · ${selectedModCount} Mods` : ''})
                 </span>
-                <span className={`${UI_TEXT.monoNum} text-amber-300`}>
-                  {COURT_VENUES.find((v) => v.id === selectedVenue)?.cowrieMultiplier ?? 1}x Cowries
+                <span className={`${UI_TEXT.monoNum} text-amber-300 shrink-0 ml-2`}>
+                  {COURT_VENUES.find((v) => v.id === selectedVenue)?.cowrieMultiplier ?? 1}x Venue
                 </span>
               </div>
 
