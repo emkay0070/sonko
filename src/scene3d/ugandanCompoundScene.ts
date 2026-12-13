@@ -470,8 +470,9 @@ export function mountUgandanCompoundScene(
   let preferredPlayCamera: CompoundCameraPreset =
     options.initialGraphics?.defaultCamera ?? 'play';
 
+  let adaptiveDprCap = 1.5;
   const computeTargetPixelRatio = (scale: number) =>
-    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, scale, 1.5);
+    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, scale, adaptiveDprCap, 1.5);
 
   let appliedPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
   let lastRendererW = width;
@@ -488,7 +489,7 @@ export function mountUgandanCompoundScene(
   setSizeCalls++;
   renderer.setSize(lastRendererW, lastRendererH);
   renderer.shadowMap.enabled = !isSoftwareGl && shadowsEnabledSetting;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
@@ -545,11 +546,13 @@ export function mountUgandanCompoundScene(
   );
   scene.fog = fog;
 
-  // 3-Point Natural African Daylight Rig (2048x2048 crisp shadow map on hardware GPU)
+  // 3-Point Natural African Daylight Rig (1024px standard / 1536px High quality for crisp, fast PCF shadows)
   const sunLight = new THREE.DirectionalLight('#fff5e4', 3.25);
   sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
-  const shadowMapSize = isSoftwareGl ? 1024 : 2048;
-  sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  const computeTargetShadowSize = (scale: number) =>
+    isSoftwareGl ? 1024 : scale >= 1.5 ? 1536 : 1024;
+  let appliedShadowSize = computeTargetShadowSize(pixelRatioScaleSetting);
+  sunLight.shadow.mapSize.set(appliedShadowSize, appliedShadowSize);
   sunLight.shadow.camera.near = 2.5;
   sunLight.shadow.camera.far = 44;
   sunLight.shadow.camera.left = -12.5;
@@ -557,9 +560,9 @@ export function mountUgandanCompoundScene(
   sunLight.shadow.camera.top = 12.5;
   sunLight.shadow.camera.bottom = -12.5;
   sunLight.shadow.camera.updateProjectionMatrix();
-  sunLight.shadow.bias = -0.00035;
-  sunLight.shadow.normalBias = 0.018;
-  sunLight.shadow.radius = 2.5;
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.02;
+  sunLight.shadow.radius = 1.75;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -667,7 +670,7 @@ export function mountUgandanCompoundScene(
       sunLight.shadow.camera.updateProjectionMatrix();
     }
     // Snap shadow target to texel grid to prevent shadow swimming during walking roam
-    const texelSize = (half * 2) / shadowMapSize;
+    const texelSize = (half * 2) / appliedShadowSize;
     const sx = Math.round(targetX / texelSize) * texelSize;
     const sz = Math.round(targetZ / texelSize) * texelSize;
     if (sunLight.target.position.x !== sx || sunLight.target.position.z !== sz) {
@@ -677,22 +680,29 @@ export function mountUgandanCompoundScene(
     }
   };
 
+  // Pure GLB Character Rig & Kinematics Controller (Zero Procedural Dummies!)
+  const glbChars = new GLBCharacterController(textures, isSoftwareGl);
+  worldGroup.add(glbChars.group);
+
   const syncPlaceVisuals = (place: WorldPlaceId) => {
     worldEnvs.setPlace(place);
     distantWorld.setPlace(place);
     applyWorldTerrainTheme(terrainGroup, place, maxAniso);
     court3D.setWorldPlace(place);
+    glbChars.setActiveWorldPlace(place);
     applyVenueShadowFrustum(place, 0, 0);
   };
   syncPlaceVisuals(currentWorldPlace);
 
-  // Pure GLB Character Rig & Kinematics Controller (Zero Procedural Dummies!)
-  const glbChars = new GLBCharacterController(textures, isSoftwareGl);
-  worldGroup.add(glbChars.group);
-
   const verandaTexPromise =
     (archGroup.userData.__verandaReadyPromise as Promise<void> | undefined) ?? Promise.resolve();
   const initialAssetPromises: Promise<unknown>[] = [
+    loadTracker.trackPromise(
+      'builtin_cast',
+      'Welcoming Village Friends...',
+      glbChars.builtInReadyPromise,
+      2.0
+    ),
     loadTracker.trackPromise('veranda_tex', 'Painting Courtyard Surfaces...', verandaTexPromise, 1.2),
     loadTracker.trackPromise('court_tex', 'Chalking Murram Court...', court3D.padTexReady, 1.0),
     loadTracker.trackPromise(
@@ -1027,6 +1037,20 @@ export function mountUgandanCompoundScene(
       distantWorld.setShadowsEnabled(shadowsEnabledSetting);
       worldEnvs.setShadowsEnabled(shadowsEnabledSetting);
       renderer.shadowMap.needsUpdate = true;
+    }
+
+    if (pixelRatioScaleChanged) {
+      adaptiveDprCap = 1.5;
+      const nextShadowSize = computeTargetShadowSize(pixelRatioScaleSetting);
+      if (nextShadowSize !== appliedShadowSize) {
+        appliedShadowSize = nextShadowSize;
+        sunLight.shadow.mapSize.set(appliedShadowSize, appliedShadowSize);
+        if (sunLight.shadow.map) {
+          sunLight.shadow.map.dispose();
+          sunLight.shadow.map = null;
+        }
+        renderer.shadowMap.needsUpdate = true;
+      }
     }
 
     const nextPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
@@ -1441,12 +1465,17 @@ export function mountUgandanCompoundScene(
   const resizeObserver = new ResizeObserver(handleResize);
   resizeObserver.observe(container);
 
-  // Frame-rate independent loop with Software WebGL pacing
+  // Frame-rate independent loop with adaptive GPU pacing (30-60 FPS normalized)
   let disposed = false;
   let frameId = 0;
   let lastTime = performance.now();
   let lastFrameTimePacing = lastTime;
   const startTime = lastTime;
+  let avgRafDeltaMs = 16.67;
+  let highLoadStreak = 0;
+  let lowLoadStreak = 0;
+  let renderSeq = 0;
+  const _aliveCalloutIds = new Set<number>();
 
   const afterDraw = (cb: () => void) => {
     const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1462,7 +1491,7 @@ export function mountUgandanCompoundScene(
         frameId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        frameId = window.setTimeout(cb, 80);
+        frameId = window.setTimeout(cb, 16);
       }
     };
     frameId = window.setTimeout(poll, 5);
@@ -1470,10 +1499,21 @@ export function mountUgandanCompoundScene(
 
   const syncCalloutOverlay = (viewW: number, viewH: number) => {
     const active = engine.getActiveCallouts();
-    const aliveIds = new Set<number>();
+    const showSubtitles =
+      sonkoVoice.areSubtitlesEnabled() && sonkoVoice.getSubtitleMode() === 'bubbles';
+    if (
+      active.length === 0 &&
+      calloutNodes.size === 0 &&
+      !showSubtitles &&
+      speechNodes.size === 0
+    ) {
+      return;
+    }
+
+    _aliveCalloutIds.clear();
 
     for (const c of active) {
-      aliveIds.add(c.id);
+      _aliveCalloutIds.add(c.id);
       let node = calloutNodes.get(c.id);
       if (!node) {
         node = document.createElement('div');
@@ -1509,7 +1549,7 @@ export function mountUgandanCompoundScene(
     }
 
     for (const [id, node] of calloutNodes.entries()) {
-      if (!aliveIds.has(id)) {
+      if (!_aliveCalloutIds.has(id)) {
         node.remove();
         calloutNodes.delete(id);
       }
@@ -1517,8 +1557,6 @@ export function mountUgandanCompoundScene(
 
     // Per-character 3D speech bubbles (when Dialog Text mode is set to 'bubbles')
     const nowMs = performance.now();
-    const showSubtitles =
-      sonkoVoice.areSubtitlesEnabled() && sonkoVoice.getSubtitleMode() === 'bubbles';
     for (const spec of CHARACTER_SLOTS) {
       const bubble = showSubtitles ? sonkoVoice.getActiveSpeech(spec.id, nowMs) : null;
       let sNode = speechNodes.get(spec.id);
@@ -1598,20 +1636,64 @@ export function mountUgandanCompoundScene(
   const tick = () => {
     if (disposed) return;
     const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-    lastTime = now;
-    const elapsed = (now - startTime) / 1000;
 
+    // Smoothly cap >75Hz monitors at ~60 FPS without starving 60Hz monitors on slight rAF jitter
     const targetFps = 60;
     const minFrameInterval = 1000 / targetFps;
-    if (now - lastFrameTimePacing < minFrameInterval - 2 && !isSoftwareGl) {
+    const sinceLastPaced = now - lastFrameTimePacing;
+    if (sinceLastPaced < minFrameInterval - 4.5 && !isSoftwareGl) {
       frameId = requestAnimationFrame(tick);
       return;
     }
     lastFrameTimePacing = now;
 
-    const isPerformanceStressed = avgTickCpuMs > 16.6 || lastTickCpuMs > 20.0;
-    const frameIndex = Math.floor(elapsed * 60);
+    const frameDeltaMs = now - lastTime;
+    const dt = Math.min(0.05, Math.max(0.001, frameDeltaMs / 1000));
+    lastTime = now;
+    const elapsed = (now - startTime) / 1000;
+    renderSeq++;
+
+    if (frameDeltaMs > 4 && frameDeltaMs < 250) {
+      avgRafDeltaMs = renderSeq <= 3 ? frameDeltaMs : avgRafDeltaMs * 0.9 + frameDeltaMs * 0.1;
+      if (!isSoftwareGl && renderSeq > 20) {
+        if (avgRafDeltaMs > 23.5) {
+          highLoadStreak++;
+          lowLoadStreak = 0;
+          if (highLoadStreak >= 24) {
+            highLoadStreak = 0;
+            const nextCap = avgRafDeltaMs > 31 && adaptiveDprCap <= 1.01 ? 0.85 : 1.0;
+            if (nextCap < adaptiveDprCap) {
+              adaptiveDprCap = nextCap;
+              const nextPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
+              if (nextPixelRatio !== appliedPixelRatio) {
+                appliedPixelRatio = nextPixelRatio;
+                setPixelRatioCalls++;
+                renderer.setPixelRatio(appliedPixelRatio);
+              }
+            }
+          }
+        } else if (avgRafDeltaMs < 18.2 && adaptiveDprCap < 1.5) {
+          lowLoadStreak++;
+          highLoadStreak = 0;
+          if (lowLoadStreak >= 90) {
+            lowLoadStreak = 0;
+            adaptiveDprCap = adaptiveDprCap < 1.0 ? 1.0 : 1.5;
+            const nextPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
+            if (nextPixelRatio !== appliedPixelRatio) {
+              appliedPixelRatio = nextPixelRatio;
+              setPixelRatioCalls++;
+              renderer.setPixelRatio(appliedPixelRatio);
+            }
+          }
+        } else {
+          highLoadStreak = Math.max(0, highLoadStreak - 1);
+        }
+      }
+    }
+
+    const isPerformanceStressed =
+      avgTickCpuMs > 16.6 || lastTickCpuMs > 20.0 || avgRafDeltaMs > 22.0;
+    const frameIndex = renderSeq;
 
     // 1. Update SONKO game simulation
     const tEngine0 = performance.now();
@@ -2233,6 +2315,13 @@ export function mountUgandanCompoundScene(
     }
 
     const renderT0 = performance.now();
+    if (sunLight.castShadow && renderer.shadowMap.enabled) {
+      const throttleShadows = !isSoftwareGl && (avgRafDeltaMs > 22.0 || avgTickCpuMs > 16.6);
+      renderer.shadowMap.autoUpdate = !throttleShadows;
+      if (throttleShadows && renderSeq % 2 === 0) {
+        renderer.shadowMap.needsUpdate = true;
+      }
+    }
     renderer.render(scene, camera);
     const tickEnd = performance.now();
 
@@ -2359,18 +2448,21 @@ export function mountUgandanCompoundScene(
 
         let inFrustum = true;
         if (mesh.frustumCulled !== false) {
-          if (mesh.geometry) {
-            if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
-          }
           if (isInst) {
             if (!im.boundingSphere) im.computeBoundingSphere();
             if (im.boundingSphere) {
               _perfSphere.copy(im.boundingSphere).applyMatrix4(im.matrixWorld);
               inFrustum = _perfFrustum.intersectsSphere(_perfSphere);
             }
-          } else if (mesh.geometry?.boundingSphere) {
-            _perfSphere.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
+          } else if ((mesh as THREE.SkinnedMesh).isSkinnedMesh && (mesh as THREE.SkinnedMesh).boundingSphere) {
+            _perfSphere.copy((mesh as THREE.SkinnedMesh).boundingSphere!).applyMatrix4(mesh.matrixWorld);
             inFrustum = _perfFrustum.intersectsSphere(_perfSphere);
+          } else if (mesh.geometry) {
+            if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+            if (mesh.geometry.boundingSphere) {
+              _perfSphere.copy(mesh.geometry.boundingSphere).applyMatrix4(mesh.matrixWorld);
+              inFrustum = _perfFrustum.intersectsSphere(_perfSphere);
+            }
           }
         }
 
@@ -2541,9 +2633,13 @@ export function mountUgandanCompoundScene(
       },
       fpsNormalization: {
         targetFps: 60,
-        currentFps: +(1000 / Math.max(1, lastTickCpuMs)).toFixed(1),
-        isPerformanceStressed: avgTickCpuMs > 16.6,
+        currentFps: +(1000 / Math.max(1, avgRafDeltaMs)).toFixed(1),
+        avgFrameIntervalMs: +avgRafDeltaMs.toFixed(2),
+        appliedPixelRatio,
+        adaptiveDprCap,
+        isPerformanceStressed: avgTickCpuMs > 16.6 || avgRafDeltaMs > 22.0,
       },
+      customSlots: glbChars.getCustomSlotDiagnostics(),
       topTriangleBatches: sceneAudit.topTriangleBatches,
       graphicsCounters: {
         applyGraphicsSettingsCalls,
@@ -2780,6 +2876,8 @@ export function mountUgandanCompoundScene(
 
   // Hydrate curated Blender GLB / glTF / ZIP models from server manifest AND IndexedDB fallback
   const customSlotsPromise = (async () => {
+    await glbChars.builtInReadyPromise;
+    if (disposed) return;
     const loadedSlots = new Set<string>();
     try {
       const res = await fetch('/api/models');

@@ -207,14 +207,27 @@ function hash2(x: number, y: number): number {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
+const bodySkinTexCache = new Map<string, THREE.CanvasTexture>();
+const irisScleraTexCache = new Map<string, { albedo: THREE.CanvasTexture; normalMap: THREE.DataTexture }>();
+const outfitFabricTexCache = new Map<string, THREE.CanvasTexture>();
+
+function applySafeSkinnedCulling(mesh: THREE.SkinnedMesh, H: number): void {
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.56 * H, 0), 0.95 * H);
+  mesh.frustumCulled = true;
+}
+
 /**
- * Clean 1024x1024 body skin texture aligned smoothly with HeadSkin across the ny=0.834 neck collar.
+ * Clean 512x512 body skin texture aligned smoothly with HeadSkin across the ny=0.834 neck collar.
  * Facial anatomy (lips, nostrils, cheeks, freckles, brows) is handled by dedicated HeadSkin UV texture.
  */
 function createUnifiedWholeBodySkinTexture(
   spec: CharacterVisualSpec,
   anisotropy: number
 ): THREE.CanvasTexture {
+  const key = `${spec.skinHex}|${anisotropy}`;
+  const cached = bodySkinTexCache.get(key);
+  if (cached) return cached;
+
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -258,6 +271,12 @@ function createUnifiedWholeBodySkinTexture(
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
+  markAsSharedResource(tex);
+  if (bodySkinTexCache.size > 24) bodySkinTexCache.clear();
+  bodySkinTexCache.set(key, tex);
+  markAsSharedResource(tex);
+  if (outfitFabricTexCache.size > 24) outfitFabricTexCache.clear();
+  outfitFabricTexCache.set(key, tex);
   return tex;
 }
 
@@ -268,6 +287,10 @@ function createRealIrisAndScleraMaps(
   irisHex: string,
   anisotropy: number
 ): { albedo: THREE.CanvasTexture; normalMap: THREE.DataTexture } {
+  const key = `${irisHex}|${anisotropy}`;
+  const cached = irisScleraTexCache.get(key);
+  if (cached) return cached;
+
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -431,7 +454,12 @@ function createRealIrisAndScleraMaps(
   albedo.colorSpace = THREE.SRGBColorSpace;
   albedo.anisotropy = anisotropy;
   albedo.needsUpdate = true;
-  return { albedo, normalMap };
+  markAsSharedResource(albedo);
+  markAsSharedResource(normalMap);
+  const bundle = { albedo, normalMap };
+  if (irisScleraTexCache.size > 16) irisScleraTexCache.clear();
+  irisScleraTexCache.set(key, bundle);
+  return bundle;
 }
 
 // Procedural eyeball/cornea geometry & eyelid shells are now built cleanly via canonicalHeadBase + headFeaturesBuilder.ts.
@@ -489,6 +517,10 @@ function drawKitengeSunburst(
 }
 
 function createOutfitFabricTexture(spec: CharacterVisualSpec): THREE.CanvasTexture {
+  const key = `${spec.pattern}|${spec.shirtHex}|${spec.trimHex}|${spec.secondaryPrintHex}`;
+  const cached = outfitFabricTexCache.get(key);
+  if (cached) return cached;
+
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -868,7 +900,7 @@ function buildSculptedSkinnedShoe(
   ];
   const upperMesh = new THREE.SkinnedMesh(buildSkinnedTubeFromRings(upperRings, 20, true, true), shoeMat);
   upperMesh.name = `${isLeft ? 'Left' : 'Right'}ShoeUpper`;
-  upperMesh.frustumCulled = false;
+  applySafeSkinnedCulling(upperMesh, H);
   upperMesh.bind(skeleton, new THREE.Matrix4());
 
   const soleRings: LoftRing[] = [
@@ -879,7 +911,7 @@ function buildSculptedSkinnedShoe(
   ];
   const soleMesh = new THREE.SkinnedMesh(buildSkinnedTubeFromRings(soleRings, 20, true, true), soleMat);
   soleMesh.name = `${isLeft ? 'Left' : 'Right'}ShoeSole`;
-  soleMesh.frustumCulled = false;
+  applySafeSkinnedCulling(soleMesh, H);
   soleMesh.bind(skeleton, new THREE.Matrix4());
 
   const accentParts: THREE.BufferGeometry[] = [];
@@ -897,7 +929,7 @@ function buildSculptedSkinnedShoe(
   for (const g of accentParts) g.dispose();
   const laceMesh = new THREE.SkinnedMesh(laceMerged, isStrappedShoe ? trimMat : soleMat);
   laceMesh.name = `${isLeft ? 'Left' : 'Right'}ShoeDetail`;
-  laceMesh.frustumCulled = false;
+  applySafeSkinnedCulling(laceMesh, H);
   laceMesh.bind(skeleton, new THREE.Matrix4());
 
   return [upperMesh, soleMesh, laceMesh];
@@ -924,7 +956,7 @@ function buildSculptedSkinnedSandal(
   ];
   const soleMesh = new THREE.SkinnedMesh(buildSkinnedTubeFromRings(soleRings, 18, true, true), soleMat);
   soleMesh.name = `${isLeft ? 'Left' : 'Right'}SandalSole`;
-  soleMesh.frustumCulled = false;
+  applySafeSkinnedCulling(soleMesh, H);
   soleMesh.bind(skeleton, new THREE.Matrix4());
 
   const makeStrap = (zPos: number, yPeak: number, width: number, thick: number) => {
@@ -938,17 +970,17 @@ function buildSculptedSkinnedSandal(
 
   const frontStrap = new THREE.SkinnedMesh(makeStrap(0.052 * H, 0.0255 * H, 0.0295 * H, 0.009 * H), strapMat);
   frontStrap.name = `${isLeft ? 'Left' : 'Right'}SandalFrontStrap`;
-  frontStrap.frustumCulled = false;
+  applySafeSkinnedCulling(frontStrap, H);
   frontStrap.bind(skeleton, new THREE.Matrix4());
 
   const midStrap = new THREE.SkinnedMesh(makeStrap(0.031 * H, 0.039 * H, 0.0285 * H, 0.0065 * H), trimMat);
   midStrap.name = `${isLeft ? 'Left' : 'Right'}SandalMidStrap`;
-  midStrap.frustumCulled = false;
+  applySafeSkinnedCulling(midStrap, H);
   midStrap.bind(skeleton, new THREE.Matrix4());
 
   const ankleStrap = new THREE.SkinnedMesh(makeStrap(0.011 * H, 0.041 * H, 0.0255 * H, 0.0065 * H), strapMat);
   ankleStrap.name = `${isLeft ? 'Left' : 'Right'}SandalAnkleStrap`;
-  ankleStrap.frustumCulled = false;
+  applySafeSkinnedCulling(ankleStrap, H);
   ankleStrap.bind(skeleton, new THREE.Matrix4());
 
   return [soleMesh, frontStrap, midStrap, ankleStrap];
@@ -1096,16 +1128,14 @@ export class CharacterGenerator {
       wireframe: wf,
     });
 
-    const bottomsMat = new THREE.MeshPhysicalMaterial({
+    const bottomsMat = new THREE.MeshStandardMaterial({
       name: 'Bottoms',
       color: vis.bottomHex,
       normalMap: textures?.cottonNormal ?? null,
       normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.88,
+      roughness: 0.85,
       metalness: 0.01,
-      sheen: 0.3,
-      sheenRoughness: 0.78,
-      sheenColor: new THREE.Color('#e6d7c6'),
+      envMapIntensity: 0.65,
       wireframe: wf,
     });
 
@@ -1134,17 +1164,14 @@ export class CharacterGenerator {
       wireframe: wf,
     });
 
-    const hairMat = new THREE.MeshPhysicalMaterial({
+    const hairMat = new THREE.MeshStandardMaterial({
       name: 'Hair',
       color: vis.hairHex,
       normalMap: textures?.hairNormal ?? null,
       normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.94,
+      roughness: 0.92,
       metalness: 0.0,
-      sheen: 0.05,
-      sheenRoughness: 0.88,
-      sheenColor: new THREE.Color('#241812'),
-      envMapIntensity: 0.08,
+      envMapIntensity: 0.12,
       wireframe: wf,
     });
 
@@ -1157,15 +1184,12 @@ export class CharacterGenerator {
       wireframe: wf,
     });
 
-    const hairCoilInstMat = new THREE.MeshPhysicalMaterial({
+    const hairCoilInstMat = new THREE.MeshStandardMaterial({
       name: 'HairCoilyInstanced',
       color: '#ffffff',
-      roughness: 0.94,
+      roughness: 0.92,
       metalness: 0.0,
-      sheen: 0.05,
-      sheenRoughness: 0.88,
-      sheenColor: new THREE.Color('#241812'),
-      envMapIntensity: 0.08,
+      envMapIntensity: 0.12,
       wireframe: wf,
     });
 
@@ -1178,17 +1202,15 @@ export class CharacterGenerator {
       wireframe: wf,
     });
 
-    const eyeInnerMat = new THREE.MeshPhysicalMaterial({
+    const eyeInnerMat = new THREE.MeshStandardMaterial({
       name: 'EyeScleraIris',
       color: '#ffffff',
       map: irisTex,
       normalMap: irisNormalTex,
       normalScale: new THREE.Vector2(0.28, 0.28),
-      roughness: 0.22,
+      roughness: 0.20,
       metalness: 0.0,
-      sheen: 0.14,
-      sheenRoughness: 0.6,
-      sheenColor: new THREE.Color('#ffede4'),
+      envMapIntensity: 0.85,
       wireframe: wf,
     });
 
@@ -1208,36 +1230,33 @@ export class CharacterGenerator {
       wireframe: wf,
     });
 
-    const caruncleMat = new THREE.MeshPhysicalMaterial({
+    const caruncleMat = new THREE.MeshStandardMaterial({
       name: 'EyeCaruncle',
       color: '#5b2f2b',
-      roughness: 0.56,
+      roughness: 0.36,
       metalness: 0.0,
-      clearcoat: 0.24,
-      clearcoatRoughness: 0.34,
+      envMapIntensity: 1.0,
       wireframe: wf,
     });
 
-    const tearMeniscusMat = new THREE.MeshPhysicalMaterial({
+    const tearMeniscusMat = new THREE.MeshStandardMaterial({
       name: 'TearMeniscus',
       color: '#f5eae0',
       transparent: true,
       opacity: 0.26,
       roughness: 0.04,
-      metalness: 0.0,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.4,
+      metalness: 0.05,
+      envMapIntensity: 1.5,
       depthWrite: false,
       wireframe: wf,
     });
 
-    const waterlineMat = new THREE.MeshPhysicalMaterial({
+    const waterlineMat = new THREE.MeshStandardMaterial({
       name: 'EyelidWaterline',
       color: '#6b3630',
-      roughness: 0.28,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.2,
+      roughness: 0.22,
+      metalness: 0.02,
+      envMapIntensity: 1.1,
       wireframe: wf,
     });
 
@@ -1313,7 +1332,7 @@ export class CharacterGenerator {
 
     const wholeBodyMesh = new THREE.SkinnedMesh(wholeBodyGeo, wholeBodySkinMat);
     wholeBodyMesh.name = 'UnifiedWholeBody';
-    wholeBodyMesh.frustumCulled = false;
+    applySafeSkinnedCulling(wholeBodyMesh, H);
     wholeBodyMesh.bind(skeleton, new THREE.Matrix4());
     root.add(wholeBodyMesh);
 
@@ -1331,7 +1350,7 @@ export class CharacterGenerator {
     );
     const headMesh = new THREE.SkinnedMesh(headGeo, [headSkinMat, mouthInteriorMat]);
     headMesh.name = 'HeadMesh';
-    headMesh.frustumCulled = false;
+    applySafeSkinnedCulling(headMesh, H);
     headMesh.updateMorphTargets();
     if (!headMesh.morphTargetDictionary) headMesh.morphTargetDictionary = {};
     HEAD_EXPRESSION_MORPH_NAMES.forEach((name, idx) => {
@@ -1395,33 +1414,32 @@ export class CharacterGenerator {
       );
       const hoodieMesh = new THREE.SkinnedMesh(hoodieGeo, outfitMat);
       hoodieMesh.name = 'UnifiedTerracottaHoodie';
-      hoodieMesh.frustumCulled = false;
+      applySafeSkinnedCulling(hoodieMesh, H);
       hoodieMesh.bind(skeleton, new THREE.Matrix4());
 
-      const innerCollarMat = new THREE.MeshPhysicalMaterial({
+      const innerCollarMat = new THREE.MeshStandardMaterial({
         name: 'InnerCollar',
         color: vis.secondaryPrintHex || '#461506',
         normalMap: textures?.cottonNormal ?? null,
         normalScale: new THREE.Vector2(0.35, 0.35),
-        roughness: 0.92,
-        sheen: 0.10,
-        sheenColor: new THREE.Color('#7A3014'),
-        envMapIntensity: 0.22,
+        roughness: 0.90,
+        metalness: 0.01,
+        envMapIntensity: 0.24,
         wireframe: wf,
       });
       const innerMesh = new THREE.SkinnedMesh(innerCollarGeo, innerCollarMat);
       innerMesh.name = 'UnifiedInnerCollar';
-      innerMesh.frustumCulled = false;
+      applySafeSkinnedCulling(innerMesh, H);
       innerMesh.bind(skeleton, new THREE.Matrix4());
 
       const trousersMesh = new THREE.SkinnedMesh(trousersGeo, bottomsMat);
       trousersMesh.name = 'UnifiedTrousers';
-      trousersMesh.frustumCulled = false;
+      applySafeSkinnedCulling(trousersMesh, H);
       trousersMesh.bind(skeleton, new THREE.Matrix4());
 
       const trimMesh = new THREE.SkinnedMesh(trimGeo, trimMat);
       trimMesh.name = 'UnifiedHoodieDrawstrings';
-      trimMesh.frustumCulled = false;
+      applySafeSkinnedCulling(trimMesh, H);
       trimMesh.bind(skeleton, new THREE.Matrix4());
 
       root.add(hoodieMesh, innerMesh, trousersMesh, trimMesh);
@@ -1429,12 +1447,12 @@ export class CharacterGenerator {
       const { dressGeo, trimGeo } = buildUnifiedKitengeDressGeometry(H, build, upperArmL, upperArmR);
       const dressMesh = new THREE.SkinnedMesh(dressGeo, outfitMat);
       dressMesh.name = 'UnifiedKitengeDress';
-      dressMesh.frustumCulled = false;
+      applySafeSkinnedCulling(dressMesh, H);
       dressMesh.bind(skeleton, new THREE.Matrix4());
 
       const trimMesh = new THREE.SkinnedMesh(trimGeo, trimMat);
       trimMesh.name = 'UnifiedDressTrim';
-      trimMesh.frustumCulled = false;
+      applySafeSkinnedCulling(trimMesh, H);
       trimMesh.bind(skeleton, new THREE.Matrix4());
 
       root.add(dressMesh, trimMesh);
@@ -1454,17 +1472,17 @@ export class CharacterGenerator {
       );
       const shirtMesh = new THREE.SkinnedMesh(shirtGeo, outfitMat);
       shirtMesh.name = 'UnifiedKitengeShirt';
-      shirtMesh.frustumCulled = false;
+      applySafeSkinnedCulling(shirtMesh, H);
       shirtMesh.bind(skeleton, new THREE.Matrix4());
 
       const trousersMesh = new THREE.SkinnedMesh(trousersGeo, bottomsMat);
       trousersMesh.name = vis.fullLengthTrousers ? 'UnifiedTrousers' : 'UnifiedShorts';
-      trousersMesh.frustumCulled = false;
+      applySafeSkinnedCulling(trousersMesh, H);
       trousersMesh.bind(skeleton, new THREE.Matrix4());
 
       const collarMesh = new THREE.SkinnedMesh(trimGeo, trimMat);
       collarMesh.name = 'UnifiedCollarTrim';
-      collarMesh.frustumCulled = false;
+      applySafeSkinnedCulling(collarMesh, H);
       collarMesh.bind(skeleton, new THREE.Matrix4());
 
       root.add(shirtMesh, trousersMesh, collarMesh);

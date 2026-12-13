@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markAsSharedResource } from '../modelLoader';
 import { FacialDNA } from './headTypes';
 import {
   CANONICAL_EYE_X,
@@ -7,6 +8,8 @@ import {
   CANONICAL_MOUTH_Y,
   CANONICAL_MOUTH_Z,
 } from './canonicalHeadBase';
+
+const headSkinTextureCache = new Map<string, HeadSkinTextureBundle>();
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const span = edge1 - edge0;
@@ -108,6 +111,10 @@ export function createHeadSkinTextures(
   anisotropy: number,
   isSoftwareGl = false
 ): HeadSkinTextureBundle {
+  const cacheKey = `${skinHex}|${lipHex}|${dna.undertoneWarmth.toFixed(3)}|${dna.cheekFlush.toFixed(3)}|${dna.freckleDensity.toFixed(3)}|${dna.lipPigmentDepth.toFixed(3)}|${anisotropy}|${isSoftwareGl ? 1 : 0}`;
+  const cached = headSkinTextureCache.get(cacheKey);
+  if (cached) return cached;
+
   const size = isSoftwareGl ? 512 : 1024;
   const scaleF = size / 1024;
 
@@ -527,5 +534,12 @@ export function createHeadSkinTextures(
   roughnessMap.anisotropy = anisotropy;
   roughnessMap.needsUpdate = true;
 
-  return { albedoMap, normalMap, roughnessMap };
+  markAsSharedResource(albedoMap);
+  markAsSharedResource(normalMap);
+  markAsSharedResource(roughnessMap);
+
+  const bundle = { albedoMap, normalMap, roughnessMap };
+  if (headSkinTextureCache.size > 24) headSkinTextureCache.clear();
+  headSkinTextureCache.set(cacheKey, bundle);
+  return bundle;
 }

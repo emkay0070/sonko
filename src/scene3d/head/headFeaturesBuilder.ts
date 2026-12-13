@@ -677,7 +677,12 @@ function createToothCrownGeometry(w: number, h: number, d: number): THREE.Buffer
   return geo;
 }
 
+const sharedTongueTexCache = new Map<number, THREE.CanvasTexture>();
+
 function createTonguePapillaeTexture(anisotropy: number): THREE.CanvasTexture {
+  const cached = sharedTongueTexCache.get(anisotropy);
+  if (cached) return cached;
+
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -702,6 +707,8 @@ function createTonguePapillaeTexture(anisotropy: number): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
+  markAsSharedResource(tex);
+  sharedTongueTexCache.set(anisotropy, tex);
   return tex;
 }
 
@@ -770,37 +777,32 @@ export function buildLandmarkMouthAssembly(
   const buccalBackZ = landmarks.oralCenter.z - 0.0125 * H;
   const mouthWidthScale = landmarks.mouthWidthScale;
 
-  const gumMat = new THREE.MeshPhysicalMaterial({
+  const gumMat = new THREE.MeshStandardMaterial({
     name: 'Gingiva',
     color: '#964744',
-    roughness: 0.36,
+    roughness: 0.24,
     metalness: 0.01,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.1,
     wireframe: wf,
   });
 
-  const teethMat = new THREE.MeshPhysicalMaterial({
+  const teethMat = new THREE.MeshStandardMaterial({
     name: 'Teeth',
     color: '#f5efe5',
-    roughness: 0.18,
+    roughness: 0.14,
     metalness: 0.0,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.12,
-    sheen: 0.12,
-    sheenColor: new THREE.Color('#fff9ee'),
+    envMapIntensity: 1.25,
     wireframe: wf,
   });
 
   const tongueTex = createTonguePapillaeTexture(anisotropy);
-  const tongueMat = new THREE.MeshPhysicalMaterial({
+  const tongueMat = new THREE.MeshStandardMaterial({
     name: 'Tongue',
     color: '#ffffff',
     map: tongueTex,
-    roughness: 0.30,
+    roughness: 0.22,
     metalness: 0.01,
-    clearcoat: 0.52,
-    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.15,
     wireframe: wf,
   });
 
@@ -959,7 +961,14 @@ export function buildLandmarkMouthAssembly(
   return mouthGroup;
 }
 
+const sharedCoilClusterGeoCache = new Map<string, THREE.BufferGeometry>();
+const sharedWispyTendrilGeoCache = new Map<string, THREE.BufferGeometry>();
+
 function build3DCoilClusterGeometry(H: number): THREE.BufferGeometry {
+  const key = H.toFixed(4);
+  const cached = sharedCoilClusterGeoCache.get(key);
+  if (cached) return cached;
+
   const parts: THREE.BufferGeometry[] = [];
   const strandConfigs = [
     { ax: 0.0, az: 0.0, len: 0.0102, turns: 1.65, amp: 0.0021, r0: 0.00165, phase: 0.0 },
@@ -995,10 +1004,16 @@ function build3DCoilClusterGeometry(H: number): THREE.BufferGeometry {
   const merged = mergeRigidGeometries(parts);
   for (const p of parts) p.dispose();
   merged.computeVertexNormals();
+  markAsSharedResource(merged);
+  sharedCoilClusterGeoCache.set(key, merged);
   return merged;
 }
 
 function build3DWispySpiralTendrilGeometry(H: number): THREE.BufferGeometry {
+  const key = H.toFixed(4);
+  const cached = sharedWispyTendrilGeoCache.get(key);
+  if (cached) return cached;
+
   const pts: THREE.Vector3[] = [];
   const steps = 9;
   for (let s = 0; s <= steps; s++) {
@@ -1020,6 +1035,8 @@ function build3DWispySpiralTendrilGeometry(H: number): THREE.BufferGeometry {
     (t) => THREE.MathUtils.lerp(0.00058, 0.00016, t) * H
   );
   geo.computeVertexNormals();
+  markAsSharedResource(geo);
+  sharedWispyTendrilGeoCache.set(key, geo);
   return geo;
 }
 
@@ -1251,12 +1268,21 @@ export function buildLandmarkHairstyle(
       });
     }
 
+    const buildCapMeshFromGeo = (capGeo: THREE.BufferGeometry): THREE.Mesh => {
+      const m = new THREE.Mesh(capGeo, mats.hairCapMat);
+      m.name = 'HairScalpCap';
+      m.castShadow = !isSoftwareGl;
+      m.receiveShadow = true;
+      return m;
+    };
+
     const seedsLOD0 = seeds;
     const seedsLOD1 = seeds.filter((_, idx) => idx % 2 === 0);
     const seedsLOD2 = seeds.filter((_, idx) => idx % 4 === 0);
+    const fadeCapGeo = buildConformingScalpCap(0.0014, 0.955, 0, 0.60, true).geometry;
 
     const buildFadeLodContent = (group: THREE.Group, subsetSeeds: typeof seeds) => {
-      group.add(buildConformingScalpCap(0.0014, 0.955, 0, 0.60, true));
+      group.add(buildCapMeshFromGeo(fadeCapGeo));
       const tris = populateInstancedCoilsIntoGroup(group, 'FadeCoils', coilGeo, subsetSeeds);
       group.userData.hairTriangles = tris + 3360; // Include scalp cap approx tris
     };
@@ -1345,9 +1371,19 @@ export function buildLandmarkHairstyle(
       });
     }
 
+    const afroInnerCapGeo = buildConformingScalpCap(0.0014, 0.948, 0, 0.62, true).geometry;
+    const afroOuterCapGeo = buildConformingScalpCap(0.0170, 0.948, 0.0024, 0.64, false).geometry;
+    const buildCapMeshFromGeo = (capGeo: THREE.BufferGeometry): THREE.Mesh => {
+      const m = new THREE.Mesh(capGeo, mats.hairCapMat);
+      m.name = 'HairScalpCap';
+      m.castShadow = !isSoftwareGl;
+      m.receiveShadow = true;
+      return m;
+    };
+
     const buildAfroLodContent = (group: THREE.Group, coreSubset: typeof coreSeeds, wispSubset: typeof flyawaySeeds) => {
-      group.add(buildConformingScalpCap(0.0014, 0.948, 0, 0.62, true));
-      group.add(buildConformingScalpCap(0.0170, 0.948, 0.0024, 0.64, false));
+      group.add(buildCapMeshFromGeo(afroInnerCapGeo));
+      group.add(buildCapMeshFromGeo(afroOuterCapGeo));
       const tris1 = populateInstancedCoilsIntoGroup(group, 'Afro3DCoils', coilGeo, coreSubset);
       const tris2 = populateInstancedCoilsIntoGroup(group, 'AfroWispyFlyaways', wispyGeo, wispSubset);
       group.userData.hairTriangles = tris1 + tris2 + 6720;
@@ -1368,110 +1404,138 @@ export function buildLandmarkHairstyle(
   } else if (hairStyle === 'puffs') {
     const coilGeo = build3DCoilClusterGeometry(H);
     const wispyGeo = build3DWispySpiralTendrilGeometry(H);
+    const puffsCapGeo = buildConformingScalpCap(0.0026, 0.955, 0, 0.62, true).geometry;
+    const puffCoreGeo = new THREE.SphereGeometry(0.0272 * H, 16, 12);
+    const bandGeo = new THREE.TorusGeometry(0.0172 * H, 0.0040 * H, 10, 18);
 
-    const buildPuffsForLod = (group: THREE.Group, densityRatio: number) => {
-      group.add(buildConformingScalpCap(0.0026, 0.955, 0, 0.62, true));
-      const puffSeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
-      const puffWisps: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
+    const sideConfigs: Array<{ puffCenter: THREE.Vector3; bandPos: THREE.Vector3; normal: THREE.Vector3 }> = [];
+    const basePuffSeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
+    const basePuffWisps: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
 
-      for (const side of [-1, 1] as const) {
-        const puffAnchor = landmarks.scalpSampleSurface(side * 0.72, 0.68, -0.10);
-        const bandPos = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.004 * H);
-        const puffCenter = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.0185 * H);
+    for (const side of [-1, 1] as const) {
+      const puffAnchor = landmarks.scalpSampleSurface(side * 0.72, 0.68, -0.10);
+      const bandPos = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.004 * H);
+      const puffCenter = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.0185 * H);
+      sideConfigs.push({ puffCenter, bandPos, normal: puffAnchor.normal.clone() });
 
-        const puffCore = new THREE.Mesh(new THREE.SphereGeometry(0.0272 * H, 16, 12), mats.hairCapMat);
+      const N_PUFF = 160;
+      for (let i = 0; i < N_PUFF; i++) {
+        const h1 = hash2(i * 7 + (side > 0 ? 3 : 19), 23);
+        const h2 = hash2(i * 11 + 5, 41);
+        const h3 = hash2(i * 13 + 7, 67);
+        const phi = (i + h1 * 0.45) * GOLDEN_ANGLE;
+        const cosP = 1 - 2 * ((i + 0.5) / N_PUFF);
+        const sinP = Math.sqrt(Math.max(0, 1 - cosP * cosP));
+        dirVec.set(sinP * Math.sin(phi), cosP, sinP * Math.cos(phi)).normalize();
+        const rad = (0.0250 + h1 * 0.0068) * H;
+        tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad);
+        basePuffSeeds.push({
+          pos: tmpPosVec.clone(),
+          normal: dirVec.clone(),
+          spin: h1 * Math.PI * 2,
+          tilt: (h2 - 0.5) * 0.7,
+          scale: 0.74 + h3 * 0.36,
+          tone: h2,
+        });
+        if (i % 3 === 0) {
+          tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad + 0.0038 * H);
+          basePuffWisps.push({
+            pos: tmpPosVec.clone(),
+            normal: dirVec.clone(),
+            spin: h2 * Math.PI * 2,
+            tilt: (h3 - 0.5) * 0.8,
+            scale: 0.65 + h1 * 0.4,
+            tone: h3,
+          });
+        }
+      }
+    }
+
+    const buildPuffsForLod = (group: THREE.Group, stride: number) => {
+      const capMesh = new THREE.Mesh(puffsCapGeo, mats.hairCapMat);
+      capMesh.name = 'HairScalpCap';
+      capMesh.castShadow = !isSoftwareGl;
+      capMesh.receiveShadow = true;
+      group.add(capMesh);
+
+      for (const sc of sideConfigs) {
+        const puffCore = new THREE.Mesh(puffCoreGeo, mats.hairCapMat);
         puffCore.name = 'HairPuffCore';
-        puffCore.position.copy(puffCenter);
+        puffCore.position.copy(sc.puffCenter);
         puffCore.castShadow = !isSoftwareGl;
         group.add(puffCore);
 
-        const N_PUFF = Math.round(160 * densityRatio);
-        for (let i = 0; i < N_PUFF; i++) {
-          const h1 = hash2(i * 7 + (side > 0 ? 3 : 19), 23);
-          const h2 = hash2(i * 11 + 5, 41);
-          const h3 = hash2(i * 13 + 7, 67);
-          const phi = (i + h1 * 0.45) * GOLDEN_ANGLE;
-          const cosP = 1 - 2 * ((i + 0.5) / N_PUFF);
-          const sinP = Math.sqrt(Math.max(0, 1 - cosP * cosP));
-          dirVec.set(sinP * Math.sin(phi), cosP, sinP * Math.cos(phi)).normalize();
-          const rad = (0.0250 + h1 * 0.0068) * H;
-          tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad);
-          puffSeeds.push({
-            pos: tmpPosVec.clone(),
-            normal: dirVec.clone(),
-            spin: h1 * Math.PI * 2,
-            tilt: (h2 - 0.5) * 0.7,
-            scale: 0.74 + h3 * 0.36,
-            tone: h2,
-          });
-          if (i % 3 === 0) {
-            tmpPosVec.copy(puffCenter).addScaledVector(dirVec, rad + 0.0038 * H);
-            puffWisps.push({
-              pos: tmpPosVec.clone(),
-              normal: dirVec.clone(),
-              spin: h2 * Math.PI * 2,
-              tilt: (h3 - 0.5) * 0.8,
-              scale: 0.65 + h1 * 0.4,
-              tone: h3,
-            });
-          }
-        }
-
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.0172 * H, 0.0040 * H, 10, 18), mats.trimMat);
-        band.position.copy(bandPos);
-        band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), puffAnchor.normal);
+        const band = new THREE.Mesh(bandGeo, mats.trimMat);
+        band.position.copy(sc.bandPos);
+        band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), sc.normal);
         group.add(band);
       }
 
+      const puffSeeds = stride === 1 ? basePuffSeeds : basePuffSeeds.filter((_, idx) => idx % stride === 0);
+      const puffWisps = stride === 1 ? basePuffWisps : basePuffWisps.filter((_, idx) => idx % stride === 0);
       const t1 = populateInstancedCoilsIntoGroup(group, 'PuffsCoils', coilGeo, puffSeeds);
       const t2 = populateInstancedCoilsIntoGroup(group, 'AfroWispyFlyaways', wispyGeo, puffWisps);
       group.userData.hairTriangles = t1 + t2 + 3360;
     };
 
-    buildPuffsForLod(lod0Group, 1.0);
-    buildPuffsForLod(lod1Group, 0.5);
-    buildPuffsForLod(lod2Group, 0.25);
+    buildPuffsForLod(lod0Group, 1);
+    buildPuffsForLod(lod1Group, 2);
+    buildPuffsForLod(lod2Group, 4);
 
   } else if (hairStyle === 'braids') {
+    const braidsCapGeo = buildConformingScalpCap(0.0008, 0.955, 0, 0.62, true).geometry;
+    const beadGeo = new THREE.SphereGeometry(0.0048 * H, 10, 8);
+    const cachedBraids = new Map<number, { braidGeo: THREE.BufferGeometry; tipPt: THREE.Vector3 }>();
+
+    for (let i = -10; i <= 10; i += 1) {
+      const ang = i * 0.128;
+      const sinA = Math.sin(ang);
+      const cosA = Math.cos(ang);
+      const ctrlPts: THREE.Vector3[] = [];
+      const steps = 16;
+      const polarStart = 1.48 - Math.abs(ang) * 0.08;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const polar = THREE.MathUtils.lerp(polarStart, -1.86, t);
+        const dy = Math.cos(polar);
+        const horiz = Math.sin(polar);
+        const dir = new THREE.Vector3(sinA * 0.94, dy, horiz * cosA).normalize();
+        const surf = landmarks.scalpSampleSurface(dir.x, dir.y, dir.z);
+        const lift = THREE.MathUtils.lerp(0.0002, 0.0034, smoothstep(0.0, 0.14, t)) * H;
+        ctrlPts.push(surf.point.clone().addScaledVector(surf.normal, lift));
+      }
+      const tailAnchor = ctrlPts[ctrlPts.length - 1];
+      ctrlPts.push(tailAnchor.clone().add(new THREE.Vector3(sinA * 0.003 * H, -0.030 * H, -0.004 * H)));
+
+      const spineCurve = new THREE.CatmullRomCurve3(ctrlPts);
+      const braidGeo = buildTaperedCurveGeometry(
+        spineCurve,
+        48,
+        7,
+        (t, theta) => {
+          const startTaper = smoothstep(0.0, 0.09, t);
+          return (0.0005 + 0.0026 * startTaper + Math.sin(t * Math.PI * 32 + theta * 2) * 0.00048 * startTaper) * H;
+        }
+      );
+      cachedBraids.set(i, { braidGeo, tipPt: spineCurve.getPointAt(1.0) });
+    }
+
     const buildBraidsForLod = (group: THREE.Group, stepSize: number) => {
-      group.add(buildConformingScalpCap(0.0008, 0.955, 0, 0.62, true));
+      const capMesh = new THREE.Mesh(braidsCapGeo, mats.hairCapMat);
+      capMesh.name = 'HairScalpCap';
+      capMesh.castShadow = !isSoftwareGl;
+      capMesh.receiveShadow = true;
+      group.add(capMesh);
+
       let braidTris = 3360;
       for (let i = -10; i <= 10; i += stepSize) {
-        const ang = i * 0.128;
-        const sinA = Math.sin(ang);
-        const cosA = Math.cos(ang);
-        const ctrlPts: THREE.Vector3[] = [];
-        const steps = 16;
-        const polarStart = 1.48 - Math.abs(ang) * 0.08;
-        for (let s = 0; s <= steps; s++) {
-          const t = s / steps;
-          const polar = THREE.MathUtils.lerp(polarStart, -1.86, t);
-          const dy = Math.cos(polar);
-          const horiz = Math.sin(polar);
-          const dir = new THREE.Vector3(sinA * 0.94, dy, horiz * cosA).normalize();
-          const surf = landmarks.scalpSampleSurface(dir.x, dir.y, dir.z);
-          const lift = THREE.MathUtils.lerp(0.0002, 0.0034, smoothstep(0.0, 0.14, t)) * H;
-          ctrlPts.push(surf.point.clone().addScaledVector(surf.normal, lift));
-        }
-        const tailAnchor = ctrlPts[ctrlPts.length - 1];
-        ctrlPts.push(tailAnchor.clone().add(new THREE.Vector3(sinA * 0.003 * H, -0.030 * H, -0.004 * H)));
-
-        const spineCurve = new THREE.CatmullRomCurve3(ctrlPts);
-        const braidGeo = buildTaperedCurveGeometry(
-          spineCurve,
-          48,
-          7,
-          (t, theta) => {
-            const startTaper = smoothstep(0.0, 0.09, t);
-            return (0.0005 + 0.0026 * startTaper + Math.sin(t * Math.PI * 32 + theta * 2) * 0.00048 * startTaper) * H;
-          }
-        );
-        group.add(new THREE.Mesh(braidGeo, mats.hairMat));
+        const item = cachedBraids.get(i);
+        if (!item) continue;
+        group.add(new THREE.Mesh(item.braidGeo, mats.hairMat));
         braidTris += 48 * 7 * 2;
 
-        const tipPt = spineCurve.getPointAt(1.0);
-        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.0048 * H, 10, 8), mats.trimMat);
-        bead.position.set(tipPt.x, tipPt.y - 0.0025 * H, tipPt.z);
+        const bead = new THREE.Mesh(beadGeo, mats.trimMat);
+        bead.position.set(item.tipPt.x, item.tipPt.y - 0.0025 * H, item.tipPt.z);
         bead.castShadow = false;
         bead.userData.__noCastShadow = true;
         group.add(bead);

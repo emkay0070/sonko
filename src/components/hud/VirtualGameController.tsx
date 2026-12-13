@@ -247,10 +247,10 @@ export function VirtualGameController({
                 e.stopPropagation();
                 resetStick();
               }}
-              className={`relative w-26 h-26 sm:w-28 sm:h-28 [@media(max-height:520px)]:w-22 [@media(max-height:520px)]:h-22 rounded-full touch-none select-none cursor-grab active:cursor-grabbing flex items-center justify-center backdrop-blur-[6px] border transition-colors ${
+              className={`relative w-26 h-26 sm:w-28 sm:h-28 [@media(max-height:520px)]:w-22 [@media(max-height:520px)]:h-22 rounded-full touch-none select-none cursor-grab active:cursor-grabbing flex items-center justify-center border transition-colors ${
                 stickEngaged
-                  ? 'bg-black/28 border-amber-300/45 shadow-[0_0_24px_rgba(245,158,11,0.16)]'
-                  : 'bg-black/14 border-white/16'
+                  ? 'bg-black/48 border-amber-300/45 shadow-[0_0_24px_rgba(245,158,11,0.16)]'
+                  : 'bg-black/32 border-white/18'
               }`}
             >
               {/* Faint inner orbit & directional ticks */}
@@ -281,10 +281,10 @@ export function VirtualGameController({
                 style={{
                   transform: `translate3d(${stickOffset.x.toFixed(1)}px, ${stickOffset.y.toFixed(1)}px, 0)`,
                 }}
-                className={`absolute w-11 h-11 [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 rounded-full backdrop-blur-md border transition-colors pointer-events-none flex items-center justify-center ${
+                className={`absolute w-11 h-11 [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 rounded-full border transition-colors pointer-events-none flex items-center justify-center ${
                   stickEngaged
-                    ? 'bg-amber-400/55 border-amber-200/80 shadow-lg'
-                    : 'bg-white/18 border-white/32'
+                    ? 'bg-amber-400/65 border-amber-200/80 shadow-lg'
+                    : 'bg-white/24 border-white/35'
                 }`}
               >
                 <span
@@ -311,7 +311,7 @@ export function VirtualGameController({
                   onUserActivity?.();
                   onTriggerAction();
                 }}
-                className="w-12 h-12 rounded-full bg-black/18 hover:bg-black/30 active:bg-amber-400/35 backdrop-blur-[6px] border border-white/18 text-white/85 flex items-center justify-center transition-transform active:scale-92 touch-none cursor-pointer"
+                className="w-12 h-12 rounded-full bg-black/36 hover:bg-black/48 active:bg-amber-400/45 border border-white/20 text-white/90 flex items-center justify-center transition-transform active:scale-92 touch-none cursor-pointer"
               >
                 <ArrowGlyph dir="up" className="w-5 h-5" />
               </button>
@@ -343,10 +343,10 @@ export function VirtualGameController({
                     onAxisChangeRef.current(0);
                   }
                 }}
-                className={`w-13 h-13 [@media(max-height:520px)]:w-11 [@media(max-height:520px)]:h-11 rounded-full backdrop-blur-[6px] border flex items-center justify-center transition-all active:scale-92 touch-none cursor-pointer ${
+                className={`w-13 h-13 [@media(max-height:520px)]:w-11 [@media(max-height:520px)]:h-11 rounded-full border flex items-center justify-center transition-all active:scale-92 touch-none cursor-pointer ${
                   pressedArrow === 'left'
-                    ? 'bg-amber-400/38 border-amber-200/70 text-white'
-                    : 'bg-black/18 hover:bg-black/30 border-white/18 text-white/85'
+                    ? 'bg-amber-400/45 border-amber-200/75 text-white'
+                    : 'bg-black/36 hover:bg-black/48 border-white/20 text-white/90'
                 }`}
               >
                 <ArrowGlyph dir="left" className="w-5 h-5" />
@@ -378,10 +378,10 @@ export function VirtualGameController({
                     onAxisChangeRef.current(0);
                   }
                 }}
-                className={`w-13 h-13 [@media(max-height:520px)]:w-11 [@media(max-height:520px)]:h-11 rounded-full backdrop-blur-[6px] border flex items-center justify-center transition-all active:scale-92 touch-none cursor-pointer ${
+                className={`w-13 h-13 [@media(max-height:520px)]:w-11 [@media(max-height:520px)]:h-11 rounded-full border flex items-center justify-center transition-all active:scale-92 touch-none cursor-pointer ${
                   pressedArrow === 'right'
-                    ? 'bg-amber-400/38 border-amber-200/70 text-white'
-                    : 'bg-black/18 hover:bg-black/30 border-white/18 text-white/85'
+                    ? 'bg-amber-400/45 border-amber-200/75 text-white'
+                    : 'bg-black/36 hover:bg-black/48 border-white/20 text-white/90'
                 }`}
               >
                 <ArrowGlyph dir="right" className="w-5 h-5" />
@@ -408,10 +408,10 @@ export function VirtualGameController({
               onUserActivity?.();
               onToggleAimCamera();
             }}
-            className={`w-13 h-13 [@media(max-height:520px)]:w-11 [@media(max-height:520px)]:h-11 rounded-full backdrop-blur-[6px] border flex items-center justify-center transition-all active:scale-92 touch-none cursor-pointer ${
+            className={`w-13 h-13 [@media(max-height:520px)]:w-11 [@media(max-height:520px)]:h-11 rounded-full border flex items-center justify-center transition-all active:scale-92 touch-none cursor-pointer ${
               aimFocused
-                ? 'bg-amber-400/32 border-amber-300/70 text-amber-100 shadow-[0_0_18px_rgba(245,158,11,0.28)]'
-                : 'bg-black/16 hover:bg-black/28 border-white/18 text-white/85'
+                ? 'bg-amber-400/42 border-amber-300/75 text-amber-100 shadow-[0_0_18px_rgba(245,158,11,0.28)]'
+                : 'bg-black/36 hover:bg-black/48 border-white/20 text-white/90'
             }`}
           >
             <AimReticleIcon className="w-5 h-5" />
@@ -434,10 +434,10 @@ export function VirtualGameController({
               onUserActivity?.();
               onTriggerAction();
             }}
-            className={`w-15 h-15 [@media(max-height:520px)]:w-13 [@media(max-height:520px)]:h-13 rounded-full backdrop-blur-[6px] border flex items-center justify-center transition-all touch-none ${
+            className={`w-15 h-15 [@media(max-height:520px)]:w-13 [@media(max-height:520px)]:h-13 rounded-full border flex items-center justify-center transition-all touch-none ${
               isHopOrScoop
-                ? 'bg-black/22 hover:bg-black/34 active:scale-92 active:bg-emerald-400/35 border-emerald-300/60 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.22)] cursor-pointer'
-                : 'bg-black/10 border-white/10 text-white/35 opacity-45 cursor-default'
+                ? 'bg-black/40 hover:bg-black/52 active:scale-92 active:bg-emerald-400/40 border-emerald-300/65 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.22)] cursor-pointer'
+                : 'bg-black/22 border-white/12 text-white/35 opacity-45 cursor-default'
             }`}
           >
             {isScoop ? (
@@ -497,12 +497,12 @@ export function VirtualGameController({
               chargePointerIdRef.current = null;
               onCancelAimCharge();
             }}
-            className={`relative w-20 h-20 sm:w-22 sm:h-22 [@media(max-height:520px)]:w-17 [@media(max-height:520px)]:h-17 rounded-full backdrop-blur-[6px] border flex flex-col items-center justify-center transition-all touch-none ${
+            className={`relative w-20 h-20 sm:w-22 sm:h-22 [@media(max-height:520px)]:w-17 [@media(max-height:520px)]:h-17 rounded-full border flex flex-col items-center justify-center transition-all touch-none ${
               isAimPhase
                 ? isCharging
-                  ? 'bg-amber-400/35 border-amber-200/85 text-amber-100 scale-95 shadow-[0_0_26px_rgba(245,158,11,0.4)] cursor-pointer'
-                  : 'bg-black/22 hover:bg-black/32 active:scale-95 border-amber-300/55 text-white/90 cursor-pointer'
-                : 'bg-black/10 border-white/10 text-white/35 opacity-45 cursor-default'
+                  ? 'bg-amber-400/42 border-amber-200/85 text-amber-100 scale-95 shadow-[0_0_26px_rgba(245,158,11,0.4)] cursor-pointer'
+                  : 'bg-black/40 hover:bg-black/52 active:scale-95 border-amber-300/60 text-white/90 cursor-pointer'
+                : 'bg-black/22 border-white/12 text-white/35 opacity-45 cursor-default'
             }`}
           >
             {isAimPhase && (

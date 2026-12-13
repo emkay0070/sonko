@@ -155,8 +155,10 @@ export class SonkoCourt3D {
   private nightGroup = new THREE.Group();
   private nightLanternRigGroup = new THREE.Group();
   private lanternLights: THREE.PointLight[] = [];
+  private lanternBulbMat: THREE.MeshStandardMaterial;
   private fireflyGeo: THREE.BufferGeometry;
   private fireflyPhase = new Float32Array(FIREFLY_COUNT);
+  private fireflyAccum = 0;
 
   // Dynamic slanted rain streaks & ground splash rings
   private rainGroup = new THREE.Group();
@@ -503,31 +505,41 @@ export class SonkoCourt3D {
       [-1.7, 1.55, -2.1],
       [-4.1, 1.9, -1.8],
     ];
-    const bulbMat = new THREE.MeshStandardMaterial({
+    this.lanternBulbMat = new THREE.MeshStandardMaterial({
       color: '#ffdf8e',
       emissive: '#ff9d2e',
       emissiveIntensity: 2.2,
       roughness: 0.25,
     });
     const postMat = new THREE.MeshStandardMaterial({ color: '#432517', roughness: 0.9 });
+    const poleGeo = new THREE.CylinderGeometry(0.022, 0.028, 1.55, 8);
+    const bulbGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.14, 10);
 
     lanternPositions.forEach(([lx, ly, lz], idx) => {
+      const gy = groundHeightAt(lx, lz);
       if (idx < 3) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, ly, 8), postMat);
-        const gy = groundHeightAt(lx, lz);
+        const pole = new THREE.Mesh(poleGeo, postMat);
         pole.position.set(lx, gy + ly * 0.5, lz);
         this.nightLanternRigGroup.add(pole);
       }
-      const gy = groundHeightAt(lx, lz);
-      const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.14, 10), bulbMat);
+      const bulb = new THREE.Mesh(bulbGeo, this.lanternBulbMat);
       bulb.position.set(lx, gy + ly, lz);
       this.nightLanternRigGroup.add(bulb);
+    });
 
-      const ptLight = new THREE.PointLight('#ffb74d', 3.4, 9.5, 1.7);
-      ptLight.position.set(lx, gy + ly, lz);
+    // 2 balanced warm PointLights cover the full court + surrounding yard cleanly
+    // while cutting active dynamic point-light shader work in half.
+    const lightConfigs: Array<{ x: number; yOffset: number; z: number; intensity: number }> = [
+      { x: -1.55, yOffset: 1.85, z: 1.55, intensity: 4.3 },
+      { x: 0.35, yOffset: 1.95, z: -1.45, intensity: 3.9 },
+    ];
+    for (const lc of lightConfigs) {
+      const ptLight = new THREE.PointLight('#ffb74d', lc.intensity, 13.5, 1.45);
+      ptLight.castShadow = false;
+      ptLight.position.set(lc.x, groundHeightAt(lc.x, lc.z) + lc.yOffset, lc.z);
       this.nightLanternRigGroup.add(ptLight);
       this.lanternLights.push(ptLight);
-    });
+    }
 
     this.fireflyGeo = new THREE.BufferGeometry();
     const fPos = new Float32Array(FIREFLY_COUNT * 3);
@@ -1091,19 +1103,28 @@ export class SonkoCourt3D {
     // Ndere Festival world provides its own perimeter catenary lanterns & campfire light budget
     this.nightLanternRigGroup.visible =
       state.venue === 'ndere_night' && this.activePlace !== 'ndere_festival';
-    if (this.nightGroup.visible && camDistToCourtSq < 44 * 44) {
-      const fAttr = this.fireflyGeo.attributes.position as THREE.BufferAttribute;
-      const fArr = fAttr.array as Float32Array;
-      for (let i = 0; i < FIREFLY_COUNT; i++) {
-        const ph = this.fireflyPhase[i];
-        const idx = i * 3;
-        fArr[idx] += Math.sin(elapsed * 1.4 + ph) * 0.004;
-        fArr[idx + 1] = 0.65 + Math.sin(elapsed * 1.9 + ph) * 0.35 + ((i * 5) % 9) * 0.14;
+    if (this.nightGroup.visible && camDistToCourtSq < 40 * 40) {
+      this.fireflyAccum += dt;
+      if (this.fireflyAccum >= 1 / 30) {
+        this.fireflyAccum = 0;
+        const fAttr = this.fireflyGeo.attributes.position as THREE.BufferAttribute;
+        const fArr = fAttr.array as Float32Array;
+        for (let i = 0; i < FIREFLY_COUNT; i++) {
+          const ph = this.fireflyPhase[i];
+          const idx = i * 3;
+          fArr[idx] += Math.sin(elapsed * 1.4 + ph) * 0.004;
+          fArr[idx + 1] = 0.65 + Math.sin(elapsed * 1.9 + ph) * 0.35 + ((i * 5) % 9) * 0.14;
+        }
+        fAttr.needsUpdate = true;
       }
-      fAttr.needsUpdate = true;
       if (this.nightLanternRigGroup.visible) {
-        for (let i = 0; i < this.lanternLights.length; i++) {
-          this.lanternLights[i].intensity = 3.2 + Math.sin(elapsed * 6.5 + i * 1.7) * 0.25;
+        const flicker = Math.sin(elapsed * 6.2);
+        this.lanternBulbMat.emissiveIntensity = 2.2 + flicker * 0.16;
+        if (this.lanternLights[0]) {
+          this.lanternLights[0].intensity = 4.3 + Math.sin(elapsed * 6.5) * 0.28;
+        }
+        if (this.lanternLights[1]) {
+          this.lanternLights[1].intensity = 3.9 + Math.sin(elapsed * 6.5 + 1.8) * 0.25;
         }
       }
     }

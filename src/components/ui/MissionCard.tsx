@@ -101,10 +101,10 @@ export function MissionCard({
   return (
     <section
       aria-label={`${kicker}: ${title}`}
-      className={`w-full rounded-2xl border backdrop-blur-xl transition-colors ${
+      className={`w-full rounded-2xl border transition-colors ${
         completed
-          ? `${UI_SURFACE.completed} ${UI_BORDER.complete} p-4`
-          : 'bg-[#0E0B0A]/76 border-amber-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+          ? `bg-emerald-950/90 ${UI_BORDER.complete} p-4`
+          : 'bg-[#0E0B0A]/92 border-amber-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_12px_28px_-10px_rgba(0,0,0,0.65)]'
       } ${className}`}
     >
       {!completed && onStart ? (

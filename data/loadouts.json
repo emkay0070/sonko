@@ -1,4 +1,25 @@
 {
+  "36a717fe-1da2-435b-9a9c-2184280b9972": {
+    "version": 1,
+    "avatar": {
+      "hairStyle": "braids",
+      "primaryColor": "#18181B",
+      "accentColor": "#38BDF8"
+    },
+    "unlockedStones": [
+      "river_pebble"
+    ],
+    "unlockedOutfits": [
+      "banana_emerald"
+    ],
+    "unlockedStencils": [
+      "basket_weave"
+    ],
+    "equippedStone": "river_pebble",
+    "equippedOutfit": "banana_emerald",
+    "equippedStencil": "basket_weave",
+    "updatedAt": "2026-12-11T12:48:38.281Z"
+  },
   "d67c903f-15c2-492e-9ad9-d9a8ec0947e6": {
     "version": 1,
     "avatar": {
@@ -607,26 +628,5 @@
     "equippedOutfit": "banana_emerald",
     "equippedStencil": "basket_weave",
     "updatedAt": "2026-11-23T14:35:33.921Z"
-  },
-  "36a717fe-1da2-435b-9a9c-2184280b9972": {
-    "version": 1,
-    "avatar": {
-      "hairStyle": "fade",
-      "primaryColor": "#7C2D12",
-      "accentColor": "#C084FC"
-    },
-    "unlockedStones": [
-      "river_pebble"
-    ],
-    "unlockedOutfits": [
-      "banana_emerald"
-    ],
-    "unlockedStencils": [
-      "basket_weave"
-    ],
-    "equippedStone": "river_pebble",
-    "equippedOutfit": "banana_emerald",
-    "equippedStencil": "basket_weave",
-    "updatedAt": "2026-11-23T14:01:19.323Z"
   }
 }

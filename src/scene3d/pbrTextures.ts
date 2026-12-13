@@ -163,9 +163,18 @@ export interface CompoundTextureLibrary {
   disposeAll: () => void;
 }
 
+const compoundTextureCache = new Map<number, CompoundTextureLibrary>();
+
 export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLibrary {
+  const cachedKey = Math.min(4, Math.max(1, Math.round(maxAnisotropy)));
+  const cachedLib = compoundTextureCache.get(cachedKey);
+  if (cachedLib) {
+    return cachedLib;
+  }
+
   const created: THREE.Texture[] = [];
   const track = <T extends THREE.Texture>(t: T): T => {
+    t.userData.__sharedCacheResource = true;
     created.push(t);
     return t;
   };
@@ -1061,7 +1070,7 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     configureTexture(new THREE.CanvasTexture(rjCanvas), maxAnisotropy, true, true)
   );
 
-  return {
+  const lib: CompoundTextureLibrary = {
     murramAlbedo,
     murramNormal,
     murramRoughness,
@@ -1095,7 +1104,9 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     plaidDressAlbedo,
     redJerseyAlbedo,
     disposeAll: () => {
-      for (const tex of created) tex.dispose();
+      // Cached globally with __sharedCacheResource=true so remounts reuse CPU/canvas buffers cleanly.
     },
   };
+  compoundTextureCache.set(cachedKey, lib);
+  return lib;
 }

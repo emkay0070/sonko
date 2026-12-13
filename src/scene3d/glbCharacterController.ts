@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { disposeLoadedModel, load3DModelFromUrl } from './modelLoader';
-import { StoneCatalogItem } from '../game/progression';
+import { StoneCatalogItem, WorldPlaceId } from '../game/progression';
 import { SpeechState } from '../game/types';
 import { CHARACTER_SLOTS, ChildStyle } from './characters';
 import {
@@ -113,6 +113,10 @@ interface LoadedGLBSlot {
   hairLodDistance?: number;
   lodTransitionCount?: number;
   currentHairTriangles?: number;
+  fileName?: string;
+  rawMaxSpan?: number;
+  scaledMaxSpan?: number;
+  meshCount?: number;
 }
 
 // Module-scope scratch math objects (zero GC per frame)
@@ -198,12 +202,15 @@ function applyBoneOffset(
 
 export class GLBCharacterController {
   public readonly group = new THREE.Group();
+  public readonly builtInReadyPromise: Promise<void>;
   private slots = new Map<ModelSlotId, LoadedGLBSlot>();
   private floorMarkers = new Map<ChildStyle, THREE.Group>();
   private customHandStoneTemplate: THREE.Object3D | null = null;
+  private pendingHandStoneSpec: StoneCatalogItem | null = null;
   private previewPose: CharacterViewportPose = 'idle';
   private previewSpeechState: SpeechState = 'silent';
   private firstPersonHiddenSlot: ChildStyle | null = null;
+  private activeWorldPlace: WorldPlaceId = 'kampala_compound';
   private disposed = false;
 
   constructor(
@@ -213,9 +220,17 @@ export class GLBCharacterController {
     this.group.name = 'SonkoGLBCharacters';
     this.initSlotFloorMarkers();
     const savedBuiltInApps = readBuiltInAppearances();
-    for (const spec of CHARACTER_SLOTS) {
-      this.installBuiltInSlot(spec.id, savedBuiltInApps[spec.id]);
+    const [primarySlot, ...secondarySlots] = CHARACTER_SLOTS;
+    if (primarySlot) {
+      this.installBuiltInSlot(primarySlot.id, savedBuiltInApps[primarySlot.id]);
     }
+    this.builtInReadyPromise = (async () => {
+      for (const spec of secondarySlots) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+        if (this.disposed) return;
+        this.installBuiltInSlot(spec.id, savedBuiltInApps[spec.id]);
+      }
+    })();
   }
 
   public setPose(pose: CharacterViewportPose) {
@@ -399,6 +414,14 @@ export class GLBCharacterController {
         return (h0?.userData.hairTriangles as number) ?? 0;
       })(),
     };
+    if (this.pendingHandStoneSpec) {
+      const mat = handStoneMesh.material as THREE.MeshStandardMaterial;
+      mat.color.set(this.pendingHandStoneSpec.midColor);
+      mat.emissive.set(this.pendingHandStoneSpec.motifColor).multiplyScalar(0.08);
+    }
+    if (this.firstPersonHiddenSlot === slot) {
+      wrapper.visible = false;
+    }
     this.applyHandStoneMeshToSlot(newEntry);
     this.slots.set(slot, newEntry);
   }
@@ -418,6 +441,14 @@ export class GLBCharacterController {
       if (key === 'kato' || key === 'namukasa' || key === 'ssemakula' || key === 'auma') {
         entry.wrapper.visible = key !== slot;
       }
+    }
+  }
+
+  public setActiveWorldPlace(place: WorldPlaceId) {
+    this.activeWorldPlace = place;
+    const propEntry = this.slots.get('prop');
+    if (propEntry) {
+      propEntry.wrapper.visible = place === 'kampala_compound';
     }
   }
 
@@ -466,6 +497,7 @@ export class GLBCharacterController {
   }
 
   public updateHandStoneSpec(stoneSpec: StoneCatalogItem) {
+    this.pendingHandStoneSpec = stoneSpec;
     for (const entry of this.slots.values()) {
       const mat = entry.handStoneMesh.material as THREE.MeshStandardMaterial;
       mat.color.set(stoneSpec.midColor);
@@ -489,8 +521,10 @@ export class GLBCharacterController {
     this.clearSlot(slot, false);
 
     const model = gltf.scene;
+    let meshCount = 0;
     model.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
+        meshCount += 1;
         child.castShadow = !this.isSoftwareGl;
         child.receiveShadow = true;
         if ((child as THREE.SkinnedMesh).isSkinnedMesh) {
@@ -507,9 +541,12 @@ export class GLBCharacterController {
     const slotSpec = !isDecorProp ? CHARACTER_SLOTS.find((s) => s.id === slot) : undefined;
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
-    const rawH = Math.max(0.01, box.max.y - box.min.y);
+    const boxSize = box.getSize(new THREE.Vector3());
+    const rawH = Math.max(0.01, boxSize.y);
+    const rawMaxSpan = Math.max(0.001, boxSize.x, boxSize.y, boxSize.z);
+    let scaledMaxSpan = rawMaxSpan;
 
-    const targetH = slotSpec ? slotSpec.height : 1.0;
+    let targetH = slotSpec ? slotSpec.height : 1.0;
     let baseRotY = 0;
 
     if (slotSpec) {
@@ -517,6 +554,8 @@ export class GLBCharacterController {
       model.scale.multiplyScalar(scale);
       model.updateMatrixWorld(true);
       const scaledBox = new THREE.Box3().setFromObject(model);
+      const scaledSize = scaledBox.getSize(new THREE.Vector3());
+      scaledMaxSpan = Math.max(0.001, scaledSize.x, scaledSize.y, scaledSize.z);
       const centerX = (scaledBox.min.x + scaledBox.max.x) * 0.5;
       const centerZ = (scaledBox.min.z + scaledBox.max.z) * 0.5;
       model.position.set(-centerX, -scaledBox.min.y, -centerZ);
@@ -532,12 +571,30 @@ export class GLBCharacterController {
       const marker = this.floorMarkers.get(slotSpec.id);
       if (marker) marker.visible = false;
     } else {
-      const centerX = (box.min.x + box.max.x) * 0.5;
-      const centerZ = (box.min.z + box.max.z) * 0.5;
-      model.position.set(-centerX, -box.min.y, -centerZ);
+      // Fit oversized or microscopic courtyard prop scans cleanly into a prop-sized footprint (0.45m - 2.2m)
+      if (rawMaxSpan > 2.4 || rawMaxSpan < 0.25) {
+        const clampedSpan = THREE.MathUtils.clamp(rawMaxSpan, 0.45, 2.2);
+        model.scale.multiplyScalar(clampedSpan / rawMaxSpan);
+        model.updateMatrixWorld(true);
+        scaledMaxSpan = clampedSpan;
+      }
+      if (rawMaxSpan > 6 || meshCount > 24) {
+        model.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            child.castShadow = false;
+          }
+        });
+      }
+      const scaledBox = new THREE.Box3().setFromObject(model);
+      const scaledSize = scaledBox.getSize(new THREE.Vector3());
+      targetH = THREE.MathUtils.clamp(scaledSize.y || 1.0, 0.35, 1.8);
+      const centerX = (scaledBox.min.x + scaledBox.max.x) * 0.5;
+      const centerZ = (scaledBox.min.z + scaledBox.max.z) * 0.5;
+      model.position.set(-centerX, -scaledBox.min.y, -centerZ);
       const gx = 2.45;
       const gz = 1.15;
       wrapper.position.set(gx, groundHeightAt(gx, gz), gz);
+      wrapper.visible = this.activeWorldPlace === 'kampala_compound';
     }
 
     // Contact shadow grounding
@@ -634,6 +691,10 @@ export class GLBCharacterController {
         const h0 = hc?.getObjectByName('HairLOD0');
         return (h0?.userData.hairTriangles as number) ?? 0;
       })(),
+      fileName: fileNameHint,
+      rawMaxSpan,
+      scaledMaxSpan,
+      meshCount,
     };
     this.applyHandStoneMeshToSlot(newEntry);
     this.slots.set(slot, newEntry);
@@ -1232,6 +1293,29 @@ export class GLBCharacterController {
       total += entry.currentHairTriangles ?? 0;
     }
     return total;
+  }
+
+  public getCustomSlotDiagnostics() {
+    const out: Array<{
+      slot: ModelSlotId;
+      fileName: string;
+      rawMaxSpan: number;
+      scaledMaxSpan: number;
+      meshCount: number;
+      visible: boolean;
+    }> = [];
+    for (const [slot, entry] of this.slots.entries()) {
+      if (entry.isBuiltIn) continue;
+      out.push({
+        slot,
+        fileName: entry.fileName ?? '(custom)',
+        rawMaxSpan: +(entry.rawMaxSpan ?? 0).toFixed(2),
+        scaledMaxSpan: +(entry.scaledMaxSpan ?? 0).toFixed(2),
+        meshCount: entry.meshCount ?? 0,
+        visible: entry.wrapper.visible,
+      });
+    }
+    return out;
   }
 }
 

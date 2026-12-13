@@ -228,12 +228,14 @@ export function buildUgandanVegetation(
     bendExponent: 1.75,
   });
 
-  const spraysPerTip = 28;
+  const spraysPerTip = 24;
   const totalSprays = crownTips.length * spraysPerTip;
   const canopyInst = new THREE.InstancedMesh(sprayGeo, mangoLeafMat, totalSprays);
   canopyInst.name = 'MangoCanopyFoliage';
-  canopyInst.castShadow = shadowsActive;
-  canopyInst.receiveShadow = shadowsActive;
+  canopyInst.castShadow = false;
+  canopyInst.receiveShadow = false;
+  canopyInst.userData.__noCastShadow = true;
+  canopyInst.userData.__noReceiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const cLeaf = new THREE.Color();
@@ -445,8 +447,10 @@ export function buildUgandanVegetation(
         const blade = new THREE.Mesh(makeBananaBladeGeo(bladeLen, bladeW, droop), bananaLeafMat);
         blade.rotation.y = a;
         blade.rotation.x = 0.25 + (l % 2) * 0.22;
-        blade.castShadow = shadowsActive;
-        blade.receiveShadow = shadowsActive;
+        blade.castShadow = false;
+        blade.receiveShadow = false;
+        blade.userData.__noCastShadow = true;
+        blade.userData.__noReceiveShadow = true;
         crown.add(blade);
       }
       stemGrp.add(crown);
@@ -470,7 +474,7 @@ export function buildUgandanVegetation(
   const grassField = buildGrassCoverField({
     seed: 202608,
     isSoftwareGl,
-    receiveShadow: shadowsActive,
+    receiveShadow: false,
     minTallGrassRadius: 23.0,
     customExclude: (x, z) =>
       isInsideAnyCleanCompound(x, z, 2.2) || isOnMurramRoad(x, z, 0.45),
@@ -481,10 +485,10 @@ export function buildUgandanVegetation(
         cz: 0,
         innerRadius: 18.5,
         outerRadius: 34.0,
-        count: 2600,
+        count: 1800,
         variantWeights: [0.06, 0.46, 0.22, 0.26],
-        minScale: 0.9,
-        maxScale: 1.44,
+        minScale: 0.95,
+        maxScale: 1.5,
         drynessBias: 0.34,
       },
       // Rolling terraced hillsides & savanna groves (34m - 62m)
@@ -493,10 +497,10 @@ export function buildUgandanVegetation(
         cz: 0,
         innerRadius: 34.0,
         outerRadius: 62.0,
-        count: 5400,
+        count: 2800,
         variantWeights: [0.02, 0.34, 0.22, 0.42],
-        minScale: 1.05,
-        maxScale: 1.66,
+        minScale: 1.15,
+        maxScale: 1.78,
         drynessBias: 0.38,
       },
       // Far hillside slopes, ridge terraces & forest floor (62m - 92m)
@@ -505,10 +509,10 @@ export function buildUgandanVegetation(
         cz: 0,
         innerRadius: 62.0,
         outerRadius: 92.0,
-        count: 4800,
+        count: 2000,
         variantWeights: [0, 0.28, 0.24, 0.48],
-        minScale: 1.24,
-        maxScale: 1.92,
+        minScale: 1.38,
+        maxScale: 2.08,
         drynessBias: 0.42,
       },
       // Outer horizon highland grass sweep for drone flights (92m - 120m)
@@ -517,10 +521,10 @@ export function buildUgandanVegetation(
         cz: 0,
         innerRadius: 92.0,
         outerRadius: 120.0,
-        count: 2600,
+        count: 1100,
         variantWeights: [0, 0.22, 0.22, 0.56],
-        minScale: 1.38,
-        maxScale: 2.15,
+        minScale: 1.55,
+        maxScale: 2.35,
         drynessBias: 0.46,
       },
     ],

@@ -266,20 +266,20 @@ function buildGrassClumpGeometry(variant: GrassVariantKey, isFarLod = false): TH
 
   const bladeCount = isFarLod
     ? variant === 'shortLawn'
-      ? 7
+      ? 5
       : variant === 'meadow'
-        ? 7
+        ? 5
         : variant === 'woodland'
-          ? 6
-          : 8
+          ? 5
+          : 6
     : variant === 'shortLawn'
-      ? 14
+      ? 9
       : variant === 'meadow'
-        ? 12
+        ? 8
         : variant === 'woodland'
-          ? 11
-          : 14;
-  const colsPerRow = isFarLod ? 2 : 3;
+          ? 8
+          : 9;
+  const colsPerRow = 2;
   const bladeSegments = isFarLod ? 2 : variant === 'shortLawn' ? 2 : 3;
 
   for (let i = 0; i < bladeCount; i++) {
@@ -305,12 +305,12 @@ function buildGrassClumpGeometry(variant: GrassVariantKey, isFarLod = false): TH
             : 0.54 + rng() * 0.38;
     const width =
       (variant === 'shortLawn'
-        ? 0.011 + rng() * 0.007
+        ? 0.013 + rng() * 0.008
         : variant === 'meadow'
-          ? 0.022 + rng() * 0.014
+          ? 0.026 + rng() * 0.015
           : variant === 'woodland'
-            ? 0.028 + rng() * 0.016
-            : 0.028 + rng() * 0.018) * (isFarLod ? 1.25 : 1.0);
+            ? 0.032 + rng() * 0.017
+            : 0.032 + rng() * 0.019) * (isFarLod ? 1.3 : 1.08);
     const bend =
       variant === 'shortLawn'
         ? height * (0.48 + rng() * 0.36)
@@ -644,7 +644,7 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
       }
 
       const rSq = it.x * it.x + it.z * it.z;
-      const tier: GrassTier = rSq < 28 * 28 ? 'near' : rSq < 48 * 48 ? 'mid' : 'far';
+      const tier: GrassTier = rSq < 24 * 24 ? 'near' : rSq < 45 * 45 ? 'mid' : 'far';
       const nSectors = SECTOR_COUNT_BY_TIER[tier];
       const angNorm = (Math.atan2(it.z, it.x) + Math.PI) / (Math.PI * 2);
       const sector = Math.min(nSectors - 1, Math.max(0, Math.floor(angNorm * nSectors)));
@@ -661,15 +661,15 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
 
   for (const chunk of chunkBuckets.values()) {
     if (chunk.items.length === 0) continue;
-    const geo = chunk.tier === 'far' ? clumpGeosLod1[chunk.kind] : clumpGeosLod0[chunk.kind];
+    const isLod1 = chunk.tier !== 'near';
+    const geo = isLod1 ? clumpGeosLod1[chunk.kind] : clumpGeosLod0[chunk.kind];
     const im = new THREE.InstancedMesh(geo, grassMat, chunk.items.length);
-    const lodTag = chunk.tier === 'far' ? 'LOD1' : 'LOD0';
+    const lodTag = isLod1 ? 'LOD1' : 'LOD0';
     im.name = `GrassField_${chunk.kind}_${lodTag}_${chunk.tier}_S${chunk.sector}`;
     im.castShadow = false;
     im.userData.__noCastShadow = true;
-    const canReceiveShadow = chunk.tier === 'near';
-    im.userData.__noReceiveShadow = !canReceiveShadow;
-    im.receiveShadow = canReceiveShadow && receiveShadow;
+    im.userData.__noReceiveShadow = true;
+    im.receiveShadow = false;
 
     for (let i = 0; i < chunk.items.length; i++) {
       im.setMatrixAt(i, chunk.items[i].matrix);

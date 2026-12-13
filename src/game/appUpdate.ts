@@ -178,7 +178,16 @@ export async function checkForUpdates(options?: { force?: boolean }): Promise<bo
       }
 
       const remote = await fetchRemoteBuildInfo();
-      if (remote && remote.buildId !== currentBuild.buildId) {
+      const isDevBuild =
+        Boolean(import.meta.env?.DEV) ||
+        currentBuild.buildId === 'dev-local' ||
+        currentBuild.buildId.startsWith('local-');
+      if (
+        remote &&
+        remote.buildId !== 'dev-local' &&
+        !isDevBuild &&
+        remote.buildId !== currentBuild.buildId
+      ) {
         setState({ availableBuildId: remote.buildId });
 
         if (swRegistration) {
@@ -200,7 +209,7 @@ export async function checkForUpdates(options?: { force?: boolean }): Promise<bo
               setState({ updateAvailable: true, updateError: null });
             }
           }
-        } else if (currentBuild.buildId !== 'dev-local') {
+        } else {
           // Running production build in an environment without an active SW registration
           setState({ updateAvailable: true, updateError: null });
         }

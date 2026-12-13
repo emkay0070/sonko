@@ -324,7 +324,8 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   });
   const outerMesh = new THREE.Mesh(outerGeo, outerMat);
   outerMesh.name = 'SurroundingKampalaHills';
-  outerMesh.receiveShadow = true;
+  outerMesh.receiveShadow = false;
+  outerMesh.userData.__noReceiveShadow = true;
   group.add(outerMesh);
 
   const courtOffsetX = 0.25;
