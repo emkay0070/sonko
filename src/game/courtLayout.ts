@@ -104,6 +104,31 @@ export function getSquareCenter(sq: CourtSquare): { x: number; y: number } {
   };
 }
 
+export const AIM_MIN_DIST = 0.035;
+export const AIM_RANGE_DIST = 0.82;
+export const AIM_IDLE_POWER = 0.06;
+export const AIM_CHARGE_START_POWER = 0.02;
+export const AIM_CHARGE_SPEED = 0.56;
+export const AIM_MIN_HOLD_MS = 65;
+
+/**
+ * Progressive ease-in mapping from normalized aim power (0..1) to court throw distance.
+ * Keeps near squares (especially Square 1 on the 10-square court) slow, wide, and forgiving.
+ */
+export function aimPowerToDistance(aimPower: number): number {
+  const p = Math.max(0, Math.min(1, aimPower));
+  const curved = 0.55 * p + 0.45 * p * p;
+  return AIM_MIN_DIST + curved * AIM_RANGE_DIST;
+}
+
+/**
+ * Exact inverse of aimPowerToDistance for Bot target power calculation.
+ */
+export function distanceToAimPower(dist: number): number {
+  const norm = Math.max(0, Math.min(1, (dist - AIM_MIN_DIST) / AIM_RANGE_DIST));
+  return (-0.55 + Math.sqrt(0.55 * 0.55 + 4 * 0.45 * norm)) / (2 * 0.45);
+}
+
 /**
  * Evaluates where a thrown stone landed in normalized court space.
  */

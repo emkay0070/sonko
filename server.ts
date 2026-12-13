@@ -17,6 +17,7 @@ import {
   resolveAdsenseRuntimeConfig,
   resolveSafeOrigin,
 } from './server/adsenseCompliance.ts';
+import { AIM_IDLE_POWER, aimPowerToDistance } from './src/game/courtLayout.ts';
 import { normalizePathname } from './src/seo/routeMeta.ts';
 import { applyRouteSeoToHtml } from './src/seo/staticPrerender.ts';
 
@@ -2263,6 +2264,10 @@ async function startServer() {
           'transport.connect(createHMRHandler(handleMessage));',
           '/* HMR WebSocket disabled */'
         );
+        body = body.replace(
+          'else throw new SendBeforeConnectError("send was called before connect");',
+          'else return;'
+        );
         res.removeHeader('content-length');
         res.write = origWrite;
         res.end = origEnd;
@@ -2270,6 +2275,12 @@ async function startServer() {
       }) as typeof res.end;
 
       next();
+    });
+
+    app.get('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req: Request, res: Response) => {
+      res.status(200).setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end('export default function registerDevSW() {}\n');
     });
 
     app.get(
@@ -2643,7 +2654,7 @@ async function startServer() {
             type: 'remote:aim',
             slot: meta.slot,
             angleOffset: Number(msg.angleOffset ?? 0),
-            aimPower: Number(msg.aimPower ?? 0.12),
+            aimPower: Number(msg.aimPower ?? AIM_IDLE_POWER),
             isCharging: Boolean(msg.isCharging),
           },
           meta.slot
@@ -2654,9 +2665,9 @@ async function startServer() {
       if (type === 'player:toss') {
         const isClaim = Boolean(msg.isClaim);
         const angleOffset = Math.max(-0.48, Math.min(0.48, Number(msg.angleOffset ?? 0)));
-        const aimPower = Math.max(0.06, Math.min(1, Number(msg.aimPower ?? 0.15)));
+        const aimPower = Math.max(0, Math.min(1, Number(msg.aimPower ?? AIM_IDLE_POWER)));
         const jitter = isClaim ? 0.04 : 0.005;
-        const dist = 0.08 + aimPower * 0.82;
+        const dist = aimPowerToDistance(aimPower);
         const angle = -Math.PI / 2 + angleOffset;
         const targetX = 0.5 + Math.cos(angle) * dist * 0.65 + (Math.random() - 0.5) * jitter;
         const targetY = 0.945 + Math.sin(angle) * dist + (Math.random() - 0.5) * jitter;

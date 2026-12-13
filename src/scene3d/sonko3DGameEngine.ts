@@ -1,8 +1,14 @@
 import { sonkoAudio } from '../game/audio';
 import { sonkoVoice } from '../game/voiceEngine';
 import {
+  AIM_CHARGE_SPEED,
+  AIM_CHARGE_START_POWER,
+  AIM_IDLE_POWER,
+  AIM_MIN_HOLD_MS,
+  aimPowerToDistance,
   buildCourtSquares,
   buildHopSequence,
+  distanceToAimPower,
   evaluateClaimLanding,
   evaluateStoneLanding,
   getSquareCenter,
@@ -245,7 +251,7 @@ export class Sonko3DGameEngine {
 
   // Aiming & Charge
   private aimAngleOffset = 0;
-  private aimPower = 0.14;
+  private aimPower = AIM_IDLE_POWER;
   private aimChargeDir: 1 | -1 = 1;
   private isCharging = false;
   private chargeStartTime = 0;
@@ -673,7 +679,7 @@ export class Sonko3DGameEngine {
     if (this.isLocalInputLocked()) return;
     if (this.phase !== 'TOSS_AIM' && this.phase !== 'CLAIM_AIM') return;
     this.isCharging = true;
-    this.aimPower = 0.08;
+    this.aimPower = AIM_CHARGE_START_POWER;
     this.aimChargeDir = 1;
     this.chargeStartTime = performance.now();
     this.pushHud(true);
@@ -682,7 +688,7 @@ export class Sonko3DGameEngine {
   public cancelTossCharge() {
     if (!this.isCharging) return;
     this.isCharging = false;
-    this.aimPower = 0.14;
+    this.aimPower = AIM_IDLE_POWER;
     this.pushHud(true);
   }
 
@@ -690,9 +696,9 @@ export class Sonko3DGameEngine {
     if (this.isLocalInputLocked()) return;
     if (this.isCharging && (this.phase === 'TOSS_AIM' || this.phase === 'CLAIM_AIM')) {
       const heldMs = performance.now() - this.chargeStartTime;
-      if (heldMs < 110) {
+      if (heldMs < AIM_MIN_HOLD_MS) {
         this.isCharging = false;
-        this.aimPower = 0.12;
+        this.aimPower = AIM_IDLE_POWER;
         this.statusBanner = `Hold Toss button briefly, then release inside Square ${
           this.players[this.activePlayerIndex]?.targetSquare ?? 1
         }!`;
@@ -751,7 +757,7 @@ export class Sonko3DGameEngine {
     if (!wasHeld) {
       if ((code === 'Space' || code === 'Enter') && (this.phase === 'TOSS_AIM' || this.phase === 'CLAIM_AIM')) {
         this.isCharging = true;
-        this.aimPower = 0.08;
+        this.aimPower = AIM_CHARGE_START_POWER;
         this.aimChargeDir = 1;
         this.chargeStartTime = performance.now();
       } else if ((code === 'Space' || code === 'KeyW' || code === 'ArrowUp') && this.phase === 'HOP_OUT') {
@@ -803,7 +809,7 @@ export class Sonko3DGameEngine {
       const dx = Math.max(-0.42, Math.min(0.42, nx - 0.5));
       this.aimAngleOffset = dx * 0.95;
       this.isCharging = true;
-      this.aimPower = 0.08;
+      this.aimPower = AIM_CHARGE_START_POWER;
       this.aimChargeDir = 1;
       this.chargeStartTime = performance.now();
       return;
@@ -845,9 +851,9 @@ export class Sonko3DGameEngine {
     if (this.isLocalInputLocked()) return;
     if (this.isCharging && (this.phase === 'TOSS_AIM' || this.phase === 'CLAIM_AIM')) {
       const heldMs = performance.now() - this.chargeStartTime;
-      if (heldMs < 110) {
+      if (heldMs < AIM_MIN_HOLD_MS) {
         this.isCharging = false;
-        this.aimPower = 0.12;
+        this.aimPower = AIM_IDLE_POWER;
         this.statusBanner = `Hold Click or Space briefly, then release inside Square ${
           this.players[this.activePlayerIndex]?.targetSquare ?? 1
         }!`;
@@ -1273,7 +1279,7 @@ export class Sonko3DGameEngine {
   }
 
   private computePredictedLanding(): { x: number; y: number } {
-    const dist = 0.08 + this.aimPower * 0.82;
+    const dist = aimPowerToDistance(this.aimPower);
     const angle = -Math.PI / 2 + this.aimAngleOffset;
     return {
       x: this.playerX + Math.cos(angle) * dist * 0.65,
@@ -1299,7 +1305,7 @@ export class Sonko3DGameEngine {
     this.balance = 100;
     this.balanceSway = 0;
     this.aimAngleOffset = 0;
-    this.aimPower = 0.14;
+    this.aimPower = AIM_IDLE_POWER;
     this.aimChargeDir = 1;
     this.isCharging = false;
     this.foulReason = null;
@@ -1337,11 +1343,11 @@ export class Sonko3DGameEngine {
         this.difficulty === 'EASY' ? 0.075 : this.difficulty === 'NORMAL' ? 0.036 : 0.018;
       const windCompFactor =
         this.difficulty === 'HARD' ? 0.9 : this.difficulty === 'NORMAL' ? 0.55 : 0.2;
-      const windDriftEst = this.windX * 0.56 * windCompFactor;
+      const windDriftEst = this.windX * 0.25 * windCompFactor;
       const dx = center.x - windDriftEst - 0.5 + (Math.random() - 0.5) * errScale;
       const dy = center.y - 0.945 + (Math.random() - 0.5) * errScale;
       const neededDist = Math.abs(dy);
-      this.botTargetPower = Math.max(0.08, Math.min(0.98, (neededDist - 0.08) / 0.82));
+      this.botTargetPower = Math.max(AIM_IDLE_POWER, Math.min(0.98, distanceToAimPower(neededDist)));
       this.botTargetAngle = Math.atan2(dx / 0.65, Math.abs(dy));
       this.botTimer = 0.55;
       this.botSubPhase = 'AIM';
@@ -1422,8 +1428,8 @@ export class Sonko3DGameEngine {
     this.stoneX = this.playerX;
     this.stoneY = this.playerY;
     this.stoneZ = 0.08;
-    this.stoneVx = (targetX - this.playerX) / flightTime;
-    this.stoneVy = (targetY - this.playerY) / flightTime;
+    this.stoneVx = (targetX - this.playerX) / (flightTime * 1.025);
+    this.stoneVy = (targetY - this.playerY) / (flightTime * 1.025);
     const gravity = 2.6;
     this.stoneVz = (0.5 * gravity * flightTime * flightTime - 0.08) / flightTime;
     this.stoneBounces = 0;
@@ -1692,10 +1698,10 @@ export class Sonko3DGameEngine {
           if (this.botTimer <= 0) {
             this.botSubPhase = 'CHARGE';
             this.isCharging = true;
-            this.aimPower = 0.08;
+            this.aimPower = AIM_CHARGE_START_POWER;
           }
         } else if (this.botSubPhase === 'CHARGE') {
-          this.aimPower += dt * 0.72;
+          this.aimPower += dt * AIM_CHARGE_SPEED;
           if (this.aimPower >= this.botTargetPower) {
             this.aimPower = this.botTargetPower;
             this.launchStoneThrow(this.phase === 'CLAIM_AIM');
@@ -1718,13 +1724,13 @@ export class Sonko3DGameEngine {
           );
         }
         if (this.isCharging) {
-          const speed = 0.72;
+          const speed = AIM_CHARGE_SPEED;
           this.aimPower += this.aimChargeDir * speed * dt;
           if (this.aimPower >= 1) {
             this.aimPower = 1;
             this.aimChargeDir = -1;
-          } else if (this.aimPower <= 0.06) {
-            this.aimPower = 0.06;
+          } else if (this.aimPower <= AIM_CHARGE_START_POWER) {
+            this.aimPower = AIM_CHARGE_START_POWER;
             this.aimChargeDir = 1;
           }
         } else if (this.phase === 'CLAIM_AIM') {
@@ -1766,15 +1772,15 @@ export class Sonko3DGameEngine {
           if (inPuddle) {
             sonkoAudio.playSplash();
             this.court3D.spawnBurst(this.stoneX, this.stoneY, 16, '#93C5FD');
-            this.stoneVz = 0.2;
-            this.stoneVx *= 0.34;
-            this.stoneVy *= 0.38;
+            this.stoneVz = 0.18;
+            this.stoneVx *= 0.22;
+            this.stoneVy *= 0.25;
           } else if (this.venue === 'entebbe_sand') {
             sonkoAudio.playStoneBounce(0.65);
             this.court3D.spawnBurst(this.stoneX, this.stoneY, 12, '#FDE68A');
-            this.stoneVz = 0.16;
-            this.stoneVx *= 0.08;
-            this.stoneVy *= 0.08;
+            this.stoneVz = 0.14;
+            this.stoneVx *= 0.06;
+            this.stoneVy *= 0.06;
           } else {
             sonkoAudio.playStoneBounce(1);
             const dustCol =
@@ -1782,9 +1788,9 @@ export class Sonko3DGameEngine {
                 ? getStoneSpec(this.cosmetics.equippedStone).dustColor
                 : '#D68C6B';
             this.court3D.spawnBurst(this.stoneX, this.stoneY, 12, dustCol);
-            this.stoneVz = 0.34;
-            this.stoneVx *= 0.22;
-            this.stoneVy *= 0.22;
+            this.stoneVz = 0.22;
+            this.stoneVx *= 0.09;
+            this.stoneVy *= 0.09;
           }
         } else {
           this.stoneVx = 0;

@@ -1,8 +1,14 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { sonkoAudio } from './audio';
 import {
+  AIM_CHARGE_SPEED,
+  AIM_CHARGE_START_POWER,
+  AIM_IDLE_POWER,
+  AIM_MIN_HOLD_MS,
+  aimPowerToDistance,
   buildCourtSquares,
   buildHopSequence,
+  distanceToAimPower,
   evaluateClaimLanding,
   evaluateStoneLanding,
   getSquareCenter,
@@ -340,7 +346,7 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
       balanceSway: 0,
       balanceDriftDir: 1,
       aimAngleOffset: 0,
-      aimPower: 0.14,
+      aimPower: AIM_IDLE_POWER,
       aimChargeDir: 1,
       isCharging: false,
       chargeStartTime: 0,
@@ -464,7 +470,7 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
 
     const computePredictedLanding = (s: SimState): { x: number; y: number } => {
       // Throw originates from baseline (0.5, 0.945) upward into court (-PI/2)
-      const dist = 0.08 + s.aimPower * 0.82;
+      const dist = aimPowerToDistance(s.aimPower);
       const angle = -Math.PI / 2 + s.aimAngleOffset;
       return {
         x: s.playerX + Math.cos(angle) * dist * 0.65,
@@ -491,7 +497,7 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
       s.balance = 100;
       s.balanceSway = 0;
       s.aimAngleOffset = 0;
-      s.aimPower = 0.12;
+      s.aimPower = AIM_IDLE_POWER;
       s.aimChargeDir = 1;
       s.isCharging = false;
       s.foulReason = null;
@@ -526,11 +532,11 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
         const errScale =
           s.difficulty === 'EASY' ? 0.075 : s.difficulty === 'NORMAL' ? 0.036 : 0.018;
         const windCompFactor = s.difficulty === 'HARD' ? 0.9 : s.difficulty === 'NORMAL' ? 0.55 : 0.2;
-        const windDriftEst = s.windX * 0.56 * windCompFactor;
+        const windDriftEst = s.windX * 0.25 * windCompFactor;
         const dx = center.x - windDriftEst - 0.5 + (Math.random() - 0.5) * errScale;
         const dy = center.y - 0.945 + (Math.random() - 0.5) * errScale;
         const neededDist = Math.abs(dy);
-        s.botTargetPower = Math.max(0.08, Math.min(0.98, (neededDist - 0.08) / 0.82));
+        s.botTargetPower = Math.max(AIM_IDLE_POWER, Math.min(0.98, distanceToAimPower(neededDist)));
         s.botTargetAngle = Math.atan2(dx / 0.65, Math.abs(dy));
         s.botTimer = 0.55;
         s.botSubPhase = 'AIM';
@@ -1075,7 +1081,7 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
         if (!wasHeld) {
           if ((code === 'Space' || code === 'Enter') && (s.phase === 'TOSS_AIM' || s.phase === 'CLAIM_AIM')) {
             s.isCharging = true;
-            s.aimPower = 0.08;
+            s.aimPower = AIM_CHARGE_START_POWER;
             s.aimChargeDir = 1;
             s.chargeStartTime = performance.now();
           } else if (
@@ -1147,7 +1153,7 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
           const dx = Math.max(-0.42, Math.min(0.42, nx - 0.5));
           s.aimAngleOffset = dx * 0.95;
           s.isCharging = true;
-          s.aimPower = 0.08;
+          s.aimPower = AIM_CHARGE_START_POWER;
           s.aimChargeDir = 1;
           s.chargeStartTime = performance.now();
           return;
@@ -1191,9 +1197,9 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
         if (isLocalInputLocked(s)) return;
         if (s.isCharging && (s.phase === 'TOSS_AIM' || s.phase === 'CLAIM_AIM')) {
           const heldMs = performance.now() - s.chargeStartTime;
-          if (heldMs < 110) {
+          if (heldMs < AIM_MIN_HOLD_MS) {
             s.isCharging = false;
-            s.aimPower = 0.12;
+            s.aimPower = AIM_IDLE_POWER;
             s.statusBanner = `Hold Click or Space briefly, then release inside Square ${s.players[s.activePlayerIndex].targetSquare}!`;
             pushHud(true);
             return;
@@ -1386,10 +1392,10 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
               if (s.botTimer <= 0) {
                 s.botSubPhase = 'CHARGE';
                 s.isCharging = true;
-                s.aimPower = 0.08;
+                s.aimPower = AIM_CHARGE_START_POWER;
               }
             } else if (s.botSubPhase === 'CHARGE') {
-              s.aimPower += dt * 0.72;
+              s.aimPower += dt * AIM_CHARGE_SPEED;
               if (s.aimPower >= s.botTargetPower) {
                 s.aimPower = s.botTargetPower;
                 launchStoneThrow(s, s.phase === 'CLAIM_AIM');
@@ -1407,13 +1413,13 @@ export const SonkoCanvas = forwardRef<SonkoCanvasHandle, SonkoCanvasProps>(
               s.aimAngleOffset = Math.min(0.42, s.aimAngleOffset + dt * 0.75);
             }
             if (s.isCharging) {
-              const speed = 0.72;
+              const speed = AIM_CHARGE_SPEED;
               s.aimPower += s.aimChargeDir * speed * dt;
               if (s.aimPower >= 1) {
                 s.aimPower = 1;
                 s.aimChargeDir = -1;
-              } else if (s.aimPower <= 0.06) {
-                s.aimPower = 0.06;
+              } else if (s.aimPower <= AIM_CHARGE_START_POWER) {
+                s.aimPower = AIM_CHARGE_START_POWER;
                 s.aimChargeDir = 1;
               }
             } else if (s.phase === 'CLAIM_AIM') {

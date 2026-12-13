@@ -186,7 +186,7 @@ const INITIAL_HUD: HudSnapshot = {
   balanceSway: 0,
   isBalancingOneFoot: false,
   hopNextStepLabel: null,
-  aimPower: 0.14,
+  aimPower: 0.06,
   isCharging: false,
   statusBanner: 'Hold Click or Space — Release inside Square 1',
   foulReason: null,

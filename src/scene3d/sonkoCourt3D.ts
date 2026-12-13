@@ -1277,17 +1277,17 @@ export class SonkoCourt3D {
 
         const dist = Math.hypot(landW.x - startW.x, landW.z - startW.z);
         const peakHeight = 0.55 + dist * 0.28;
-        const windWorldX = state.windX * 0.56 * COURT_WORLD_WIDTH;
+        const windWorldX = state.windX * 0.25 * COURT_WORLD_WIDTH;
 
         for (let i = 0; i < AIM_ARC_SEGMENTS; i++) {
           const u = (i + 1) / (AIM_ARC_SEGMENTS + 1);
-          const px = THREE.MathUtils.lerp(startW.x, landW.x + windWorldX * 0.85, u);
+          const px = THREE.MathUtils.lerp(startW.x, landW.x, u) + windWorldX * u * u;
           const pz = THREE.MathUtils.lerp(startW.z, landW.z, u);
           const py = THREE.MathUtils.lerp(startGy, endGy, u) + Math.sin(u * Math.PI) * peakHeight;
           this.aimBeads[i].position.set(px, py, pz);
         }
 
-        const ringX = landW.x + windWorldX * 0.85;
+        const ringX = landW.x + windWorldX;
         const ringZ = landW.z;
         const ringGy = groundHeightAt(ringX, ringZ) + 0.022;
         this.targetRingMesh.position.set(ringX, ringGy, ringZ);
