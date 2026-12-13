@@ -1,7 +1,15 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CompoundTextureLibrary } from './pbrTextures';
+import { buildGrassCoverField } from './proceduralBiomeCover';
 import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader, SHARED_TREE_WIND_STATE } from './treeWind';
+import {
+  buildInstancedPawpawTrees,
+  buildOptimizedBananaGroves,
+  buildUgandanEcosystemLayer,
+  FloraPlacement,
+} from './ugandanFlora';
 
 export interface PrimarySchoolyardRig {
   group: THREE.Group;
@@ -550,6 +558,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const trackedGeos = new Set<THREE.BufferGeometry>();
   const trackedMats = new Set<THREE.Material>();
   const trackedTexs = new Set<THREE.Texture>();
+  const trackedInsts: THREE.InstancedMesh[] = [];
   const shadowCasters: THREE.Mesh[] = [];
   const shadowReceivers: THREE.Mesh[] = [];
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -714,15 +723,17 @@ export function buildPrimarySchoolyardEnvironment(options: {
           grassMask *= (1.0 - goalPath * 0.52);
 
           vec2 pUv = vSchoolWorldPos.xz * 0.28;
-          vec3 grassTex = texture2D(uPitchAlbedo, pUv).rgb;
+          vec3 grassTexNear = texture2D(uPitchAlbedo, pUv).rgb;
+          vec3 grassTexFar = texture2D(uPitchAlbedo, vSchoolWorldPos.xz * 0.095 + vec2(0.41, 0.23)).rgb;
+          vec3 grassTex = mix(grassTexNear, grassTexFar, 0.44);
           // Mild sun-bleached dry grass variation
-          grassTex *= mix(vec3(0.88, 0.92, 0.84), vec3(1.10, 1.04, 0.90), n2);
-          diffuseColor.rgb = mix(diffuseColor.rgb, grassTex, grassMask * 0.92);
+          grassTex *= mix(vec3(0.86, 0.91, 0.80), vec3(1.12, 1.06, 0.92), n2 * 0.65 + n1 * 0.35);
+          diffuseColor.rgb = mix(diffuseColor.rgb, grassTex, grassMask * 0.94);
 
           // Distant Wakiso hillside greenery beyond radius 42m
           float hillDist = smoothstep(38.0, 62.0, length(vSchoolWorldPos.xz - vec2(0.0, -14.0)));
-          vec3 hillSage = vec3(0.32, 0.42, 0.24);
-          diffuseColor.rgb = mix(diffuseColor.rgb, hillSage, hillDist * 0.42);
+          vec3 hillSage = grassTex * vec3(0.76, 0.88, 0.68);
+          diffuseColor.rgb = mix(diffuseColor.rgb, hillSage, hillDist * 0.48);
 
           // Dynamic rain/dew surface darkening
           float wetPatch = smoothstep(0.28, 0.82, n2 * 0.6 + n1 * 0.4);
@@ -1664,43 +1675,15 @@ export function buildPrimarySchoolyardEnvironment(options: {
     bendExponent: 1.75,
   });
 
-  const sprayCard1 = trackGeo(new THREE.PlaneGeometry(1.48, 1.48));
-  const sprayCard2 = trackGeo(new THREE.PlaneGeometry(1.48, 1.48));
-  sprayCard2.rotateY(Math.PI * 0.5);
-  const sprayPos1 = sprayCard1.attributes.position as THREE.BufferAttribute;
-  const sprayPos2 = sprayCard2.attributes.position as THREE.BufferAttribute;
-  const sprayNorm1 = sprayCard1.attributes.normal as THREE.BufferAttribute;
-  const sprayNorm2 = sprayCard2.attributes.normal as THREE.BufferAttribute;
-  const sprayUv1 = sprayCard1.attributes.uv as THREE.BufferAttribute;
-  const sprayUv2 = sprayCard2.attributes.uv as THREE.BufferAttribute;
-
-  const mergedSprayGeo = trackGeo(new THREE.BufferGeometry());
-  const mPos = new Float32Array(24);
-  const mNorm = new Float32Array(24);
-  const mUv = new Float32Array(16);
-  for (let i = 0; i < 4; i++) {
-    mPos[i * 3] = sprayPos1.getX(i);
-    mPos[i * 3 + 1] = sprayPos1.getY(i);
-    mPos[i * 3 + 2] = sprayPos1.getZ(i);
-    mNorm[i * 3] = sprayNorm1.getX(i);
-    mNorm[i * 3 + 1] = sprayNorm1.getY(i);
-    mNorm[i * 3 + 2] = sprayNorm1.getZ(i);
-    mUv[i * 2] = sprayUv1.getX(i);
-    mUv[i * 2 + 1] = sprayUv1.getY(i);
-
-    mPos[(i + 4) * 3] = sprayPos2.getX(i);
-    mPos[(i + 4) * 3 + 1] = sprayPos2.getY(i);
-    mPos[(i + 4) * 3 + 2] = sprayPos2.getZ(i);
-    mNorm[(i + 4) * 3] = sprayNorm2.getX(i);
-    mNorm[(i + 4) * 3 + 1] = sprayNorm2.getY(i);
-    mNorm[(i + 4) * 3 + 2] = sprayNorm2.getZ(i);
-    mUv[(i + 4) * 2] = sprayUv2.getX(i);
-    mUv[(i + 4) * 2 + 1] = sprayUv2.getY(i);
-  }
-  mergedSprayGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
-  mergedSprayGeo.setAttribute('normal', new THREE.BufferAttribute(mNorm, 3));
-  mergedSprayGeo.setAttribute('uv', new THREE.BufferAttribute(mUv, 2));
-  mergedSprayGeo.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]);
+  const sprayCard1 = new THREE.PlaneGeometry(1.48, 1.48);
+  const sprayCard2 = new THREE.PlaneGeometry(1.48, 1.48);
+  sprayCard2.rotateY(Math.PI * 0.33);
+  const sprayCard3 = new THREE.PlaneGeometry(1.48, 1.48);
+  sprayCard3.rotateY(-Math.PI * 0.33);
+  const mergedSprayGeo = trackGeo(mergeGeometries([sprayCard1, sprayCard2, sprayCard3], false));
+  sprayCard1.dispose();
+  sprayCard2.dispose();
+  sprayCard3.dispose();
 
   const leafMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -1712,6 +1695,18 @@ export function buildPrimarySchoolyardEnvironment(options: {
       depthWrite: true,
     })
   );
+  leafMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec2 vLeafUv;\n` +
+      shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvLeafUv = uv;`);
+    shader.fragmentShader =
+      `varying vec2 vLeafUv;\n` +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.09 * smoothstep(0.25, 0.92, vLeafUv.y);`
+      );
+  };
+  leafMat.customProgramCacheKey = () => 'schoolyard-mango-acacia-leaf-v2';
   applyNaturalWindShader(leafMat, {
     swayScaleM: 0.09,
     flutterScaleM: 0.032,
@@ -1721,6 +1716,16 @@ export function buildPrimarySchoolyardEnvironment(options: {
     useModelRoot: true,
     bendExponent: 1.55,
   });
+
+  const mangoFruitGeo = trackGeo(new THREE.SphereGeometry(0.085, 8, 7));
+  mangoFruitGeo.scale(0.84, 1.24, 0.78);
+  const mangoFruitMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      roughness: 0.44,
+      metalness: 0.03,
+    })
+  );
 
   const buildShadeTree = (
     name: string,
@@ -1735,82 +1740,164 @@ export function buildPrimarySchoolyardEnvironment(options: {
     tree.name = name;
     tree.position.set(tx, schoolyardHeightAt(tx, tz), tz);
 
-    const trunk = new THREE.Mesh(
-      trackGeo(
+    const woodParts: THREE.BufferGeometry[] = [];
+    const crownStartY = trunkHeight * 0.85;
+
+    // 1. Trunk + 4 organic surface root buttresses
+    woodParts.push(
+      buildTaperedBranch(
+        [
+          new THREE.Vector3(0, -0.18, 0),
+          new THREE.Vector3(0.08, trunkHeight * 0.38, -0.05),
+          new THREE.Vector3(0.18, trunkHeight * 0.78, 0.06),
+          new THREE.Vector3(0.12, trunkHeight, 0.02),
+        ],
+        0.35,
+        0.19,
+        10,
+        12
+      )
+    );
+    for (let r = 0; r < 4; r++) {
+      const ra = (r / 4) * Math.PI * 2 + hash(seedOffset + r * 3) * 0.45;
+      woodParts.push(
         buildTaperedBranch(
           [
-            new THREE.Vector3(0, -0.15, 0),
-            new THREE.Vector3(0.08, trunkHeight * 0.38, -0.05),
-            new THREE.Vector3(0.18, trunkHeight * 0.78, 0.06),
-            new THREE.Vector3(0.12, trunkHeight, 0.02),
+            new THREE.Vector3(Math.cos(ra) * 0.14, 0.65, Math.sin(ra) * 0.14),
+            new THREE.Vector3(Math.cos(ra) * 0.42, 0.12, Math.sin(ra) * 0.42),
+            new THREE.Vector3(Math.cos(ra) * 0.74, -0.12, Math.sin(ra) * 0.74),
           ],
-          0.34,
-          0.19,
-          10,
-          12
+          0.14,
+          0.045,
+          6,
+          5
         )
-      ),
-      barkMat
-    );
-    trunk.castShadow = false;
-    trunk.receiveShadow = true;
-    tree.add(trunk);
-
-    const limbTips: THREE.Vector3[] = [];
-    const limbCount = 5;
-    for (let i = 0; i < limbCount; i++) {
-      const a = (i / limbCount) * Math.PI * 2 + hash(seedOffset + i) * 0.5;
-      const reach = canopySpread * (0.65 + hash(seedOffset + i * 7) * 0.35);
-      const topY = trunkHeight + (flatAcacia ? 1.15 + hash(i * 3) * 0.5 : 1.7 + hash(i * 3) * 1.3);
-      const start = new THREE.Vector3(0.12, trunkHeight * 0.85, 0.02);
-      const tip = new THREE.Vector3(Math.cos(a) * reach, topY, Math.sin(a) * reach);
-      const mid = start.clone().lerp(tip, 0.5);
-      mid.y += flatAcacia ? 0.22 : 0.45;
-      const limb = new THREE.Mesh(
-        trackGeo(buildTaperedBranch([start, mid, tip], 0.16, 0.055, 7, 8)),
-        barkMat
       );
-      tree.add(limb);
-      limbTips.push(tip);
     }
 
-    const totalCards = 48;
+    // 2. Scaffold primary limbs + secondary forks + fine tertiary twig transitions
+    const crownNodes: THREE.Vector3[] = [];
+    const limbCount = flatAcacia ? 6 : 5;
+    for (let i = 0; i < limbCount; i++) {
+      const a = (i / limbCount) * Math.PI * 2 + hash(seedOffset + i) * 0.5;
+      const reach = canopySpread * (0.66 + hash(seedOffset + i * 7) * 0.34);
+      const topY = trunkHeight + (flatAcacia ? 1.15 + hash(i * 3) * 0.45 : 1.7 + hash(i * 3) * 1.25);
+      const start = new THREE.Vector3(0.12, crownStartY, 0.02);
+      const tip = new THREE.Vector3(Math.cos(a) * reach, topY, Math.sin(a) * reach);
+      const mid = start.clone().lerp(tip, 0.5);
+      mid.y += flatAcacia ? 0.22 : 0.48;
+      woodParts.push(buildTaperedBranch([start, mid, tip], 0.16, 0.06, 7, 7));
+      crownNodes.push(tip);
+
+      for (let f = 0; f < 2; f++) {
+        const fa = a + (f === 0 ? -0.46 : 0.46) + (hash(seedOffset + i * 9 + f) - 0.5) * 0.22;
+        const fReach = canopySpread * (0.34 + hash(seedOffset + i * 13 + f) * 0.22);
+        const fTip = new THREE.Vector3(
+          tip.x + Math.cos(fa) * fReach,
+          tip.y + (flatAcacia ? 0.18 + hash(f * 7) * 0.28 : 0.45 + hash(f * 7) * 0.55),
+          tip.z + Math.sin(fa) * fReach
+        );
+        const fStart = mid.clone().lerp(tip, 0.55);
+        woodParts.push(buildTaperedBranch([fStart, fStart.clone().lerp(fTip, 0.5), fTip], 0.072, 0.025, 5, 5));
+        crownNodes.push(fTip);
+
+        // Tertiary fine twig supporting outer foliage
+        const tTip = fTip.clone().add(
+          new THREE.Vector3(Math.cos(fa + 0.35) * 0.55, flatAcacia ? 0.14 : 0.35, Math.sin(fa + 0.35) * 0.55)
+        );
+        woodParts.push(buildTaperedBranch([fTip, tTip], 0.028, 0.012, 4, 3));
+        crownNodes.push(tTip);
+      }
+    }
+
+    const mergedWood = trackGeo(mergeGeometries(woodParts, false));
+    for (const wp of woodParts) wp.dispose();
+    const woodMesh = new THREE.Mesh(mergedWood, barkMat);
+    woodMesh.castShadow = false;
+    woodMesh.receiveShadow = true;
+    tree.add(woodMesh);
+
+    const totalCards = options.isSoftwareGl ? 72 : flatAcacia ? 148 : 168;
     const sprays = new THREE.InstancedMesh(mergedSprayGeo, leafMat, totalCards);
     sprays.castShadow = false;
     sprays.receiveShadow = true;
     const spDummy = new THREE.Object3D();
     const spColor = new THREE.Color();
+    const fruitMatrices: THREE.Matrix4[] = [];
 
     for (let i = 0; i < totalCards; i++) {
-      const base = limbTips[i % limbTips.length];
+      const base = crownNodes[i % crownNodes.length];
       const ang = hash(seedOffset + i * 11) * Math.PI * 2;
-      const r = hash(seedOffset + i * 13) * 1.45;
-      const oy = flatAcacia ? (hash(seedOffset + i * 17) - 0.3) * 0.65 : (hash(seedOffset + i * 17) - 0.25) * 1.35;
-      spDummy.position.set(base.x + Math.cos(ang) * r, base.y + oy, base.z + Math.sin(ang) * r);
+      const r = Math.pow(hash(seedOffset + i * 13), 0.72) * (flatAcacia ? 1.55 : 1.38);
+      const oy = flatAcacia
+        ? (hash(seedOffset + i * 17) - 0.32) * 0.58
+        : (hash(seedOffset + i * 17) - 0.25) * 1.25;
+      const sx = base.x + Math.cos(ang) * r;
+      const sy = base.y + oy;
+      const sz = base.z + Math.sin(ang) * r;
+
+      spDummy.position.set(sx, sy, sz);
       spDummy.rotation.set(
-        (hash(seedOffset + i * 19) - 0.5) * 0.55,
+        (hash(seedOffset + i * 19) - 0.5) * 0.65,
         hash(seedOffset + i * 23) * Math.PI * 2,
-        (hash(seedOffset + i * 29) - 0.5) * 0.55
+        (hash(seedOffset + i * 29) - 0.5) * 0.65
       );
-      spDummy.scale.setScalar(0.85 + hash(seedOffset + i * 31) * 0.55);
+      spDummy.scale.setScalar(0.84 + hash(seedOffset + i * 31) * 0.64);
       spDummy.updateMatrix();
       sprays.setMatrixAt(i, spDummy.matrix);
 
-      spColor.set(flatAcacia ? '#4e6f2c' : '#3d6322').lerp(
-        new THREE.Color(flatAcacia ? '#74903e' : '#658833'),
-        hash(seedOffset + i * 37)
-      );
+      // Rich AO gradient from deep emerald shaded interior to warm sunlit crown tips
+      const normY = THREE.MathUtils.clamp((sy - crownStartY) / (flatAcacia ? 2.1 : 3.2), 0, 1);
+      const radialT = THREE.MathUtils.clamp(Math.hypot(sx, sz) / (canopySpread * 1.15), 0, 1);
+      const sunFactor = THREE.MathUtils.clamp(normY * 0.58 + radialT * 0.42 + hash(seedOffset + i * 37) * 0.14, 0, 1);
+      if (sunFactor < 0.45) {
+        spColor.set(flatAcacia ? '#2f481c' : '#243e15').lerp(
+          new THREE.Color(flatAcacia ? '#53762c' : '#466f24'),
+          sunFactor / 0.45
+        );
+      } else {
+        spColor.set(flatAcacia ? '#53762c' : '#466f24').lerp(
+          new THREE.Color(flatAcacia ? '#8fa84a' : '#7ba439'),
+          (sunFactor - 0.45) / 0.55
+        );
+      }
       sprays.setColorAt(i, spColor);
+
+      // Hang ripe golden/green mangoes beneath outer mango branches
+      if (!flatAcacia && i < 18 && radialT > 0.48) {
+        spDummy.position.set(sx, sy - 0.24, sz);
+        spDummy.rotation.set(0.15, hash(i * 41) * Math.PI * 2, 0.12);
+        spDummy.scale.setScalar(0.9 + hash(i * 43) * 0.3);
+        spDummy.updateMatrix();
+        fruitMatrices.push(spDummy.matrix.clone());
+      }
     }
     sprays.instanceMatrix.needsUpdate = true;
     if (sprays.instanceColor) sprays.instanceColor.needsUpdate = true;
     sprays.computeBoundingSphere();
     tree.add(sprays);
+    trackedInsts.push(sprays);
+
+    if (!flatAcacia && fruitMatrices.length > 0) {
+      const fruitIm = new THREE.InstancedMesh(mangoFruitGeo, mangoFruitMat, fruitMatrices.length);
+      fruitIm.name = `${name}_Fruits`;
+      fruitMatrices.forEach((fm, idx) => {
+        fruitIm.setMatrixAt(idx, fm);
+        spColor.set(idx % 3 === 0 ? '#5c8428' : idx % 3 === 1 ? '#e29828' : '#db5622');
+        fruitIm.setColorAt(idx, spColor);
+      });
+      fruitIm.instanceMatrix.needsUpdate = true;
+      if (fruitIm.instanceColor) fruitIm.instanceColor.needsUpdate = true;
+      fruitIm.computeBoundingSphere();
+      tree.add(fruitIm);
+      trackedInsts.push(fruitIm);
+    }
+
     group.add(tree);
   };
 
-  buildShadeTree('SchoolyardMangoTree', -5.6, -15.4, 2.7, 2.6, false, 100);
-  buildShadeTree('SchoolyardAcaciaTree', 6.4, -16.6, 3.0, 3.3, true, 300);
+  buildShadeTree('SchoolyardMangoTree', -5.6, -15.4, 2.7, 2.65, false, 100);
+  buildShadeTree('SchoolyardAcaciaTree', 6.4, -16.6, 3.0, 3.35, true, 300);
 
   // Instanced Ugandan Savannah Grass Tufts along foundations, flagpole plinth, noticeboard & field edge
   const tuftGeo = trackGeo(new THREE.PlaneGeometry(0.46, 0.36));
@@ -1886,6 +1973,191 @@ export function buildPrimarySchoolyardEnvironment(options: {
   group.add(tufts);
 
   // =========================================================================
+  // 6B. UGANDAN SCHOOLYARD FLORA (Hedges, Aloe Borders, Shamba Plots & Tree Litter)
+  // =========================================================================
+  const schoolBananaGroves = buildOptimizedBananaGroves({
+    clumps: [
+      { x: -11.4, z: -15.8, seed: 801, scale: 0.94, rotY: 0.4 },
+      { x: 11.6, z: -15.5, seed: 802, scale: 0.92, rotY: 2.1 },
+      { x: -13.2, z: -26.5, seed: 803, scale: 0.98, rotY: 1.2 },
+      { x: 12.6, z: -25.8, seed: 804, scale: 0.95, rotY: 2.8 },
+    ],
+    heightAt: schoolyardHeightAt,
+    textures: options.textures,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: options.shadowsEnabled(),
+    namePrefix: 'SchoolyardMatookeGroves',
+  });
+  group.add(schoolBananaGroves.group);
+
+  const schoolPawpaws = buildInstancedPawpawTrees({
+    trees: [
+      { x: -10.8, z: -19.5, height: 3.15, seed: 811 },
+      { x: 10.6, z: -20.5, height: 3.3, seed: 812 },
+    ],
+    heightAt: schoolyardHeightAt,
+    maxAnisotropy: options.maxAnisotropy,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: options.shadowsEnabled(),
+    namePrefix: 'SchoolyardPawpawTrees',
+  });
+  group.add(schoolPawpaws.group);
+
+  const schoolFloraPlacements: FloraPlacement[] = [
+    // Ornamental Bougainvillea & Hibiscus framing classroom gable ends & noticeboard back
+    { species: 'bougainvillea', x: -4.6, z: 5.2, scale: 1.15 },
+    { species: 'bougainvillea', x: 6.2, z: 3.8, scale: 1.12 },
+    { species: 'hibiscus', x: -5.4, z: -11.8, scale: 1.05 },
+    { species: 'hibiscus', x: 6.4, z: -12.0, scale: 1.05 },
+    { species: 'bougainvillea', x: -1.45, z: -13.85, scale: 0.95 },
+    // Aloe vera ornamental borders flanking noticeboard & assembly flagpole
+    { species: 'aloe', x: -2.9, z: -13.2, scale: 0.92 },
+    { species: 'aloe', x: 0.0, z: -13.1, scale: 0.85 },
+    { species: 'aloe', x: 2.35, z: -12.9, scale: 0.88 },
+    { species: 'aloe', x: 5.75, z: 3.1, scale: 0.85 },
+  ];
+
+  // Outer wing agricultural demonstration garden plots (Cassava & Maize rows, well clear of central football pitch!)
+  for (let r = 0; r < 5; r++) {
+    schoolFloraPlacements.push({
+      species: 'cassava',
+      x: -11.4 + (r % 2) * 1.1,
+      z: -21.2 - r * 1.35,
+      scale: 0.92 + (r % 2) * 0.12,
+    });
+    schoolFloraPlacements.push({
+      species: 'maize',
+      x: 11.2 + (r % 2) * 0.95,
+      z: -22.0 - r * 1.25,
+      scale: 0.95 + (r % 3) * 0.08,
+    });
+  }
+
+  // Tree-base Ferns, Broadleaf, Leaf Litter & Crooked Twigs beneath Hero Mango, Acacia & outer Oaks
+  const schoolTreeAnchors: Array<[number, number]> = [
+    [-5.6, -15.4],
+    [6.4, -16.6],
+    [-12.6, -13.8],
+    [12.8, -14.2],
+    [-12.5, 7.2],
+    [11.4, 7.4],
+  ];
+  schoolTreeAnchors.forEach(([ax, az], aIdx) => {
+    for (let k = 0; k < 5; k++) {
+      const ang = (k / 5) * Math.PI * 2 + aIdx * 0.6;
+      const rad = 0.75 + hash(aIdx * 17 + k) * 1.45;
+      const px = ax + Math.cos(ang) * rad;
+      const pz = az + Math.sin(ang) * rad;
+      // Stay off P1 veranda / tarmac court
+      if (Math.abs(px - 0.25) < 2.6 && Math.abs(pz - 0.35) < 5.0) continue;
+      schoolFloraPlacements.push({
+        species: k % 2 === 0 ? 'fern' : 'broadleaf',
+        x: px,
+        z: pz,
+        scale: 0.86 + hash(aIdx * 23 + k) * 0.38,
+      });
+      if (k < 3) {
+        schoolFloraPlacements.push({
+          species: k === 0 ? 'fallenTwig' : 'fallenLeaves',
+          x: ax + Math.cos(ang + 0.35) * (0.9 + k * 0.5),
+          z: az + Math.sin(ang + 0.35) * (0.9 + k * 0.5),
+          scale: 1.05 + hash(aIdx * 29 + k) * 0.4,
+        });
+      }
+    }
+    if (aIdx >= 2) {
+      schoolFloraPlacements.push({
+        species: aIdx % 2 === 0 ? 'lantana' : 'wildBush',
+        x: ax + (ax < 0 ? 1.15 : -1.15),
+        z: az + 1.2,
+        scale: 1.05,
+      });
+    }
+  });
+
+  // Natural hedgerow & field-edge wild bushes along outer boundaries
+  for (let i = 0; i < 22; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const wx = side * (11.5 + hash(i * 19) * 5.5);
+    const wz = 6.5 - i * 2.25;
+    schoolFloraPlacements.push({
+      species: i % 4 === 0 ? 'lantana' : 'wildBush',
+      x: wx,
+      z: wz,
+      scale: 0.9 + hash(i * 23) * 0.48,
+    });
+  }
+
+  const schoolFloraLayer = buildUgandanEcosystemLayer({
+    name: 'SchoolyardUgandanFlora',
+    placements: schoolFloraPlacements,
+    heightAt: schoolyardHeightAt,
+    normalAt: groundNormalAt,
+    maxAnisotropy: options.maxAnisotropy,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: options.shadowsEnabled(),
+    textures: options.textures,
+    chunkByQuadrant: true,
+    castShadowsOnShrubs: false,
+  });
+  group.add(schoolFloraLayer.group);
+
+  const schoolGrassField = buildGrassCoverField({
+    seed: 202631,
+    isSoftwareGl: options.isSoftwareGl,
+    receiveShadow: false,
+    heightAt: schoolyardHeightAt,
+    fadeStartM: 38,
+    fadeEndM: 58,
+    softwareDensityScale: 0.3,
+    minTallGrassRadius: 16.5,
+    customExclude: (x, z) => {
+      // Keep red murram assembly court, walkways & classroom wings clean
+      if (Math.abs(x) < 9.8 && z > -14.2 && z < 8.6) return true;
+      if (Math.abs(x - 0.25) < 2.6 && z >= 8.0) return true;
+      // Keep worn goal-mouth footpath down the football pitch open
+      if (Math.abs(x - 0.35) < 2.1 && z > -46 && z < -13.2) return true;
+      return false;
+    },
+    boxes: [
+      {
+        minX: -28,
+        maxX: -9.8,
+        minZ: -38,
+        maxZ: 18,
+        count: 1500,
+        variantWeights: [0.16, 0.34, 0.28, 0.12, 0.04, 0.0, 0.06],
+        minScale: 0.92,
+        maxScale: 1.48,
+        drynessBias: 0.28,
+      },
+      {
+        minX: 9.8,
+        maxX: 28,
+        minZ: -38,
+        maxZ: 18,
+        count: 1500,
+        variantWeights: [0.16, 0.34, 0.28, 0.12, 0.04, 0.0, 0.06],
+        minScale: 0.92,
+        maxScale: 1.48,
+        drynessBias: 0.28,
+      },
+      {
+        minX: -14,
+        maxX: 14,
+        minZ: -46,
+        maxZ: -15.5,
+        count: 1200,
+        variantWeights: [0.24, 0.42, 0.22, 0.06, 0.02, 0.0, 0.04],
+        minScale: 0.72,
+        maxScale: 1.18,
+        drynessBias: 0.24,
+      },
+    ],
+  });
+  group.add(schoolGrassField.group);
+
+  // =========================================================================
   // 7. SOFT VOLUMETRIC CUMULUS CLOUDS OVER DISTANT KAMPALA/WAKISO HORIZON
   // =========================================================================
   const cloudTex = buildCumulusCloudTexture(aniso);
@@ -1922,6 +2194,10 @@ export function buildPrimarySchoolyardEnvironment(options: {
     for (const m of shadowReceivers) {
       m.receiveShadow = active;
     }
+    schoolBananaGroves.setShadowsEnabled(enabled);
+    schoolPawpaws.setShadowsEnabled(enabled);
+    schoolFloraLayer.setShadowsEnabled(enabled);
+    schoolGrassField.setShadowsEnabled(enabled);
   };
   applyShadows(options.shadowsEnabled());
 
@@ -1943,6 +2219,12 @@ export function buildPrimarySchoolyardEnvironment(options: {
   };
 
   const dispose = () => {
+    schoolBananaGroves.dispose();
+    schoolPawpaws.dispose();
+    schoolFloraLayer.dispose();
+    schoolGrassField.dispose();
+    for (const im of trackedInsts) im.dispose();
+    trackedInsts.length = 0;
     for (const g of trackedGeos) g.dispose();
     for (const t of trackedTexs) t.dispose();
     for (const m of trackedMats) m.dispose();

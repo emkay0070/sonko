@@ -586,6 +586,9 @@ export function mountUgandanCompoundScene(
     courtyardNormal: textures.murramNormal,
     courtyardRoughness: textures.murramRoughness,
     courtyardAO: textures.murramAO,
+    grassAlbedo: textures.grassAlbedo,
+    grassNormal: textures.grassNormal,
+    grassRoughness: textures.grassRoughness,
   });
   worldGroup.add(terrainGroup);
 

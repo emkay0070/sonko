@@ -153,6 +153,9 @@ export interface CompoundTextureLibrary {
   bananaLeafRoughness: THREE.DataTexture;
   grassTuftMap: THREE.CanvasTexture;
   grassTuftNormal: THREE.DataTexture;
+  grassAlbedo: THREE.CanvasTexture;
+  grassNormal: THREE.DataTexture;
+  grassRoughness: THREE.DataTexture;
   skinNormal: THREE.DataTexture;
   skinRoughness: THREE.DataTexture;
   hairNormal: THREE.DataTexture;
@@ -929,6 +932,86 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   }
   const grassTuftNormal = track(buildNormalFromHeight(grHeight, 256, 2.8, maxAnisotropy));
 
+  // 11B. Seamless 512x512 Ugandan Kikuyu / Savannah Turf Ground PBR Set (Terrain Splatting)
+  const tgSize = 512;
+  const tgCanvas = document.createElement('canvas');
+  tgCanvas.width = tgSize;
+  tgCanvas.height = tgSize;
+  const tgCtx = tgCanvas.getContext('2d')!;
+  const tgImg = tgCtx.createImageData(tgSize, tgSize);
+  const tgHeight = new Float32Array(tgSize * tgSize);
+  const tgRough = new Float32Array(tgSize * tgSize);
+  const tgRng = mulberry32(8821);
+
+  for (let y = 0; y < tgSize; y++) {
+    const v = y / tgSize;
+    for (let x = 0; x < tgSize; x++) {
+      const u = x / tgSize;
+      const macro = fbmTile(u, v, 4, 3, 503);
+      const clump = fbmTile(u, v, 12, 3, 541);
+      const weaveA = smoothNoiseTile(u * 2.0, v * 0.85, 48, 577);
+      const weaveB = smoothNoiseTile(u * 0.85, v * 2.0, 48, 613);
+      const straw = fbmTile(u, v, 10, 2, 647);
+      const soilGap = smoothNoiseTile(u, v, 64, 683);
+
+      const blade = weaveA * 0.52 + weaveB * 0.48;
+      const dryBlend = Math.max(0, Math.min(1, (straw - 0.56) * 2.4));
+      const soilSpeck = soilGap < 0.14 ? (0.14 - soilGap) * 3.8 : 0;
+
+      const idxPix = y * tgSize + x;
+      tgHeight[idxPix] = clump * 0.36 + blade * 0.44 + macro * 0.2 - soilSpeck * 0.32;
+      tgRough[idxPix] = THREE.MathUtils.clamp(0.84 + dryBlend * 0.08 + (1 - blade) * 0.06, 0.74, 0.96);
+
+      const microJitter = (tgRng() - 0.5) * 8;
+      // Rich East African green turf + warm golden savanna blades + subtle red-earth specks
+      let r = 64 + macro * 18 + clump * 26 + blade * 20 + dryBlend * 52 + microJitter;
+      let g = 96 + macro * 22 + clump * 34 + blade * 24 + dryBlend * 26 + microJitter;
+      let b = 34 + macro * 10 + clump * 12 + blade * 9 + dryBlend * 14 + microJitter * 0.5;
+
+      if (soilSpeck > 0.04) {
+        const sm = Math.min(0.45, soilSpeck);
+        r = THREE.MathUtils.lerp(r, 124, sm);
+        g = THREE.MathUtils.lerp(g, 66, sm);
+        b = THREE.MathUtils.lerp(b, 42, sm);
+      }
+
+      const idx = idxPix * 4;
+      tgImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      tgImg.data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      tgImg.data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      tgImg.data[idx + 3] = 255;
+    }
+  }
+  tgCtx.putImageData(tgImg, 0, 0);
+
+  // Overdraw subtle woven surface grass strokes wrapped across tile edges for crisp ground readability
+  for (let i = 0; i < 900; i++) {
+    const bx = tgRng() * tgSize;
+    const by = tgRng() * tgSize;
+    const len = 6 + tgRng() * 11;
+    const ang = tgRng() * Math.PI * 2;
+    const dry = tgRng() > 0.74;
+    tgCtx.strokeStyle = dry ? 'rgba(176, 152, 74, 0.38)' : tgRng() > 0.45 ? 'rgba(116, 154, 54, 0.42)' : 'rgba(54, 82, 26, 0.36)';
+    tgCtx.lineWidth = 1.1 + tgRng() * 1.1;
+    const dx = Math.cos(ang) * len;
+    const dy = Math.sin(ang) * len;
+    for (const ox of [-tgSize, 0, tgSize]) {
+      for (const oy of [-tgSize, 0, tgSize]) {
+        if (bx + ox < -16 || bx + ox > tgSize + 16 || by + oy < -16 || by + oy > tgSize + 16) continue;
+        tgCtx.beginPath();
+        tgCtx.moveTo(bx + ox, by + oy);
+        tgCtx.lineTo(bx + ox + dx, by + oy + dy);
+        tgCtx.stroke();
+      }
+    }
+  }
+
+  const grassAlbedo = track(
+    configureTexture(new THREE.CanvasTexture(tgCanvas), maxAnisotropy, true, true)
+  );
+  const grassNormal = track(buildNormalFromHeight(tgHeight, tgSize, 2.35, maxAnisotropy));
+  const grassRoughness = track(buildRoughnessFromField(tgRough, tgSize, maxAnisotropy));
+
   // 12. Anatomical 512x512 Body Skin Micro-Pore Normal & Roughness Maps (matches HeadSkin neck seam = 0.62)
   const skSize = 512;
   const skHeight = new Float32Array(skSize * skSize);
@@ -1096,6 +1179,9 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     bananaLeafRoughness,
     grassTuftMap,
     grassTuftNormal,
+    grassAlbedo,
+    grassNormal,
+    grassRoughness,
     skinNormal,
     skinRoughness,
     hairNormal,

@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { CompoundTextureLibrary } from './pbrTextures';
+import { buildGrassCoverField } from './proceduralBiomeCover';
 import { groundHeightAt } from './terrain';
+import {
+  buildOptimizedBananaGroves,
+  buildUgandanEcosystemLayer,
+  FloraPlacement,
+} from './ugandanFlora';
 
 export interface NdereFestivalRig {
   group: THREE.Group;
@@ -564,6 +570,9 @@ export function buildNdereFestivalEnvironment(options: {
   groundMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWeatherWetness = wetnessUniform;
     shader.uniforms.uEmberPulse = emberPulseUniform;
+    shader.uniforms.uGrassAlbedo = { value: options.textures.grassAlbedo };
+    shader.uniforms.uGrassNormal = { value: options.textures.grassNormal };
+    shader.uniforms.uGrassRoughness = { value: options.textures.grassRoughness };
     shader.vertexShader =
       `varying vec3 vNdereWorldPos;\n` +
       shader.vertexShader.replace(
@@ -574,7 +583,25 @@ export function buildNdereFestivalEnvironment(options: {
         `
       );
     shader.fragmentShader =
-      `varying vec3 vNdereWorldPos;\nuniform float uWeatherWetness;\nuniform float uEmberPulse;\n` +
+      `
+      varying vec3 vNdereWorldPos;
+      uniform float uWeatherWetness;
+      uniform float uEmberPulse;
+      uniform sampler2D uGrassAlbedo;
+      uniform sampler2D uGrassNormal;
+      uniform sampler2D uGrassRoughness;
+
+      float ndereGrassMaskAt(vec3 wp, float warp) {
+        float radial = smoothstep(9.2, 13.6, length(wp.xz) + warp * 1.4);
+        // Keep central pavilion, stage & thatched hut pads clean swept earth
+        float pavPad = 1.0 - smoothstep(2.6, 1.2, length(wp.xz - vec2(-5.8, -0.6)));
+        float stagePad = 1.0 - smoothstep(3.8, 2.2, length(wp.xz - vec2(0.25, -9.6)));
+        float hutLPad = 1.0 - smoothstep(3.1, 1.8, length(wp.xz - vec2(-6.5, -7.8)));
+        float hutRPad = 1.0 - smoothstep(3.1, 1.8, length(wp.xz - vec2(6.6, -7.4)));
+        float keepClean = max(max(pavPad, stagePad), max(hutLPad, hutRPad));
+        return clamp(radial * (1.0 - keepClean), 0.0, 1.0);
+      }
+      ` +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -583,6 +610,12 @@ export function buildNdereFestivalEnvironment(options: {
           float n1 = sin(vNdereWorldPos.x * 0.48 + cos(vNdereWorldPos.z * 0.42)) * 0.5 + 0.5;
           float n2 = cos(vNdereWorldPos.z * 0.78 - sin(vNdereWorldPos.x * 0.68)) * 0.5 + 0.5;
           diffuseColor.rgb *= mix(vec3(0.88, 0.84, 0.82), vec3(1.06, 1.02, 0.97), n1 * 0.6 + n2 * 0.4);
+
+          float nGrassMask = ndereGrassMaskAt(vNdereWorldPos, (n1 - 0.5) * 1.8 + (n2 - 0.5) * 1.1);
+          vec3 ngNear = texture2D(uGrassAlbedo, vNdereWorldPos.xz * 0.35).rgb;
+          vec3 ngFar = texture2D(uGrassAlbedo, vNdereWorldPos.xz * 0.1 + vec2(0.19, 0.61)).rgb;
+          vec3 ngTurf = mix(ngNear, ngFar, 0.42) * mix(vec3(0.78, 0.86, 0.74), vec3(1.04, 1.0, 0.88), n1);
+          diffuseColor.rgb = mix(diffuseColor.rgb, ngTurf, nGrassMask * 0.94);
 
           // Warm amber lantern pools along court edges + rear campfire pool
           float lp1 = exp(-dot(vNdereWorldPos.xz - vec2(-3.25, -3.5), vNdereWorldPos.xz - vec2(-3.25, -3.5)) * 0.16);
@@ -601,15 +634,30 @@ export function buildNdereFestivalEnvironment(options: {
           `
         )
         .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          float nn1 = sin(vNdereWorldPos.x * 0.48 + cos(vNdereWorldPos.z * 0.42)) * 0.5 + 0.5;
+          float nn2 = cos(vNdereWorldPos.z * 0.78 - sin(vNdereWorldPos.x * 0.68)) * 0.5 + 0.5;
+          float nMaskN = ndereGrassMaskAt(vNdereWorldPos, (nn1 - 0.5) * 1.8 + (nn2 - 0.5) * 1.1);
+          vec3 ngN = texture2D(uGrassNormal, vNdereWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
+          normal = normalize(mix(normal, normalize(normal + vec3(ngN.x, 0.0, ngN.y) * 0.55), nMaskN));
+          `
+        )
+        .replace(
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
           float rW = sin(vNdereWorldPos.x * 0.52 + cos(vNdereWorldPos.z * 0.45)) * 0.5 + 0.5;
+          float rW2 = cos(vNdereWorldPos.z * 0.78 - sin(vNdereWorldPos.x * 0.68)) * 0.5 + 0.5;
+          float nMaskR = ndereGrassMaskAt(vNdereWorldPos, (rW - 0.5) * 1.8 + (rW2 - 0.5) * 1.1);
+          float ngRough = texture2D(uGrassRoughness, vNdereWorldPos.xz * 0.35).g;
+          roughnessFactor = mix(roughnessFactor, ngRough, nMaskR);
           roughnessFactor = mix(roughnessFactor, mix(0.45, 0.18, rW), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'ndere-festival-earth-v1';
+  groundMat.customProgramCacheKey = () => 'ndere-festival-earth-grass-v2';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'NdereFestivalGround';
@@ -1291,6 +1339,117 @@ export function buildNdereFestivalEnvironment(options: {
     group.add(stick);
   }
 
+  // =========================================================================
+  // 9. MOONLIT CULTURAL VILLAGE FLORA (Matooke, Hibiscus, Bougainvillea & Ferns)
+  // =========================================================================
+  const ndereBananaGroves = buildOptimizedBananaGroves({
+    clumps: [
+      { x: -9.6, z: -7.4, seed: 951, scale: 0.96, rotY: 0.6 },
+      { x: 9.8, z: -6.8, seed: 952, scale: 0.94, rotY: 2.1 },
+      { x: -8.6, z: -11.4, seed: 953, scale: 1.0, rotY: 1.4 },
+      { x: 10.6, z: 5.8, seed: 954, scale: 0.92, rotY: 2.9 },
+    ],
+    heightAt: ndereGroundHeightAt,
+    textures: options.textures,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: shadowsActive(),
+    namePrefix: 'NdereMatookeGroves',
+  });
+  group.add(ndereBananaGroves.group);
+
+  const ndereFloraPlacements: FloraPlacement[] = [
+    // Flowering Bougainvillea & Hibiscus framing the pavilion steps, stage wings & village huts
+    { species: 'bougainvillea', x: -3.6, z: -4.9, scale: 1.12 },
+    { species: 'bougainvillea', x: -3.6, z: 3.7, scale: 1.12 },
+    { species: 'bougainvillea', x: -4.1, z: -9.8, scale: 1.08 },
+    { species: 'bougainvillea', x: 4.3, z: -9.6, scale: 1.08 },
+    { species: 'hibiscus', x: -8.8, z: -5.2, scale: 1.05 },
+    { species: 'hibiscus', x: 8.8, z: -4.6, scale: 1.05 },
+    { species: 'hibiscus', x: 6.2, z: 7.4, scale: 1.02 },
+    // Aloe vera beside thatched hut plinths & pavilion stairs
+    { species: 'aloe', x: -4.6, z: -7.1, scale: 0.88 },
+    { species: 'aloe', x: 4.7, z: -6.4, scale: 0.88 },
+    { species: 'aloe', x: 5.5, z: 5.0, scale: 0.88 },
+    { species: 'aloe', x: -3.5, z: 1.2, scale: 0.84 },
+    // Broadleaf colcoasia/ebibombo & ferns around hut shade and rear pavilion
+    { species: 'broadleaf', x: -9.1, z: -8.4, scale: 1.0 },
+    { species: 'broadleaf', x: 9.2, z: -7.8, scale: 1.0 },
+    { species: 'fern', x: -7.9, z: 2.8, scale: 0.95 },
+    { species: 'fern', x: -7.9, z: -3.4, scale: 0.95 },
+    { species: 'fern', x: 8.2, z: 2.9, scale: 0.95 },
+    // Stacked firewood / fallen twigs beside campfire clearing
+    { species: 'fallenTwig', x: 1.85, z: -6.6, scale: 1.15 },
+    { species: 'fallenTwig', x: 3.45, z: -6.4, scale: 1.1 },
+  ];
+
+  // Outer festival perimeter wild bushes, lantana, ferns & ground litter under outer oak trees
+  for (const [ox, oz] of [
+    [-11.4, -9.2],
+    [11.6, -8.8],
+    [-11.8, 3.8],
+    [11.4, 4.2],
+    [-8.8, 9.8],
+    [9.0, 9.6],
+  ]) {
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + ox * 0.15;
+      const rad = 0.85 + (k % 2) * 0.7;
+      ndereFloraPlacements.push({
+        species: k === 0 ? 'fern' : k === 1 ? 'lantana' : k === 2 ? 'wildBush' : 'fallenLeaves',
+        x: ox + Math.cos(a) * rad,
+        z: oz + Math.sin(a) * rad,
+        scale: 0.95 + (k % 2) * 0.25,
+      });
+    }
+  }
+
+  const ndereFloraLayer = buildUgandanEcosystemLayer({
+    name: 'NdereUgandanFlora',
+    placements: ndereFloraPlacements,
+    heightAt: ndereGroundHeightAt,
+    maxAnisotropy: options.maxAnisotropy,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: shadowsActive(),
+    textures: options.textures,
+    chunkByQuadrant: true,
+    castShadowsOnShrubs: false,
+  });
+  group.add(ndereFloraLayer.group);
+
+  const ndereGrassCarpet = buildGrassCoverField({
+    seed: 202661,
+    isSoftwareGl: options.isSoftwareGl,
+    receiveShadow: false,
+    heightAt: ndereGroundHeightAt,
+    fadeStartM: 34,
+    fadeEndM: 54,
+    softwareDensityScale: 0.3,
+    minTallGrassRadius: 14.5,
+    customExclude: (x, z) => {
+      if (Math.hypot(x, z) < 9.8) return true;
+      if (Math.hypot(x - -5.8, z - -0.6) < 3.4) return true; // Pavilion
+      if (Math.hypot(x - 0.25, z - -9.6) < 4.5) return true; // Rear stage
+      if (Math.hypot(x - -6.5, z - -7.8) < 3.6) return true; // Left hut
+      if (Math.hypot(x - 6.6, z - -7.4) < 3.6) return true; // Right hut
+      if (Math.hypot(x - 2.6, z - -5.8) < 2.2) return true; // Campfire
+      return false;
+    },
+    circles: [
+      {
+        cx: 0,
+        cz: 0,
+        innerRadius: 9.8,
+        outerRadius: 28.0,
+        count: 2600,
+        variantWeights: [0.16, 0.34, 0.28, 0.12, 0.04, 0.0, 0.06],
+        minScale: 0.92,
+        maxScale: 1.52,
+        drynessBias: 0.26,
+      },
+    ],
+  });
+  group.add(ndereGrassCarpet.group);
+
   let lastWetness = -1;
   // Zero-GC animation updates
   const update = (elapsed: number, wetness: number, camPos?: THREE.Vector3) => {
@@ -1345,9 +1504,15 @@ export function buildNdereFestivalEnvironment(options: {
     for (const r of shadowReceivers) {
       r.receiveShadow = active;
     }
+    ndereBananaGroves.setShadowsEnabled(enabled);
+    ndereFloraLayer.setShadowsEnabled(enabled);
+    ndereGrassCarpet.setShadowsEnabled(enabled);
   };
 
   const dispose = () => {
+    ndereBananaGroves.dispose();
+    ndereFloraLayer.dispose();
+    ndereGrassCarpet.dispose();
     for (const g of trackedGeos) g.dispose();
     for (const t of trackedTexs) t.dispose();
     for (const m of trackedMats) m.dispose();

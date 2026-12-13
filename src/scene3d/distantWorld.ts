@@ -158,29 +158,29 @@ function buildBroadleafClusterTextures(maxAniso: number) {
   drawTwig(size * 0.5, size * 0.48, size * 0.25, size * 0.3, 4);
   drawTwig(size * 0.5, size * 0.44, size * 0.76, size * 0.28, 4);
 
-  // Paint ~34 layered tropical broadleaf blades fanning radially
-  const leafCount = 34;
+  // Paint ~48 layered tropical broadleaf blades fanning radially (rich dark core -> sunlit tips)
+  const leafCount = 48;
   for (let i = 0; i < leafCount; i++) {
-    const cx = size * (0.2 + rng() * 0.6);
-    const cy = size * (0.16 + rng() * 0.68);
+    const cx = size * (0.16 + rng() * 0.68);
+    const cy = size * (0.14 + rng() * 0.72);
     const distFromCenter = Math.hypot(cx - size * 0.5, cy - size * 0.5);
-    if (distFromCenter > size * 0.41) continue;
+    if (distFromCenter > size * 0.43) continue;
 
-    const ang = Math.atan2(cy - size * 0.55, cx - size * 0.5) + (rng() - 0.5) * 0.9;
-    const len = size * (0.12 + rng() * 0.085);
-    const wid = len * (0.44 + rng() * 0.14);
+    const ang = Math.atan2(cy - size * 0.56, cx - size * 0.5) + (rng() - 0.5) * 0.95;
+    const len = size * (0.11 + rng() * 0.09);
+    const wid = len * (0.42 + rng() * 0.16);
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
 
     const shade = rng();
-    const gBase = shade < 0.33 ? '#3b6429' : shade < 0.72 ? '#4d7a32' : '#65933e';
-    const gTip = shade < 0.33 ? '#4c7b34' : shade < 0.72 ? '#68983f' : '#85b04d';
+    const gBase = shade < 0.3 ? '#315822' : shade < 0.68 ? '#47762f' : '#5e8e39';
+    const gTip = shade < 0.3 ? '#46732f' : shade < 0.68 ? '#65963e' : '#8ab64e';
     const grad = ctx.createLinearGradient(0, -len * 0.5, 0, len * 0.5);
     grad.addColorStop(0, gBase);
-    grad.addColorStop(0.65, gTip);
-    grad.addColorStop(1, '#79a646');
+    grad.addColorStop(0.62, gTip);
+    grad.addColorStop(1, shade > 0.78 ? '#9ec65e' : '#7ba846');
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -191,14 +191,14 @@ function buildBroadleafClusterTextures(maxAniso: number) {
     ctx.fill();
 
     // Leaf midrib & lateral veins
-    ctx.strokeStyle = 'rgba(176, 206, 108, 0.42)';
+    ctx.strokeStyle = 'rgba(182, 212, 114, 0.44)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, -len * 0.46);
     ctx.lineTo(0, len * 0.46);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(42, 68, 25, 0.28)';
+    ctx.strokeStyle = 'rgba(36, 58, 20, 0.30)';
     ctx.lineWidth = 1.1;
     for (let v = -2; v <= 2; v++) {
       const vy = v * len * 0.14;
@@ -221,8 +221,7 @@ function buildBroadleafClusterTextures(maxAniso: number) {
     if (a > 0.1) {
       const lum = (r * 0.25 + g * 0.6 + b * 0.15) / 255;
       heights[i] = lum * 0.85 + ((i % 7) / 7) * 0.08;
-      // Leaves are waxy/smooth (0.44-0.58) while woody twigs remain matte (0.86)
-      rough[i] = g > r * 1.12 ? THREE.MathUtils.clamp(0.45 + (1 - lum) * 0.18, 0.4, 0.64) : 0.86;
+      rough[i] = g > r * 1.12 ? THREE.MathUtils.clamp(0.44 + (1 - lum) * 0.18, 0.4, 0.64) : 0.86;
     } else {
       heights[i] = 0;
       rough[i] = 0.7;
@@ -234,7 +233,7 @@ function buildBroadleafClusterTextures(maxAniso: number) {
   albedoMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
   albedoMap.needsUpdate = true;
 
-  const normalMap = buildNormalFromHeight(heights, size, size, 2.2, maxAniso);
+  const normalMap = buildNormalFromHeight(heights, size, size, 2.3, maxAniso);
   const roughData = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
     const v = Math.max(0, Math.min(255, Math.round(rough[i] * 255)));
@@ -307,8 +306,8 @@ const persistentOakTexs = new Set<THREE.Texture>();
 
 /**
  * Generates 6 distinct normalized East African broadleaf shade tree prototypes
- * (sculpted root buttresses, tapered trunks/scaffold branches + dense AO-shaded leaf sprays).
- * Zero network fetches, zero USDZ/GLB imports.
+ * (broad spreading fig/omugavu, tiered savannah acacia, and rounded shade crowns)
+ * with fine tertiary twig transitions and dense 3-tier AO-shaded volumetric canopies.
  */
 export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreePrototype[] {
   if (cachedProceduralOakPrototypes) {
@@ -346,9 +345,9 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
     normalMap: leafTex.normalMap,
     normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: leafTex.roughnessMap,
-    roughness: 0.62,
+    roughness: 0.6,
     metalness: 0.02,
-    alphaTest: 0.35,
+    alphaTest: 0.34,
     side: THREE.DoubleSide,
     depthWrite: true,
     vertexColors: true,
@@ -369,20 +368,20 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
         '#include <emissivemap_fragment>',
         `
         #include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * 0.09 * smoothstep(0.25, 0.95, vShadeLeafUv.y);
+        totalEmissiveRadiance += diffuseColor.rgb * (0.06 + 0.08 * smoothstep(0.25, 0.95, vShadeLeafUv.y));
         `
       );
   };
   applyNaturalWindShader(foliageMat, {
     swayScaleM: 0.095,
-    flutterScaleM: 0.026,
+    flutterScaleM: 0.028,
     heightMode: 'worldMeters',
     heightBaseM: 0.25,
     refHeightM: 6.8,
     useModelRoot: false,
     bendExponent: 1.65,
   });
-  foliageMat.customProgramCacheKey = () => 'procedural-shade-tree-foliage-v1';
+  foliageMat.customProgramCacheKey = () => 'procedural-shade-tree-foliage-v2';
 
   persistentOakMats.add(barkMat);
   persistentOakMats.add(foliageMat);
@@ -394,19 +393,22 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
   const tmpQuat = new THREE.Quaternion();
   const tmpPos = new THREE.Vector3();
   const tmpScale = new THREE.Vector3();
-  const cInner = new THREE.Color('#5a7243');
-  const cOuter = new THREE.Color('#c8d898');
+  const cDeepCore = new THREE.Color('#42592c');
+  const cMidCrown = new THREE.Color('#7ca145');
+  const cOuterSun = new THREE.Color('#d2e29c');
   const cLeafTint = new THREE.Color();
 
   for (let v = 0; v < 6; v++) {
     const rng = mulberry32(9100 + v * 313);
     const branchGeos: THREE.BufferGeometry[] = [];
-    const crownTips: THREE.Vector3[] = [];
+    const crownNodes: Array<{ pos: THREE.Vector3; weight: number }> = [];
 
-    const leanX = (rng() - 0.5) * 0.38;
-    const leanZ = (rng() - 0.5) * 0.38;
-    const splitY = 2.0 + rng() * 0.65;
-    const treeTopY = 5.4 + rng() * 0.9;
+    // Even-numbered variants skew broader umbrella/acacia; odd variants fuller domed Ficus/shade trees
+    const isFlatCrown = v === 2 || v === 4;
+    const leanX = (rng() - 0.5) * 0.42;
+    const leanZ = (rng() - 0.5) * 0.42;
+    const splitY = isFlatCrown ? 2.25 + rng() * 0.45 : 1.9 + rng() * 0.55;
+    const treeTopY = isFlatCrown ? 5.15 + rng() * 0.5 : 5.7 + rng() * 0.85;
 
     // 1. Main curved trunk
     const trunkPts = [
@@ -414,7 +416,7 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
       new THREE.Vector3(leanX * 0.35, splitY * 0.45, leanZ * 0.35),
       new THREE.Vector3(leanX * 0.85, splitY, leanZ * 0.85),
     ];
-    branchGeos.push(buildTaperedBranchGeometry(trunkPts, 0.34, 0.2, 9, 10));
+    branchGeos.push(buildTaperedBranchGeometry(trunkPts, 0.35, 0.21, 9, 10));
 
     // 2. Surface root buttresses
     const roots = 4 + (v % 2);
@@ -423,104 +425,114 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
       branchGeos.push(
         buildTaperedBranchGeometry(
           [
-            new THREE.Vector3(Math.cos(a) * 0.14, 0.28, Math.sin(a) * 0.14),
-            new THREE.Vector3(Math.cos(a) * 0.42, 0.05, Math.sin(a) * 0.42),
-            new THREE.Vector3(Math.cos(a) * 0.68, -0.12, Math.sin(a) * 0.68),
+            new THREE.Vector3(Math.cos(a) * 0.14, 0.3, Math.sin(a) * 0.14),
+            new THREE.Vector3(Math.cos(a) * 0.44, 0.05, Math.sin(a) * 0.44),
+            new THREE.Vector3(Math.cos(a) * 0.72, -0.12, Math.sin(a) * 0.72),
           ],
-          0.11,
-          0.03,
+          0.115,
+          0.032,
           6,
           6
         )
       );
     }
 
-    // 3. Primary scaffold limbs & secondary forks
-    const limbCount = 5 + (v % 2);
+    // 3. Primary scaffold limbs, secondary forks & tertiary twig transitions
+    const limbCount = 5 + (v % 3 === 0 ? 2 : 1);
     for (let l = 0; l < limbCount; l++) {
-      const az = (l / limbCount) * Math.PI * 2 + rng() * 0.55;
-      const spread = 1.65 + rng() * 0.95;
-      const tipY = splitY + 1.85 + rng() * (treeTopY - splitY - 1.5);
+      const az = (l / limbCount) * Math.PI * 2 + rng() * 0.5;
+      const spread = (isFlatCrown ? 2.25 : 1.75) + rng() * 0.9;
+      const tipY = isFlatCrown
+        ? splitY + 1.55 + rng() * 0.85
+        : splitY + 1.95 + rng() * (treeTopY - splitY - 1.35);
       const start = new THREE.Vector3(leanX * 0.82, splitY - 0.15 + rng() * 0.25, leanZ * 0.82);
-      const tip = new THREE.Vector3(
-        start.x + Math.cos(az) * spread,
-        tipY,
-        start.z + Math.sin(az) * spread
-      );
+      const tip = new THREE.Vector3(start.x + Math.cos(az) * spread, tipY, start.z + Math.sin(az) * spread);
       const mid = start.clone().lerp(tip, 0.52);
-      mid.y += 0.32 + rng() * 0.22;
+      mid.y += isFlatCrown ? 0.18 + rng() * 0.15 : 0.36 + rng() * 0.22;
 
-      branchGeos.push(buildTaperedBranchGeometry([start, mid, tip], 0.16, 0.055, 7, 8));
-      crownTips.push(tip);
+      branchGeos.push(buildTaperedBranchGeometry([start, mid, tip], 0.16, 0.052, 7, 8));
+      crownNodes.push({ pos: mid.clone().lerp(tip, 0.45), weight: 0.75 });
+      crownNodes.push({ pos: tip, weight: 1.0 });
 
       for (let s = 0; s < 2; s++) {
-        const branchStart = start.clone().lerp(tip, 0.48 + s * 0.22);
-        const subAz = az + (s === 0 ? -0.65 : 0.65) + (rng() - 0.5) * 0.35;
+        const branchStart = start.clone().lerp(tip, 0.45 + s * 0.24);
+        const subAz = az + (s === 0 ? -0.68 : 0.68) + (rng() - 0.5) * 0.35;
+        const subReach = (isFlatCrown ? 1.25 : 0.95) + rng() * 0.7;
         const subTip = branchStart.clone().add(
           new THREE.Vector3(
-            Math.cos(subAz) * (0.95 + rng() * 0.75),
-            0.55 + rng() * 0.85,
-            Math.sin(subAz) * (0.95 + rng() * 0.75)
+            Math.cos(subAz) * subReach,
+            isFlatCrown ? 0.28 + rng() * 0.45 : 0.55 + rng() * 0.82,
+            Math.sin(subAz) * subReach
           )
         );
         const subMid = branchStart.clone().lerp(subTip, 0.5);
-        subMid.y += 0.15;
-        branchGeos.push(buildTaperedBranchGeometry([branchStart, subMid, subTip], 0.075, 0.024, 5, 6));
-        crownTips.push(subTip);
+        subMid.y += 0.14;
+        branchGeos.push(buildTaperedBranchGeometry([branchStart, subMid, subTip], 0.072, 0.022, 5, 6));
+        crownNodes.push({ pos: subTip, weight: 1.0 });
+
+        // Fine tertiary twiglet split for organic branch-to-leaf transition
+        const twigAz = subAz + (s === 0 ? 0.42 : -0.42);
+        const twigTip = subMid.clone().add(
+          new THREE.Vector3(
+            Math.cos(twigAz) * (0.55 + rng() * 0.42),
+            0.22 + rng() * 0.42,
+            Math.sin(twigAz) * (0.55 + rng() * 0.42)
+          )
+        );
+        branchGeos.push(buildTaperedBranchGeometry([subMid, twigTip], 0.036, 0.012, 4, 4));
+        crownNodes.push({ pos: twigTip, weight: 0.85 });
       }
     }
 
-    // Central crown leader limb
+    // Central crown leader limb & inner crown volume node
     const apexTip = new THREE.Vector3(leanX * 0.9, treeTopY, leanZ * 0.9);
+    const leaderMid = new THREE.Vector3(leanX * 0.88, (splitY + treeTopY) * 0.54, leanZ * 0.88);
     branchGeos.push(
       buildTaperedBranchGeometry(
-        [
-          new THREE.Vector3(leanX * 0.85, splitY - 0.05, leanZ * 0.85),
-          new THREE.Vector3(leanX * 0.88, (splitY + treeTopY) * 0.5, leanZ * 0.88),
-          apexTip,
-        ],
+        [new THREE.Vector3(leanX * 0.85, splitY - 0.05, leanZ * 0.85), leaderMid, apexTip],
         0.14,
-        0.045,
+        0.042,
         6,
         7
       )
     );
-    crownTips.push(apexTip);
+    crownNodes.push({ pos: leaderMid, weight: 0.8 });
+    crownNodes.push({ pos: apexTip, weight: 1.15 });
 
     const barkGeo = mergeGeometries(branchGeos, false);
     for (const bg of branchGeos) bg.dispose();
 
-    // 4. Volumetric foliage sprays around every limb tip with inner/outer vertex AO
+    // 4. Layered 3-tier volumetric foliage sprays with deep internal crown AO & sunlit rim
     const crownCenter = new THREE.Vector3(leanX * 0.75, (splitY + treeTopY) * 0.56, leanZ * 0.75);
     const foliageGeos: THREE.BufferGeometry[] = [];
-    for (const tip of crownTips) {
-      const spraysHere = 4;
+    for (const node of crownNodes) {
+      const spraysHere = Math.max(4, Math.round(6 * node.weight));
       for (let k = 0; k < spraysHere; k++) {
-        const r = 0.25 + rng() * 0.95;
+        const r = 0.18 + Math.pow(rng(), 0.75) * (isFlatCrown ? 1.05 : 0.95);
         const theta = rng() * Math.PI * 2;
-        const phi = (rng() - 0.35) * Math.PI * 0.75;
+        const phi = (rng() - 0.32) * (isFlatCrown ? Math.PI * 0.48 : Math.PI * 0.78);
         tmpPos.set(
-          tip.x + Math.cos(theta) * Math.cos(phi) * r,
-          tip.y + Math.sin(phi) * r * 0.65,
-          tip.z + Math.sin(theta) * Math.cos(phi) * r
+          node.pos.x + Math.cos(theta) * Math.cos(phi) * r,
+          node.pos.y + Math.sin(phi) * r * (isFlatCrown ? 0.42 : 0.65),
+          node.pos.z + Math.sin(theta) * Math.cos(phi) * r
         );
-        tmpEuler.set((rng() - 0.5) * 0.9, rng() * Math.PI * 2, (rng() - 0.5) * 0.9);
+        tmpEuler.set((rng() - 0.5) * 0.95, rng() * Math.PI * 2, (rng() - 0.5) * 0.95);
         tmpQuat.setFromEuler(tmpEuler);
-        const sc = 0.92 + rng() * 0.62;
-        tmpScale.set(sc, sc, sc);
+        const sc = (0.82 + rng() * 0.68) * (0.9 + node.weight * 0.14);
+        tmpScale.set(sc, sc * (isFlatCrown ? 0.84 : 0.96), sc);
         tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
 
         const spray = baseSprayGeo.clone();
         spray.applyMatrix4(tmpMatrix);
 
-        // Compute volumetric crown AO tint based on radial height & distance from crown center
         const distFromCore = tmpPos.distanceTo(crownCenter);
-        const sunExpose = THREE.MathUtils.clamp(
-          (distFromCore / 2.8) * 0.6 + ((tmpPos.y - splitY) / (treeTopY - splitY + 0.5)) * 0.45,
-          0.12,
-          1.0
-        );
-        cLeafTint.copy(cInner).lerp(cOuter, sunExpose);
+        const heightRatio = THREE.MathUtils.clamp((tmpPos.y - splitY) / Math.max(0.5, treeTopY - splitY + 0.4), 0, 1);
+        const sunExpose = THREE.MathUtils.clamp((distFromCore / 2.95) * 0.58 + heightRatio * 0.48, 0.08, 1.0);
+        if (sunExpose < 0.5) {
+          cLeafTint.copy(cDeepCore).lerp(cMidCrown, sunExpose * 2.0);
+        } else {
+          cLeafTint.copy(cMidCrown).lerp(cOuterSun, (sunExpose - 0.5) * 2.0);
+        }
         const vertCount = spray.attributes.position.count;
         const cols = new Float32Array(vertCount * 3);
         for (let ci = 0; ci < vertCount; ci++) {

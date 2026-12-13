@@ -1,7 +1,14 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CompoundTextureLibrary } from './pbrTextures';
+import { buildGrassCoverField } from './proceduralBiomeCover';
 import { groundHeightAt } from './terrain';
-import { applyNaturalWindShader } from './treeWind';
+import {
+  buildInstancedPawpawTrees,
+  buildOptimizedBananaGroves,
+  buildUgandanEcosystemLayer,
+  FloraPlacement,
+} from './ugandanFlora';
 
 export interface TradingCentreRig {
   group: THREE.Group;
@@ -442,6 +449,9 @@ export function buildTradingCentreEnvironment(options: {
   );
   groundMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWeatherWetness = wetnessUniform;
+    shader.uniforms.uGrassAlbedo = { value: options.textures.grassAlbedo };
+    shader.uniforms.uGrassNormal = { value: options.textures.grassNormal };
+    shader.uniforms.uGrassRoughness = { value: options.textures.grassRoughness };
     shader.vertexShader =
       `varying vec3 vTradeWorldPos;\n` +
       shader.vertexShader.replace(
@@ -452,7 +462,23 @@ export function buildTradingCentreEnvironment(options: {
         `
       );
     shader.fragmentShader =
-      `varying vec3 vTradeWorldPos;\nuniform float uWeatherWetness;\n` +
+      `
+      varying vec3 vTradeWorldPos;
+      uniform float uWeatherWetness;
+      uniform sampler2D uGrassAlbedo;
+      uniform sampler2D uGrassNormal;
+      uniform sampler2D uGrassRoughness;
+
+      float tradingGrassMaskAt(vec3 wp, float warp) {
+        float outSide = smoothstep(10.6, 14.2, abs(wp.x) + warp * 0.85);
+        float outSouth = smoothstep(7.4, 10.8, wp.z + warp * 0.85);
+        float outNorth = smoothstep(-13.2, -16.2, wp.z - warp * 0.75);
+        float rawMask = clamp(max(outSide, max(outSouth, outNorth)), 0.0, 1.0);
+        // Keep the East-West tarmac avenue (-13.3 .. -9.2) clear
+        float roadClear = 1.0 - smoothstep(2.4, 1.5, abs(wp.z + 11.1));
+        return rawMask * (1.0 - roadClear);
+      }
+      ` +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -461,8 +487,24 @@ export function buildTradingCentreEnvironment(options: {
           float t1 = sin(vTradeWorldPos.x * 0.52 + cos(vTradeWorldPos.z * 0.48)) * 0.5 + 0.5;
           float t2 = cos(vTradeWorldPos.z * 0.9 - sin(vTradeWorldPos.x * 0.72)) * 0.5 + 0.5;
           diffuseColor.rgb *= mix(vec3(0.90, 0.86, 0.83), vec3(1.08, 1.04, 0.99), t1 * 0.55 + t2 * 0.45);
+          float tGrassMask = tradingGrassMaskAt(vTradeWorldPos, (t1 - 0.5) * 1.9 + (t2 - 0.5) * 1.1);
+          vec3 tgNear = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.35).rgb;
+          vec3 tgFar = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.1 + vec2(0.31, 0.57)).rgb;
+          vec3 tgTurf = mix(tgNear, tgFar, 0.42) * mix(vec3(0.86, 0.91, 0.78), vec3(1.12, 1.07, 0.92), t1);
+          diffuseColor.rgb = mix(diffuseColor.rgb, tgTurf, tGrassMask * 0.94);
           float dampMask = smoothstep(0.26, 0.84, t1 * 0.5 + t2 * 0.5);
           diffuseColor.rgb *= mix(1.0, 0.66, uWeatherWetness * mix(0.55, 1.0, dampMask));
+          `
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          float tn1 = sin(vTradeWorldPos.x * 0.52 + cos(vTradeWorldPos.z * 0.48)) * 0.5 + 0.5;
+          float tn2 = cos(vTradeWorldPos.z * 0.9 - sin(vTradeWorldPos.x * 0.72)) * 0.5 + 0.5;
+          float tMaskN = tradingGrassMaskAt(vTradeWorldPos, (tn1 - 0.5) * 1.9 + (tn2 - 0.5) * 1.1);
+          vec3 tgN = texture2D(uGrassNormal, vTradeWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
+          normal = normalize(mix(normal, normalize(normal + vec3(tgN.x, 0.0, tgN.y) * 0.55), tMaskN));
           `
         )
         .replace(
@@ -470,11 +512,15 @@ export function buildTradingCentreEnvironment(options: {
           `
           #include <roughnessmap_fragment>
           float tr = sin(vTradeWorldPos.x * 0.6 + cos(vTradeWorldPos.z * 0.5)) * 0.5 + 0.5;
+          float tr2 = cos(vTradeWorldPos.z * 0.9 - sin(vTradeWorldPos.x * 0.72)) * 0.5 + 0.5;
+          float tMaskR = tradingGrassMaskAt(vTradeWorldPos, (tr - 0.5) * 1.9 + (tr2 - 0.5) * 1.1);
+          float tgRough = texture2D(uGrassRoughness, vTradeWorldPos.xz * 0.35).g;
+          roughnessFactor = mix(roughnessFactor, tgRough, tMaskR);
           roughnessFactor = mix(roughnessFactor, mix(0.42, 0.16, tr), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'trading-centre-plaza-v1';
+  groundMat.customProgramCacheKey = () => 'trading-centre-plaza-grass-v2';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'TradingCentreGround';
@@ -948,63 +994,168 @@ export function buildTradingCentreEnvironment(options: {
   });
 
   // =========================================================================
-  // 4. BACKGROUND BANANA CLUMPS & GRASS TUFTS GROUNDING THE PLAZA
+  // 4. INSTANCED MATOOKE GROVES, PAWPAWS, DUKA FLORA & ROADSIDE VEGETATION
   // =========================================================================
-  const bananaLeafMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: options.textures.bananaLeafMap,
-      normalMap: options.textures.bananaLeafNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: options.textures.bananaLeafRoughness,
-      alphaTest: 0.4,
-      side: THREE.DoubleSide,
-      roughness: 0.48,
-    })
-  );
-  applyNaturalWindShader(bananaLeafMat, {
-    swayScaleM: 0.08,
-    flutterScaleM: 0.022,
-    heightMode: 'uv',
-    bendExponent: 1.45,
-  });
   const bananaStemMat = trackMat(
     new THREE.MeshStandardMaterial({ color: '#5b6b34', roughness: 0.8 })
   );
-  const bladeGeo = trackGeo(new THREE.PlaneGeometry(0.48, 1.55, 4, 8));
-  bladeGeo.translate(0, 0.775, 0);
-  const bPos = bladeGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < bPos.count; i++) {
-    const vx = bPos.getX(i);
-    const vy = bPos.getY(i);
-    const t = vy / 1.55;
-    bPos.setXYZ(i, vx, Math.sin(t * Math.PI * 0.72) * 1.55 * 0.85 + Math.abs(vx) * 0.15, t * t * 1.55 * 0.5);
-  }
-  bladeGeo.computeVertexNormals();
 
-  for (const [bx, bz] of [
-    [-8.6, -7.2],
-    [8.8, -7.1],
-  ]) {
-    const clump = new THREE.Group();
-    clump.position.set(bx, tradingGroundHeightAt(bx, bz), bz);
-    for (let s = 0; s < 2; s++) {
-      const st = new THREE.Group();
-      st.position.set(s * 0.55 - 0.25, 0, s * 0.35);
-      const h = 2.4 - s * 0.45;
-      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.13, h, 8)), bananaStemMat);
-      trunk.position.y = h * 0.5;
-      st.add(trunk);
-      for (let l = 0; l < 6; l++) {
-        const blade = new THREE.Mesh(bladeGeo, bananaLeafMat);
-        blade.position.y = h * 0.94;
-        blade.rotation.y = (l / 6) * Math.PI * 2 + s;
-        blade.rotation.x = 0.32 + (l % 2) * 0.2;
-        st.add(blade);
-      }
-      clump.add(st);
-    }
-    group.add(clump);
+  const tradingBananaGroves = buildOptimizedBananaGroves({
+    clumps: [
+      { x: -8.6, z: -7.2, seed: 901, scale: 0.94, rotY: 0.3 },
+      { x: 8.8, z: -7.1, seed: 902, scale: 0.94, rotY: 2.2 },
+      { x: -12.6, z: 0.1, seed: 903, scale: 0.9, rotY: 1.1 },
+      { x: 12.8, z: 0.4, seed: 904, scale: 0.92, rotY: 2.7 },
+    ],
+    heightAt: tradingGroundHeightAt,
+    textures: options.textures,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: shadowsActive(),
+    namePrefix: 'TradingCentreMatookeGroves',
+  });
+  group.add(tradingBananaGroves.group);
+
+  const tradingPawpaws = buildInstancedPawpawTrees({
+    trees: [
+      { x: -11.8, z: -2.0, height: 3.1, seed: 911 },
+      { x: 12.0, z: -1.6, height: 3.25, seed: 912 },
+      { x: 12.4, z: 7.4, height: 3.0, seed: 913 },
+    ],
+    heightAt: tradingGroundHeightAt,
+    maxAnisotropy: options.maxAnisotropy,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: shadowsActive(),
+    namePrefix: 'TradingCentrePawpawTrees',
+  });
+  group.add(tradingPawpaws.group);
+
+  const tradingFloraSpots: FloraPlacement[] = [
+    // Ornamental Bougainvillea & Hibiscus beside duka corners & behind wooden kiosks
+    { species: 'bougainvillea', x: -7.5, z: -6.8, scale: 1.08 },
+    { species: 'bougainvillea', x: 7.8, z: -6.8, scale: 1.06 },
+    { species: 'bougainvillea', x: -8.1, z: 6.9, scale: 1.1 },
+    { species: 'bougainvillea', x: 8.4, z: 7.2, scale: 1.08 },
+    { species: 'hibiscus', x: -11.4, z: -6.4, scale: 1.02 },
+    { species: 'hibiscus', x: 11.4, z: -6.2, scale: 1.02 },
+    { species: 'hibiscus', x: -7.9, z: 0.15, scale: 0.96 },
+    // Aloe vera planters beside verandah steps & utility poles
+    { species: 'aloe', x: -9.05, z: -7.8, scale: 0.85 },
+    { species: 'aloe', x: 9.25, z: -7.8, scale: 0.85 },
+    { species: 'aloe', x: -6.85, z: 2.35, scale: 0.82 },
+    { species: 'aloe', x: 7.6, z: 2.75, scale: 0.84 },
+    // Broadleaf & ferns shaded under rear banana clumps
+    { species: 'fern', x: -8.3, z: -6.7, scale: 0.85 },
+    { species: 'broadleaf', x: -9.1, z: -6.9, scale: 0.92 },
+    { species: 'fern', x: 8.5, z: -6.7, scale: 0.85 },
+    { species: 'broadleaf', x: 9.2, z: -6.8, scale: 0.92 },
+  ];
+
+  // Outer tarmac shoulder lantana & roadside bush hedgerows (north edge z ~ -14.2..-16.5)
+  for (let i = 0; i < 16; i++) {
+    const rx = -18 + i * 2.4 + (hash(i * 11) - 0.5) * 0.9;
+    const rz = -14.1 - hash(i * 17) * 2.2;
+    tradingFloraSpots.push({
+      species: i % 3 === 0 ? 'lantana' : 'wildBush',
+      x: rx,
+      z: rz,
+      scale: 0.92 + hash(i * 23) * 0.45,
+    });
   }
+
+  // Under-tree ferns, fallen leaves & dry twigs beneath the 4 outer Trading Centre oaks
+  for (const [ox, oz] of [
+    [-12.4, -9.8],
+    [12.6, -9.5],
+    [-12.2, 8.8],
+    [11.8, 8.6],
+  ]) {
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + ox * 0.2;
+      const rad = 0.85 + (k % 2) * 0.75;
+      tradingFloraSpots.push({
+        species: k < 2 ? (k === 0 ? 'fern' : 'wildBush') : k === 2 ? 'fallenLeaves' : 'fallenTwig',
+        x: ox + Math.cos(a) * rad,
+        z: oz + Math.sin(a) * rad,
+        scale: 0.95 + (k % 2) * 0.25,
+      });
+    }
+  }
+
+  const tradingFloraLayer = buildUgandanEcosystemLayer({
+    name: 'TradingCentreUgandanFlora',
+    placements: tradingFloraSpots,
+    heightAt: tradingGroundHeightAt,
+    maxAnisotropy: options.maxAnisotropy,
+    isSoftwareGl: options.isSoftwareGl,
+    shadowsEnabled: shadowsActive(),
+    textures: options.textures,
+    chunkByQuadrant: true,
+    castShadowsOnShrubs: false,
+  });
+  group.add(tradingFloraLayer.group);
+
+  const tradingGrassCarpet = buildGrassCoverField({
+    seed: 202651,
+    isSoftwareGl: options.isSoftwareGl,
+    receiveShadow: false,
+    heightAt: tradingGroundHeightAt,
+    fadeStartM: 34,
+    fadeEndM: 52,
+    softwareDensityScale: 0.3,
+    minTallGrassRadius: 15.0,
+    customExclude: (x, z) => {
+      if (Math.abs(x) < 11.4 && z > -9.2 && z < 8.4) return true;
+      if (z > -13.6 && z < -8.8) return true; // Keep asphalt road & shop fronts clear
+      return false;
+    },
+    boxes: [
+      {
+        minX: -30,
+        maxX: -11.4,
+        minZ: -26,
+        maxZ: 24,
+        count: 950,
+        variantWeights: [0.18, 0.36, 0.26, 0.1, 0.04, 0.0, 0.06],
+        minScale: 0.9,
+        maxScale: 1.48,
+        drynessBias: 0.3,
+      },
+      {
+        minX: 11.4,
+        maxX: 30,
+        minZ: -26,
+        maxZ: 24,
+        count: 950,
+        variantWeights: [0.18, 0.36, 0.26, 0.1, 0.04, 0.0, 0.06],
+        minScale: 0.9,
+        maxScale: 1.48,
+        drynessBias: 0.3,
+      },
+      {
+        minX: -28,
+        maxX: 28,
+        minZ: -28,
+        maxZ: -13.7,
+        count: 700,
+        variantWeights: [0.14, 0.32, 0.3, 0.12, 0.06, 0.0, 0.06],
+        minScale: 0.95,
+        maxScale: 1.55,
+        drynessBias: 0.32,
+      },
+      {
+        minX: -22,
+        maxX: 22,
+        minZ: 8.6,
+        maxZ: 24,
+        count: 550,
+        variantWeights: [0.18, 0.36, 0.26, 0.1, 0.04, 0.0, 0.06],
+        minScale: 0.92,
+        maxScale: 1.48,
+        drynessBias: 0.3,
+      },
+    ],
+  });
+  group.add(tradingGrassCarpet.group);
 
   // =========================================================================
   // 5. PROCEDURAL MARKET STALLS, KIOSKS, CRATES, MATOOKE & ROADSIDE VEHICLES
@@ -1384,22 +1535,39 @@ export function buildTradingCentreEnvironment(options: {
     stalk.rotation.z = 0.14;
     grp.add(stalk);
 
-    const fingerGeo = trackGeo(new THREE.CapsuleGeometry(0.024, 0.11, 4, 6));
+    const fingerBase = new THREE.CapsuleGeometry(0.024, 0.11, 4, 6);
+    const greenFingers: THREE.BufferGeometry[] = [];
+    const ripeFingers: THREE.BufferGeometry[] = [];
+    const fMat4 = new THREE.Matrix4();
+    const fEuler = new THREE.Euler();
+    const fQuat = new THREE.Quaternion();
+    const fPos = new THREE.Vector3();
+    const fScl = new THREE.Vector3(1, 1, 1);
+
     for (let tier = 0; tier < 4; tier++) {
       const yTier = 0.16 + tier * 0.12;
       const fingers = 7;
       for (let f = 0; f < fingers; f++) {
         const ang = (f / fingers) * Math.PI * 2 + tier * 0.45;
-        const finger = new THREE.Mesh(
-          fingerGeo,
-          tier === 3 ? produceRipeBananaMat : produceGreenMat
-        );
-        finger.position.set(Math.cos(ang) * 0.095, yTier, Math.sin(ang) * 0.095);
-        finger.rotation.y = -ang;
-        finger.rotation.z = 0.85;
-        grp.add(finger);
+        const fg = fingerBase.clone();
+        fPos.set(Math.cos(ang) * 0.095, yTier, Math.sin(ang) * 0.095);
+        fEuler.set(0, -ang, 0.85);
+        fQuat.setFromEuler(fEuler);
+        fMat4.compose(fPos, fQuat, fScl);
+        fg.applyMatrix4(fMat4);
+        if (tier === 3) ripeFingers.push(fg);
+        else greenFingers.push(fg);
       }
     }
+    fingerBase.dispose();
+
+    const mergedGreen = trackGeo(mergeGeometries(greenFingers, false));
+    for (const g of greenFingers) g.dispose();
+    const mergedRipe = trackGeo(mergeGeometries(ripeFingers, false));
+    for (const g of ripeFingers) g.dispose();
+
+    grp.add(new THREE.Mesh(mergedGreen, produceGreenMat));
+    grp.add(new THREE.Mesh(mergedRipe, produceRipeBananaMat));
 
     group.add(grp);
   };
@@ -1606,9 +1774,17 @@ export function buildTradingCentreEnvironment(options: {
     const active = !options.isSoftwareGl && enabled;
     for (const c of shadowCasters) c.castShadow = active;
     for (const r of shadowReceivers) r.receiveShadow = active;
+    tradingBananaGroves.setShadowsEnabled(enabled);
+    tradingPawpaws.setShadowsEnabled(enabled);
+    tradingFloraLayer.setShadowsEnabled(enabled);
+    tradingGrassCarpet.setShadowsEnabled(enabled);
   };
 
   const dispose = () => {
+    tradingBananaGroves.dispose();
+    tradingPawpaws.dispose();
+    tradingFloraLayer.dispose();
+    tradingGrassCarpet.dispose();
     for (const g of trackedGeos) g.dispose();
     for (const t of trackedTexs) t.dispose();
     for (const m of trackedMats) m.dispose();

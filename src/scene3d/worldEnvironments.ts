@@ -318,6 +318,7 @@ export function buildWorldEnvironments(options: {
   // =========================================================================
   const buildEntebbeLakeside = (pg: THREE.Group) => {
     entebbeRig = buildEntebbeLakesideEnvironment({
+      textures: options.textures,
       isSoftwareGl: options.isSoftwareGl,
       shadowsEnabled: options.shadowsEnabled,
       maxAnisotropy: aniso,

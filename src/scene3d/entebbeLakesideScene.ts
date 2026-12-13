@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { CompoundTextureLibrary } from './pbrTextures';
+import { buildGrassCoverField, GrassFieldRig } from './proceduralBiomeCover';
 import { groundHeightAt } from './terrain';
 import { applyNaturalWindShader } from './treeWind';
+import { buildUgandanEcosystemLayer, FloraPlacement } from './ugandanFlora';
 
 export interface EntebbeLakesideRig {
   group: THREE.Group;
@@ -731,6 +734,7 @@ function beachSurfaceY(x: number, z: number): number {
 }
 
 export function buildEntebbeLakesideEnvironment(options: {
+  textures?: CompoundTextureLibrary;
   isSoftwareGl: boolean;
   shadowsEnabled: () => boolean;
   maxAnisotropy: number;
@@ -843,8 +847,16 @@ export function buildEntebbeLakesideEnvironment(options: {
     aoMapIntensity: 0.65,
     vertexColors: true,
   });
+  const hasCoastalGrass = Boolean(
+    options.textures?.grassAlbedo && options.textures?.grassNormal && options.textures?.grassRoughness
+  );
   sandMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWeatherWetness = weatherWetnessUniform;
+    if (hasCoastalGrass && options.textures) {
+      shader.uniforms.uGrassAlbedo = { value: options.textures.grassAlbedo };
+      shader.uniforms.uGrassNormal = { value: options.textures.grassNormal };
+      shader.uniforms.uGrassRoughness = { value: options.textures.grassRoughness };
+    }
     shader.vertexShader =
       `varying vec3 vSandWorldPos;\n` +
       shader.vertexShader.replace(
@@ -858,13 +870,26 @@ export function buildEntebbeLakesideEnvironment(options: {
       `
       varying vec3 vSandWorldPos;
       uniform float uWeatherWetness;
-
+      ${
+        hasCoastalGrass
+          ? 'uniform sampler2D uGrassAlbedo;\nuniform sampler2D uGrassNormal;\nuniform sampler2D uGrassRoughness;\n'
+          : ''
+      }
       float sandShoreZAt(float x) {
         float dxLeft = max(0.0, -1.6 - x);
         float leftPen = x < -1.6 ? -24.5 * sin(min(2.89, dxLeft * 0.088)) : 0.0;
         float rightCove = x > 2.2 ? min(3.2, pow(max(0.0001, (x - 2.2) * 0.14), 1.15) * 2.0) : 0.0;
         float ripple = sin(x * 0.2 + 0.4) * 0.5 + cos(x * 0.08 - 0.5) * 0.3;
         return -6.5 + leftPen + rightCove + ripple;
+      }
+
+      float coastalGrassMaskAt(vec3 wp, float noiseWarp) {
+        float shoreDist = wp.z - sandShoreZAt(wp.x);
+        float bermBand = smoothstep(5.4, 9.6, shoreDist + noiseWarp * 1.8);
+        // Keep central beach promenade & hopscotch sand court completely free of grass
+        float outCourtX = smoothstep(4.8, 7.8, abs(wp.x - 0.25) + noiseWarp * 0.9);
+        float outCourtZ = smoothstep(7.2, 10.6, wp.z + noiseWarp * 0.9);
+        return clamp(bermBand * max(outCourtX, outCourtZ), 0.0, 1.0);
       }
       ` +
       shader.fragmentShader
@@ -878,8 +903,36 @@ export function buildEntebbeLakesideEnvironment(options: {
 
           float shoreDistS = vSandWorldPos.z - sandShoreZAt(vSandWorldPos.x);
           float shoreWet = 1.0 - smoothstep(-0.08, 1.75, shoreDistS);
+          ${
+            hasCoastalGrass
+              ? `
+          float cMask = coastalGrassMaskAt(vSandWorldPos, (sb1 - 0.5) * 2.0 + (sb2 - 0.5) * 1.1);
+          vec3 cgNear = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.35).rgb;
+          vec3 cgFar = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.1 + vec2(0.21, 0.47)).rgb;
+          vec3 coastalTurf = mix(cgNear, cgFar, 0.42) * mix(vec3(0.86, 0.92, 0.78), vec3(1.12, 1.08, 0.92), sb1);
+          diffuseColor.rgb = mix(diffuseColor.rgb, coastalTurf, cMask * 0.96);
+          `
+              : ''
+          }
           float wetAmt = max(shoreWet * 0.9, uWeatherWetness * 0.48);
           diffuseColor.rgb *= mix(1.0, 0.64, wetAmt);
+          `
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          ${
+            hasCoastalGrass
+              ? `
+          float sbN1 = sin(vSandWorldPos.x * 0.36 + cos(vSandWorldPos.z * 0.31)) * 0.5 + 0.5;
+          float sbN2 = cos(vSandWorldPos.z * 0.72 - sin(vSandWorldPos.x * 0.64)) * 0.5 + 0.5;
+          float cMaskN = coastalGrassMaskAt(vSandWorldPos, (sbN1 - 0.5) * 2.0 + (sbN2 - 0.5) * 1.1);
+          vec3 cgN = texture2D(uGrassNormal, vSandWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
+          normal = normalize(mix(normal, normalize(normal + vec3(cgN.x, 0.0, cgN.y) * 0.55), cMaskN));
+          `
+              : ''
+          }
           `
         )
         .replace(
@@ -888,11 +941,23 @@ export function buildEntebbeLakesideEnvironment(options: {
           #include <roughnessmap_fragment>
           float shoreDistR = vSandWorldPos.z - sandShoreZAt(vSandWorldPos.x);
           float shoreWetR = 1.0 - smoothstep(-0.08, 1.65, shoreDistR);
+          ${
+            hasCoastalGrass
+              ? `
+          float sbR1 = sin(vSandWorldPos.x * 0.36 + cos(vSandWorldPos.z * 0.31)) * 0.5 + 0.5;
+          float sbR2 = cos(vSandWorldPos.z * 0.72 - sin(vSandWorldPos.x * 0.64)) * 0.5 + 0.5;
+          float cMaskR = coastalGrassMaskAt(vSandWorldPos, (sbR1 - 0.5) * 2.0 + (sbR2 - 0.5) * 1.1);
+          float cgRough = texture2D(uGrassRoughness, vSandWorldPos.xz * 0.35).g;
+          roughnessFactor = mix(roughnessFactor, cgRough, cMaskR);
+          `
+              : ''
+          }
           roughnessFactor = mix(roughnessFactor, 0.17, max(shoreWetR, uWeatherWetness * 0.6));
           `
         );
   };
-  sandMat.customProgramCacheKey = () => 'entebbe-pbr-beach-sand-v4';
+  sandMat.customProgramCacheKey = () =>
+    hasCoastalGrass ? 'entebbe-pbr-beach-grass-v5' : 'entebbe-pbr-beach-sand-v4';
   trackedMats.add(sandMat);
 
   const beachMesh = new THREE.Mesh(beachGeo, sandMat);
@@ -1206,6 +1271,8 @@ export function buildEntebbeLakesideEnvironment(options: {
     { x: -4.45, z: -3.7, sc: 0.88 },
     { x: -6.8, z: -8.6, sc: 0.98 },
     { x: -13.6, z: -20.5, sc: 0.95 },
+    { x: -17.2, z: -26.0, sc: 0.92 },
+    { x: 6.4, z: 0.8, sc: 0.86 },
   ];
   const smallFrondMatrices: THREE.Matrix4[] = [];
   const smallFrondColors: THREE.Color[] = [];
@@ -1451,6 +1518,97 @@ export function buildEntebbeLakesideEnvironment(options: {
   shellsInst.computeBoundingSphere();
   shellsInst.receiveShadow = shadowsActive();
   group.add(shellsInst);
+
+  // =========================================================================
+  // 5B. LAKE VICTORIA COASTAL PAPYRUS, HIBISCUS, BOUGAINVILLEA & UNDERSTORY
+  // =========================================================================
+  let entebbeFlora: ReturnType<typeof buildUgandanEcosystemLayer> | null = null;
+  if (options.textures) {
+    const floraSpots: FloraPlacement[] = [];
+
+    // 1) Shoreline Cyperus papyrus marsh reed clusters along left peninsula & right cove wing
+    for (let px = -19.5; px <= -5.8; px += 1.45) {
+      const sz = entebbeShoreZ(px) + 0.25 + (hash(px * 13) - 0.5) * 0.45;
+      floraSpots.push({
+        species: 'papyrus',
+        x: px + (hash(px * 7) - 0.5) * 0.4,
+        z: sz,
+        scale: 0.92 + hash(px * 19) * 0.36,
+      });
+    }
+    for (let px = 5.4; px <= 12.5; px += 1.55) {
+      const sz = entebbeShoreZ(px) + 0.32 + (hash(px * 17) - 0.5) * 0.4;
+      floraSpots.push({
+        species: 'papyrus',
+        x: px + (hash(px * 9) - 0.5) * 0.4,
+        z: sz,
+        scale: 0.9 + hash(px * 23) * 0.34,
+      });
+    }
+
+    // 2) Tropical Hibiscus, Bougainvillea, Lantana & Aloe bordering coastal dunes & rocks
+    const coastalOrnamentals: Array<[FloraPlacement['species'], number, number, number]> = [
+      ['hibiscus', -5.4, 2.5, 1.15],
+      ['hibiscus', -6.8, -4.8, 1.1],
+      ['hibiscus', 5.2, 2.1, 1.12],
+      ['bougainvillea', -5.8, -1.2, 1.2],
+      ['bougainvillea', -10.8, -14.8, 1.22],
+      ['bougainvillea', 6.5, -0.5, 1.16],
+      ['lantana', -7.8, 6.4, 1.05],
+      ['lantana', 7.8, 5.4, 1.08],
+      ['wildBush', -14.2, -19.6, 1.25],
+      ['wildBush', -18.0, -25.4, 1.2],
+      ['wildBush', 8.4, 7.6, 1.2],
+      ['wildBush', -8.6, 8.8, 1.22],
+      // Succulent coastal Aloe clustered beside weathered shore boulders
+      ['aloe', -4.55, 2.55, 0.92],
+      ['aloe', -5.25, 1.45, 0.86],
+      ['aloe', -10.0, -13.1, 0.95],
+      ['aloe', 5.45, 1.95, 0.9],
+    ];
+    for (const [species, x, z, scale] of coastalOrnamentals) {
+      floraSpots.push({ species, x, z, scale });
+    }
+
+    // 3) Palm-base tropical ferns, broadleaf taro/colocasia, fallen leaves & driftwood twigs
+    palmSpecs.forEach((p, idx) => {
+      for (let k = 0; k < 3; k++) {
+        const ang = (k / 3) * Math.PI * 2 + idx * 0.55;
+        const rad = 0.55 + hash(idx * 17 + k) * 0.85;
+        const fx = p.x + Math.cos(ang) * rad;
+        const fz = p.z + Math.sin(ang) * rad;
+        if (Math.abs(fx - 0.25) < 3.6 && fz > -4.6 && fz < 5.6) continue;
+        if (fz < entebbeShoreZ(fx) + 0.65) continue;
+        floraSpots.push({
+          species: k === 0 ? 'fern' : k === 1 ? 'broadleaf' : 'fallenTwig',
+          x: fx,
+          z: fz,
+          scale: k === 2 ? 1.15 : 0.85 + hash(idx * 23 + k) * 0.35,
+        });
+      }
+      if (idx % 2 === 0 && p.z > entebbeShoreZ(p.x) + 1.0) {
+        floraSpots.push({
+          species: 'fallenLeaves',
+          x: p.x + (hash(idx * 31) - 0.5) * 1.1,
+          z: p.z + (hash(idx * 37) - 0.5) * 1.1,
+          scale: 1.05 + hash(idx * 41) * 0.4,
+        });
+      }
+    });
+
+    entebbeFlora = buildUgandanEcosystemLayer({
+      name: 'EntebbeCoastalUgandanFlora',
+      placements: floraSpots,
+      heightAt: beachSurfaceY,
+      maxAnisotropy: options.maxAnisotropy,
+      isSoftwareGl: options.isSoftwareGl,
+      shadowsEnabled: shadowsActive(),
+      textures: options.textures,
+      chunkByQuadrant: true,
+      castShadowsOnShrubs: false,
+    });
+    group.add(entebbeFlora.group);
+  }
 
   // =========================================================================
   // 6. VOLUMETRIC-LIT FBM EQUATORIAL CUMULUS CLOUDS
@@ -1717,6 +1875,59 @@ export function buildEntebbeLakesideEnvironment(options: {
 
   group.add(boatGroup);
 
+  const entebbeGrassCarpet: GrassFieldRig = buildGrassCoverField({
+    seed: 202641,
+    isSoftwareGl: options.isSoftwareGl,
+    receiveShadow: false,
+    heightAt: beachSurfaceY,
+    fadeStartM: 36,
+    fadeEndM: 56,
+    softwareDensityScale: 0.3,
+    minTallGrassRadius: 15.0,
+    customExclude: (x, z) => {
+      // Keep lake, wet sand, main sunbathing beach & central court promenade sandy
+      if (z - entebbeShoreZ(x) < 6.8) return true;
+      if (Math.abs(x - 0.25) < 6.0 && z < 9.2) return true;
+      return false;
+    },
+    boxes: [
+      {
+        minX: -48,
+        maxX: -5.5,
+        minZ: -16,
+        maxZ: 34,
+        count: 1600,
+        variantWeights: [0.16, 0.34, 0.28, 0.1, 0.04, 0.0, 0.08],
+        minScale: 0.95,
+        maxScale: 1.55,
+        drynessBias: 0.26,
+      },
+      {
+        minX: 5.5,
+        maxX: 48,
+        minZ: 2,
+        maxZ: 34,
+        count: 1200,
+        variantWeights: [0.16, 0.34, 0.28, 0.1, 0.04, 0.0, 0.08],
+        minScale: 0.95,
+        maxScale: 1.55,
+        drynessBias: 0.26,
+      },
+      {
+        minX: -16,
+        maxX: 16,
+        minZ: 8.8,
+        maxZ: 34,
+        count: 900,
+        variantWeights: [0.22, 0.38, 0.24, 0.08, 0.02, 0.0, 0.06],
+        minScale: 0.85,
+        maxScale: 1.4,
+        drynessBias: 0.25,
+      },
+    ],
+  });
+  group.add(entebbeGrassCarpet.group);
+
   const setShadowsEnabled = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
     beachMesh.receiveShadow = active;
@@ -1729,6 +1940,8 @@ export function buildEntebbeLakesideEnvironment(options: {
     shrubInst.receiveShadow = active;
     grassInst.receiveShadow = active;
     shellsInst.receiveShadow = active;
+    entebbeFlora?.setShadowsEnabled(enabled);
+    entebbeGrassCarpet.setShadowsEnabled(enabled);
     group.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh && (obj.parent?.name?.startsWith('EntebbePalm_') || obj.name.startsWith('EntebbeShoreBoulder_'))) {
         obj.castShadow = active;
@@ -1751,6 +1964,9 @@ export function buildEntebbeLakesideEnvironment(options: {
   };
 
   const dispose = () => {
+    entebbeGrassCarpet.dispose();
+    entebbeFlora?.dispose();
+    entebbeFlora = null;
     for (const g of trackedGeos) g.dispose();
     for (const t of trackedTexs) t.dispose();
     for (const m of trackedMats) m.dispose();

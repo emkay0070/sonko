@@ -14,6 +14,7 @@ import {
   getProceduralPinePrototypes,
 } from './proceduralBiomeCover';
 import { groundHeightAt, groundNormalAt } from './terrain';
+import { buildUgandanEcosystemLayer, FloraPlacement } from './ugandanFlora';
 
 export interface PineForestRig {
   group: THREE.Group;
@@ -327,7 +328,7 @@ export function buildPineForestSurroundings(options: {
   // =========================================================================
   const shrubGeo = trackGeo(buildWoodlandShrubGeometry());
   const shrubMat = trackMat(createWoodlandShrubMaterial());
-  const shrubCount = options.isSoftwareGl ? 110 : 260;
+  const shrubCount = options.isSoftwareGl ? 150 : 340;
 
   const anchorTrees =
     FAR_WORLD_BIOME.maturePines.length > 0 ? FAR_WORLD_BIOME.maturePines : FAR_WORLD_BIOME.broadleaf;
@@ -336,21 +337,21 @@ export function buildPineForestSurroundings(options: {
   for (let i = 0; i < shrubCount * 3 && placedShrubs < shrubCount && anchorTrees.length > 0; i++) {
     let sx = 0;
     let sz = 0;
-    if (i < shrubCount * 1.6) {
+    if (i < shrubCount * 1.5) {
       const anchor = anchorTrees[i % anchorTrees.length];
       const ang = hash(i * 11 + 3) * Math.PI * 2;
-      const dist = 1.1 + hash(i * 17 + 5) * 3.4;
+      const dist = 1.0 + hash(i * 17 + 5) * 3.8;
       sx = anchor.x + Math.cos(ang) * dist;
       sz = anchor.z + Math.sin(ang) * dist;
     } else if (FAR_WORLD_BIOME.rockyHills.length > 0) {
       const rAnchor = FAR_WORLD_BIOME.rockyHills[i % FAR_WORLD_BIOME.rockyHills.length];
       const ang = hash(i * 23 + 9) * Math.PI * 2;
-      const dist = 1.2 + hash(i * 29 + 2) * 2.4;
+      const dist = 1.0 + hash(i * 29 + 2) * 2.5;
       sx = rAnchor.x + Math.cos(ang) * dist;
       sz = rAnchor.z + Math.sin(ang) * dist;
     }
 
-    if (Math.hypot(sx, sz) < 21.0) continue;
+    if (Math.hypot(sx, sz) < 20.5) continue;
     if (isInsideAnyCleanCompound(sx, sz, 2.8) || isOnMurramRoad(sx, sz, 1.4)) continue;
     const gy = groundHeightAt(sx, sz);
     groundNormalAt(sx, sz, nrm);
@@ -358,11 +359,11 @@ export function buildPineForestSurroundings(options: {
     dummy.position.set(sx, gy - 0.03, sz);
     dummy.quaternion.setFromUnitVectors(up, nrm);
     dummy.rotateY(hash(i * 41) * Math.PI * 2);
-    const sc = 0.88 + hash(i * 43) * 1.15;
+    const sc = 0.88 + hash(i * 43) * 1.2;
     dummy.scale.set(sc, sc * (0.85 + hash(i * 47) * 0.35), sc);
     dummy.updateMatrix();
 
-    cTmp.set('#84a44a').lerp(new THREE.Color('#a4b65c'), hash(i * 53) * 0.65);
+    cTmp.set('#7fa146').lerp(new THREE.Color('#a4b65c'), hash(i * 53) * 0.65);
     const sec = cardinalWedge(sx, sz);
     const bucket = shrubsBySector.get(sec) ?? [];
     bucket.push({ mat: dummy.matrix.clone(), col: cTmp.clone() });
@@ -439,6 +440,91 @@ export function buildPineForestSurroundings(options: {
   }
 
   // =========================================================================
+  // 4B. ECOLOGICAL ROCK-BASE, TREE-BASE & FOREST FLOOR BIODIVERSITY LAYER
+  // =========================================================================
+  let ecoLayer: ReturnType<typeof buildUgandanEcosystemLayer> | null = null;
+  if (options.textures) {
+    const ecoPlacements: FloraPlacement[] = [];
+    const maxEcoScale = options.isSoftwareGl ? 0.55 : 1.0;
+
+    // 1) Rock-shoulder Lantana, Ferns & Aloe/Broadleaf clusters around escarpment boulders
+    const rockTarget = Math.min(FAR_WORLD_BIOME.rockyHills.length, Math.round(70 * maxEcoScale));
+    for (let i = 0; i < rockTarget; i++) {
+      const rock = FAR_WORLD_BIOME.rockyHills[i];
+      if (!rock) continue;
+      const num = 2 + (i % 2);
+      for (let k = 0; k < num; k++) {
+        const ang = hash(i * 19 + k * 7) * Math.PI * 2;
+        const rad = 0.75 + hash(i * 23 + k * 11) * 1.45;
+        const px = rock.x + Math.cos(ang) * rad;
+        const pz = rock.z + Math.sin(ang) * rad;
+        if (Math.hypot(px, pz) < 22 || isInsideAnyCleanCompound(px, pz, 2.5) || isOnMurramRoad(px, pz, 1.4)) continue;
+        const sp = k === 0 ? 'lantana' : hash(i + k) < 0.5 ? 'fern' : 'wildBush';
+        ecoPlacements.push({
+          species: sp,
+          x: px,
+          z: pz,
+          scale: 0.9 + hash(i * 31 + k) * 0.65,
+          alignSlope: true,
+        });
+      }
+    }
+
+    // 2) Broadleaf tree-base fern, wild broadleaf & fallen branch/leaf litter rings
+    const treeSample = FAR_WORLD_BIOME.broadleaf.slice(0, Math.round(80 * maxEcoScale));
+    treeSample.forEach((tr, idx) => {
+      const rx = tr.x + (hash(idx * 17) - 0.5) * 2.6;
+      const rz = tr.z + (hash(idx * 29) - 0.5) * 2.6;
+      if (Math.hypot(rx, rz) < 22 || isInsideAnyCleanCompound(rx, rz, 2.5) || isOnMurramRoad(rx, rz, 1.4)) return;
+      ecoPlacements.push({
+        species: idx % 3 === 0 ? 'broadleaf' : idx % 3 === 1 ? 'fern' : 'wildBush',
+        x: rx,
+        z: rz,
+        scale: 1.0 + hash(idx * 37) * 0.55,
+        alignSlope: true,
+      });
+      if (idx % 2 === 0) {
+        ecoPlacements.push({
+          species: idx % 4 === 0 ? 'fallenLeaves' : 'fallenTwig',
+          x: tr.x + (hash(idx * 41) - 0.5) * 2.1,
+          z: tr.z + (hash(idx * 43) - 0.5) * 2.1,
+          scale: 1.15 + hash(idx * 47) * 0.5,
+          alignSlope: true,
+        });
+      }
+    });
+
+    // 3) Pine understory fallen twigs & needle/leaf litter pockets
+    const pineSample = FAR_WORLD_BIOME.maturePines.slice(0, Math.round(70 * maxEcoScale));
+    pineSample.forEach((pn, idx) => {
+      const px = pn.x + (hash(idx * 53) - 0.5) * 2.4;
+      const pz = pn.z + (hash(idx * 59) - 0.5) * 2.4;
+      if (Math.hypot(px, pz) < 22 || isInsideAnyCleanCompound(px, pz, 2.5) || isOnMurramRoad(px, pz, 1.4)) return;
+      ecoPlacements.push({
+        species: idx % 2 === 0 ? 'fallenTwig' : 'fern',
+        x: px,
+        z: pz,
+        scale: 0.95 + hash(idx * 61) * 0.5,
+        alignSlope: true,
+      });
+    });
+
+    ecoLayer = buildUgandanEcosystemLayer({
+      name: 'PineForestEcologicalLayer',
+      placements: ecoPlacements,
+      heightAt: groundHeightAt,
+      normalAt: groundNormalAt,
+      maxAnisotropy: options.maxAnisotropy,
+      isSoftwareGl: options.isSoftwareGl,
+      shadowsEnabled: shadowsActive,
+      textures: options.textures,
+      chunkByQuadrant: true,
+      castShadowsOnShrubs: false,
+    });
+    group.add(ecoLayer.group);
+  }
+
+  // =========================================================================
   // 5. VILLAGE ROAD SHOULDER SIGNPOST (17.8, 7.6 — clean off roadbed!)
   // =========================================================================
   const clearingCairn = new THREE.Group();
@@ -493,9 +579,12 @@ export function buildPineForestSurroundings(options: {
         obj.receiveShadow = active && !obj.userData.__noReceiveShadow;
       }
     });
+    ecoLayer?.setShadowsEnabled(enabled);
   };
 
   const dispose = () => {
+    ecoLayer?.dispose();
+    ecoLayer = null;
     for (const im of instancedMeshes) im.dispose();
     instancedMeshes.length = 0;
     for (const g of keptGeos) {

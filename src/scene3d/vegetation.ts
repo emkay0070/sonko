@@ -1,9 +1,22 @@
 import * as THREE from 'three';
-import { isInsideAnyCleanCompound, isOnMurramRoad } from './murramRoads';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  isInsideAnyCleanCompound,
+  isOnMurramRoad,
+  NEIGHBORHOOD_COMPOUNDS,
+} from './murramRoads';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { buildGrassCoverField } from './proceduralBiomeCover';
-import { groundHeightAt } from './terrain';
+import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader, SHARED_TREE_WIND_UNIFORMS } from './treeWind';
+import {
+  BananaClumpSpec,
+  buildInstancedPawpawTrees,
+  buildOptimizedBananaGroves,
+  buildUgandanEcosystemLayer,
+  FloraPlacement,
+  PawpawTreeSpec,
+} from './ugandanFlora';
 
 function buildTaperedBranch(
   points: THREE.Vector3[],
@@ -65,6 +78,8 @@ export function buildUgandanVegetation(
 
   // =========================================================================
   // 1. HERO MATURE UGANDAN MANGO TREE (*OMUYEMBE*) AT (-5.4, 4.4)
+  //    Single merged bark mesh + tertiary twigs + 780 3-layer volumetric sprays
+  //    + dangling mango fruit clusters + shaded root understory!
   // =========================================================================
   const mango = new THREE.Group();
   mango.name = 'HeroMangoTree';
@@ -87,7 +102,6 @@ export function buildUgandanVegetation(
     roughness: 0.92,
     metalness: 0.01,
   });
-  // Keep trunk & root buttresses firmly planted (<=1.5m), flex upper scaffold limbs with crown
   applyNaturalWindShader(barkMat, {
     swayScaleM: 0.072,
     flutterScaleM: 0,
@@ -98,6 +112,7 @@ export function buildUgandanVegetation(
     bendExponent: 1.75,
   });
 
+  const barkParts: THREE.BufferGeometry[] = [];
   // Main gnarled trunk curving organically upward
   const trunkPts = [
     new THREE.Vector3(0, -0.15, 0),
@@ -105,27 +120,28 @@ export function buildUgandanVegetation(
     new THREE.Vector3(0.24, 1.85, -0.12),
     new THREE.Vector3(0.32, 2.65, -0.04),
   ];
-  const trunkMesh = new THREE.Mesh(buildTaperedBranch(trunkPts, 0.44, 0.27, 14, 18), barkMat);
-  trunkMesh.castShadow = shadowsActive;
-  trunkMesh.receiveShadow = shadowsActive;
-  mango.add(trunkMesh);
+  barkParts.push(buildTaperedBranch(trunkPts, 0.44, 0.27, 13, 16));
 
   // Exposed surface root buttresses gripping red murram soil
   for (let r = 0; r < 5; r++) {
     const a = (r / 5) * Math.PI * 2 + 0.3;
-    const rootPts = [
-      new THREE.Vector3(Math.cos(a) * 0.22, 0.35, Math.sin(a) * 0.22),
-      new THREE.Vector3(Math.cos(a) * 0.56, 0.08, Math.sin(a) * 0.56),
-      new THREE.Vector3(Math.cos(a) * 0.95, -0.08, Math.sin(a) * 0.95),
-    ];
-    const rootMesh = new THREE.Mesh(buildTaperedBranch(rootPts, 0.14, 0.035, 8, 10), barkMat);
-    rootMesh.castShadow = shadowsActive;
-    rootMesh.receiveShadow = shadowsActive;
-    mango.add(rootMesh);
+    barkParts.push(
+      buildTaperedBranch(
+        [
+          new THREE.Vector3(Math.cos(a) * 0.22, 0.35, Math.sin(a) * 0.22),
+          new THREE.Vector3(Math.cos(a) * 0.56, 0.08, Math.sin(a) * 0.56),
+          new THREE.Vector3(Math.cos(a) * 0.95, -0.08, Math.sin(a) * 0.95),
+        ],
+        0.14,
+        0.035,
+        7,
+        9
+      )
+    );
   }
 
-  // Scaffold limbs & secondary branches supporting dense canopy sprays
-  const crownTips: THREE.Vector3[] = [];
+  // Primary scaffold limbs, secondary forks, and fine tertiary twiglets
+  const crownNodes: Array<{ pos: THREE.Vector3; weight: number }> = [];
   const limbTargets = [
     new THREE.Vector3(2.3, 4.35, -0.95),
     new THREE.Vector3(1.85, 4.55, 1.45),
@@ -141,86 +157,78 @@ export function buildUgandanVegetation(
     const mid = start.clone().lerp(tip, 0.52);
     mid.y += 0.35;
     mid.x += (rng() - 0.5) * 0.4;
-    const limb = new THREE.Mesh(buildTaperedBranch([start, mid, tip], 0.21, 0.075, 10, 14), barkMat);
-    limb.castShadow = shadowsActive;
-    limb.receiveShadow = shadowsActive;
-    mango.add(limb);
-
-    crownTips.push(tip.clone());
+    barkParts.push(buildTaperedBranch([start, mid, tip], 0.21, 0.072, 9, 12));
+    crownNodes.push({ pos: mid.clone().lerp(tip, 0.5), weight: 0.75 });
+    crownNodes.push({ pos: tip.clone(), weight: 1.0 });
 
     // 3 secondary branches splitting from each primary scaffold limb
     for (let s = 0; s < 3; s++) {
-      const branchOrigin = start.clone().lerp(tip, 0.58 + s * 0.16);
+      const branchOrigin = start.clone().lerp(tip, 0.55 + s * 0.16);
       const subTip = tip
         .clone()
-        .add(new THREE.Vector3((rng() - 0.5) * 2.1, 0.25 + rng() * 0.9, (rng() - 0.5) * 2.1));
+        .add(new THREE.Vector3((rng() - 0.5) * 2.15, 0.25 + rng() * 0.92, (rng() - 0.5) * 2.15));
       const subMid = branchOrigin.clone().lerp(subTip, 0.5);
       subMid.y += 0.18;
-      const subMesh = new THREE.Mesh(
-        buildTaperedBranch([branchOrigin, subMid, subTip], 0.085, 0.028, 7, 10),
-        barkMat
-      );
-      subMesh.castShadow = shadowsActive;
-      subMesh.receiveShadow = shadowsActive;
-      mango.add(subMesh);
-      crownTips.push(subTip);
+      barkParts.push(buildTaperedBranch([branchOrigin, subMid, subTip], 0.085, 0.024, 6, 8));
+      crownNodes.push({ pos: subTip, weight: 1.0 });
+
+      // Fine tertiary twig transition into leaf sprays
+      const twigTip = subMid
+        .clone()
+        .add(new THREE.Vector3((rng() - 0.5) * 0.95, 0.28 + rng() * 0.48, (rng() - 0.5) * 0.95));
+      barkParts.push(buildTaperedBranch([subMid, twigTip], 0.038, 0.012, 4, 4));
+      crownNodes.push({ pos: twigTip, weight: 0.85 });
     }
   });
 
-  // Crossed Leaf Cluster Spray Geometry (2 crossed cards per spray for 3D volumetric silhouette)
+  // Merge all Mango bark geometry into 1 draw call (saves 29 draw calls!)
+  const mergedMangoBarkGeo = mergeGeometries(barkParts, false);
+  for (const bp of barkParts) bp.dispose();
+  mergedMangoBarkGeo.computeBoundingSphere();
+
+  const mangoBarkMesh = new THREE.Mesh(mergedMangoBarkGeo, barkMat);
+  mangoBarkMesh.name = 'HeroMangoMergedBark';
+  mangoBarkMesh.castShadow = shadowsActive;
+  mangoBarkMesh.receiveShadow = shadowsActive;
+  mango.add(mangoBarkMesh);
+
+  // 3-plane crossed leaf cluster spray for richer 3D volume from all viewing angles
   const cardA = new THREE.PlaneGeometry(0.76, 0.76);
   const cardB = new THREE.PlaneGeometry(0.76, 0.76);
   cardB.rotateY(Math.PI * 0.5);
   cardB.rotateZ(0.22);
+  const cardC = new THREE.PlaneGeometry(0.7, 0.7);
+  cardC.rotateX(Math.PI * 0.34);
+  cardC.rotateY(0.6);
 
-  // Merge cardA + cardB into one 2-quad spray geometry cleanly
-  const mergeQuads = (g1: THREE.BufferGeometry, g2: THREE.BufferGeometry) => {
-    const p1 = g1.attributes.position.array as Float32Array;
-    const p2 = g2.attributes.position.array as Float32Array;
-    const n1 = g1.attributes.normal.array as Float32Array;
-    const n2 = g2.attributes.normal.array as Float32Array;
-    const u1 = g1.attributes.uv.array as Float32Array;
-    const u2 = g2.attributes.uv.array as Float32Array;
-    const i1 = g1.index!.array;
-    const i2 = g2.index!.array;
+  const sprayGeo = mergeGeometries([cardA, cardB, cardC], false);
+  cardA.dispose();
+  cardB.dispose();
+  cardC.dispose();
+  sprayGeo.computeBoundingSphere();
 
-    const merged = new THREE.BufferGeometry();
-    const pos = new Float32Array(p1.length + p2.length);
-    pos.set(p1, 0);
-    pos.set(p2, p1.length);
-    const nrm = new Float32Array(n1.length + n2.length);
-    nrm.set(n1, 0);
-    nrm.set(n2, n1.length);
-    const uvs = new Float32Array(u1.length + u2.length);
-    uvs.set(u1, 0);
-    uvs.set(u2, u1.length);
-
-    const vOffset = p1.length / 3;
-    const idx = new Uint16Array(i1.length + i2.length);
-    idx.set(i1, 0);
-    for (let k = 0; k < i2.length; k++) idx[i1.length + k] = i2[k] + vOffset;
-
-    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    merged.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    merged.setIndex(new THREE.BufferAttribute(idx, 1));
-    g1.dispose();
-    g2.dispose();
-    return merged;
-  };
-
-  const sprayGeo = mergeQuads(cardA, cardB);
   const mangoLeafMat = new THREE.MeshStandardMaterial({
     map: tex.mangoLeafMap,
-    alphaTest: 0.42,
+    alphaTest: 0.4,
     side: THREE.DoubleSide,
-    roughness: 0.56,
+    roughness: 0.54,
     metalness: 0.02,
   });
-  // Exact same macro bend + model root as barkMat so canopy sprays stay locked to branches, plus delicate leaf flutter
+  mangoLeafMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec2 vMangoUv;\n` +
+      shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMangoUv = uv;`);
+    shader.fragmentShader =
+      `varying vec2 vMangoUv;\n` +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.09 * smoothstep(0.25, 0.95, vMangoUv.y);`
+      );
+  };
+  mangoLeafMat.customProgramCacheKey = () => 'sonko-hero-mango-canopy-v2';
   applyNaturalWindShader(mangoLeafMat, {
     swayScaleM: 0.072,
-    flutterScaleM: 0.028,
+    flutterScaleM: 0.03,
     heightMode: 'worldMeters',
     heightBaseM: 1.5,
     refHeightM: 4.3,
@@ -228,367 +236,381 @@ export function buildUgandanVegetation(
     bendExponent: 1.75,
   });
 
-  const spraysPerTip = 24;
-  const totalSprays = crownTips.length * spraysPerTip;
-  const canopyInst = new THREE.InstancedMesh(sprayGeo, mangoLeafMat, totalSprays);
+  const dummy = new THREE.Object3D();
+  const cLeaf = new THREE.Color();
+  const cCore = new THREE.Color('#253f16');
+  const cMid = new THREE.Color('#477024');
+  const cSun = new THREE.Color('#7ca337');
+
+  const sprayMatrices: THREE.Matrix4[] = [];
+  const sprayColors: THREE.Color[] = [];
+  const crownCenter = new THREE.Vector3(0.25, 4.75, -0.05);
+
+  for (const node of crownNodes) {
+    const countHere = Math.max(11, Math.round(18 * node.weight));
+    for (let k = 0; k < countHere; k++) {
+      const rDist = 0.18 + Math.pow(rng(), 0.72) * 1.12;
+      const theta = rng() * Math.PI * 2;
+      const phi = (rng() - 0.35) * Math.PI * 0.85;
+      const px = node.pos.x + Math.cos(theta) * Math.cos(phi) * rDist;
+      const py = node.pos.y + Math.sin(phi) * rDist * 0.68;
+      const pz = node.pos.z + Math.sin(theta) * Math.cos(phi) * rDist;
+
+      dummy.position.set(px, py, pz);
+      dummy.rotation.set((rng() - 0.5) * 1.15, rng() * Math.PI * 2, (rng() - 0.5) * 1.15);
+      const sc = (0.78 + rng() * 0.68) * (0.9 + node.weight * 0.12);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      sprayMatrices.push(dummy.matrix.clone());
+
+      // Volumetric AO from interior shaded core out to sun-blessed upper canopy crown
+      const radialExpose = THREE.MathUtils.clamp(
+        new THREE.Vector3(px, py, pz).distanceTo(crownCenter) / 2.75,
+        0,
+        1
+      );
+      const heightTint = THREE.MathUtils.clamp((py - 3.6) / 2.5, 0, 1);
+      const expo = THREE.MathUtils.clamp(radialExpose * 0.52 + heightTint * 0.52, 0.06, 1.0);
+      if (expo < 0.5) cLeaf.copy(cCore).lerp(cMid, expo * 2.0);
+      else cLeaf.copy(cMid).lerp(cSun, (expo - 0.5) * 2.0);
+      sprayColors.push(cLeaf.clone());
+    }
+  }
+
+  const canopyInst = new THREE.InstancedMesh(sprayGeo, mangoLeafMat, sprayMatrices.length);
   canopyInst.name = 'MangoCanopyFoliage';
   canopyInst.castShadow = false;
   canopyInst.receiveShadow = false;
   canopyInst.userData.__noCastShadow = true;
   canopyInst.userData.__noReceiveShadow = true;
-
-  const dummy = new THREE.Object3D();
-  const cLeaf = new THREE.Color();
-  let sIdx = 0;
-
-  for (const tip of crownTips) {
-    for (let k = 0; k < spraysPerTip; k++) {
-      const rDist = 0.25 + Math.pow(rng(), 0.7) * 1.15;
-      const theta = rng() * Math.PI * 2;
-      const phi = (rng() - 0.35) * Math.PI * 0.85;
-      const px = tip.x + Math.cos(theta) * Math.cos(phi) * rDist;
-      const py = tip.y + Math.sin(phi) * rDist * 0.68;
-      const pz = tip.z + Math.sin(theta) * Math.cos(phi) * rDist;
-
-      dummy.position.set(px, py, pz);
-      dummy.rotation.set(
-        (rng() - 0.5) * 1.1,
-        rng() * Math.PI * 2,
-        (rng() - 0.5) * 1.1
-      );
-      const sc = 0.85 + rng() * 0.65;
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      canopyInst.setMatrixAt(sIdx, dummy.matrix);
-
-      // Sunlit upper canopy slightly brighter warm olive; lower shaded interior darker green
-      const heightTint = THREE.MathUtils.clamp((py - 3.6) / 2.6, 0, 1);
-      cLeaf.set('#304c1c').lerp(new THREE.Color('#64882e'), heightTint * (0.4 + rng() * 0.6));
-      canopyInst.setColorAt(sIdx, cLeaf);
-      sIdx++;
-    }
-  }
+  sprayMatrices.forEach((mat4, i) => {
+    canopyInst.setMatrixAt(i, mat4);
+    canopyInst.setColorAt(i, sprayColors[i]);
+  });
   canopyInst.instanceMatrix.needsUpdate = true;
   if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
   canopyInst.computeBoundingSphere();
   mango.add(canopyInst);
+
+  // Hanging ripe & green mangoes nestled cleanly below canopy branches (1 InstancedMesh)
+  const mangoFruitGeo = new THREE.SphereGeometry(0.068, 8, 7);
+  mangoFruitGeo.scale(0.78, 1.24, 0.86);
+  const mangoFruitMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.42,
+    metalness: 0.03,
+  });
+  applyNaturalWindShader(mangoFruitMat, {
+    swayScaleM: 0.072,
+    flutterScaleM: 0.015,
+    heightMode: 'worldMeters',
+    heightBaseM: 1.5,
+    refHeightM: 4.3,
+    useModelRoot: true,
+    bendExponent: 1.75,
+  });
+
+  const fruitCount = 26;
+  const mangoFruitInst = new THREE.InstancedMesh(mangoFruitGeo, mangoFruitMat, fruitCount);
+  mangoFruitInst.name = 'HeroMangoFruits';
+  mangoFruitInst.userData.__noCastShadow = true;
+  mangoFruitInst.userData.__noReceiveShadow = true;
+  const fruitPalette = ['#68962a', '#9eb832', '#d68f24', '#cf5c24', '#7ea32c'];
+  for (let i = 0; i < fruitCount; i++) {
+    const node = crownNodes[(i * 3) % crownNodes.length];
+    const fa = rng() * Math.PI * 2;
+    const fr = 0.25 + rng() * 0.62;
+    dummy.position.set(
+      node.pos.x + Math.cos(fa) * fr,
+      node.pos.y - 0.34 - rng() * 0.25,
+      node.pos.z + Math.sin(fa) * fr
+    );
+    dummy.rotation.set(0.14 * (rng() - 0.5), fa, 0.14 * (rng() - 0.5));
+    dummy.scale.setScalar(0.85 + rng() * 0.35);
+    dummy.updateMatrix();
+    mangoFruitInst.setMatrixAt(i, dummy.matrix);
+    cLeaf.set(fruitPalette[i % fruitPalette.length]);
+    mangoFruitInst.setColorAt(i, cLeaf);
+  }
+  mangoFruitInst.instanceMatrix.needsUpdate = true;
+  if (mangoFruitInst.instanceColor) mangoFruitInst.instanceColor.needsUpdate = true;
+  mangoFruitInst.computeBoundingSphere();
+  mango.add(mangoFruitInst);
   group.add(mango);
 
   // =========================================================================
-  // 2. EAST AFRICAN BANANA / MATOOKE CLUMPS (*EKITOOKE*)
+  // 2. OPTIMIZED MATOOKE / BANANA PLANTATIONS (5 Draw Calls Total Across World!)
+  //    Main compound corners + Neighboring homestead moist pockets!
   // =========================================================================
+  const bananaClumps: BananaClumpSpec[] = [
+    // Inside main compound walls (moist garden corners cleanly away from playable yard)
+    { x: 5.9, z: -6.9, seed: 3101, scale: 1.0 },
+    { x: -5.7, z: -7.8, seed: 3207, scale: 0.92 },
+    { x: 5.95, z: 8.15, seed: 3319, scale: 0.88 },
+  ];
 
-  const bananaStemMat = new THREE.MeshStandardMaterial({
-    color: '#5f6f36',
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-  const bananaSheathMat = new THREE.MeshStandardMaterial({
-    color: '#6b5336',
-    roughness: 0.94,
-    metalness: 0.01,
-  });
-  const matookeFruitMat = new THREE.MeshStandardMaterial({
-    color: '#5e8428',
-    roughness: 0.62,
-    metalness: 0.02,
-  });
-  const empumumpuMat = new THREE.MeshStandardMaterial({
-    color: '#4e1624',
-    roughness: 0.56,
-    metalness: 0.04,
-  });
-
-  // Curved arched banana leaf blade geometry (arching outward & drooping gracefully)
-  const makeBananaBladeGeo = (length: number, width: number, droop: number) => {
-    const geo = new THREE.PlaneGeometry(width, length, 4, 10);
-    // Shift pivot to base of leaf petiole (bottom y = 0)
-    geo.translate(0, length * 0.5, 0);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const t = vy / length;
-      // Arched parabolic droop forward along +Z + slight V-fold across central midrib
-      const arcZ = t * t * length * droop;
-      const archY = Math.sin(t * Math.PI * 0.72) * length * 0.86;
-      const vFold = Math.abs(vx) * 0.16;
-      pos.setXYZ(i, vx, archY + vFold, arcZ);
+  // Add lush matooke banana groves tucked right behind & beside neighboring homesteads
+  NEIGHBORHOOD_COMPOUNDS.forEach((h, hIdx) => {
+    for (let b = 0; b < 3; b++) {
+      const ang = h.rotY + Math.PI * (0.58 + b * 0.38);
+      const rad = h.cleanRadius + 1.4 + (b % 2) * 1.3;
+      const bx = h.x + Math.cos(ang) * rad;
+      const bz = h.z + Math.sin(ang) * rad;
+      if (!isOnMurramRoad(bx, bz, 1.8) && !isInsideAnyCleanCompound(bx, bz, 0.9)) {
+        bananaClumps.push({
+          x: bx,
+          z: bz,
+          seed: 3500 + hIdx * 97 + b * 17,
+          scale: 0.9 + ((hIdx + b) % 3) * 0.11,
+        });
+      }
     }
-    geo.computeVertexNormals();
-    return geo;
-  };
-
-  const bananaLeafMat = new THREE.MeshStandardMaterial({
-    map: tex.bananaLeafMap,
-    normalMap: tex.bananaLeafNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughnessMap: tex.bananaLeafRoughness,
-    alphaTest: 0.4,
-    side: THREE.DoubleSide,
-    roughness: 0.52,
-    metalness: 0.03,
-  });
-  bananaLeafMat.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      `varying vec2 vLeafUv;\n` +
-      shader.vertexShader.replace(
-        '#include <uv_vertex>',
-        `
-        #include <uv_vertex>
-        vLeafUv = uv;
-        `
-      );
-    shader.fragmentShader =
-      `varying vec2 vLeafUv;\n` +
-      shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `
-        #include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * 0.10 * smoothstep(0.2, 0.95, vLeafUv.y);
-        `
-      );
-  };
-  bananaLeafMat.customProgramCacheKey = () => 'sonko-banana-translucency-v1';
-
-  applyNaturalWindShader(bananaLeafMat, {
-    swayScaleM: 0.085,
-    flutterScaleM: 0.024,
-    heightMode: 'uv',
-    bendExponent: 1.45,
   });
 
-  const fingerGeo = new THREE.CylinderGeometry(0.024, 0.018, 0.15, 7);
-  const peduncleGeo = new THREE.CylinderGeometry(0.024, 0.016, 0.42, 8);
-  const bellGeo = new THREE.SphereGeometry(0.055, 10, 8);
-  bellGeo.scale(0.82, 1.45, 0.82);
-
-  const spawnMatookeClump = (bx: number, bz: number, seed: number, scaleFactor = 1.0) => {
-    const clumpRng = mulberry(seed);
-    const bananaClump = new THREE.Group();
-    bananaClump.name = `MatookeBananaClump_${seed}`;
-    bananaClump.position.set(bx, groundHeightAt(bx, bz), bz);
-    bananaClump.scale.setScalar(scaleFactor);
-
-    const pseudostems = [
-      { dx: 0.0, dz: 0.0, h: 2.65, rad: 0.14, leanX: -0.05, leanZ: 0.06, leaves: 7, hasFruit: true },
-      { dx: -0.62, dz: 0.35, h: 2.15, rad: 0.11, leanX: -0.1, leanZ: 0.12, leaves: 6, hasFruit: false },
-      { dx: 0.55, dz: 0.48, h: 1.85, rad: 0.1, leanX: 0.11, leanZ: 0.09, leaves: 5, hasFruit: false },
-      { dx: -0.25, dz: -0.52, h: 1.35, rad: 0.08, leanX: -0.06, leanZ: -0.08, leaves: 4, hasFruit: false },
-    ];
-
-    pseudostems.forEach((st, idx) => {
-      const stemGrp = new THREE.Group();
-      stemGrp.position.set(st.dx, 0, st.dz);
-      stemGrp.rotation.set(st.leanZ, idx * 0.9 + seed * 0.13, -st.leanX);
-
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(st.rad * 0.76, st.rad * 1.15, st.h, 12),
-        bananaStemMat
-      );
-      trunk.position.y = st.h * 0.5;
-      trunk.castShadow = shadowsActive;
-      trunk.receiveShadow = shadowsActive;
-      stemGrp.add(trunk);
-
-      // Dry brownish peeled leaf sheath near lower stalk base
-      const sheath = new THREE.Mesh(
-        new THREE.CylinderGeometry(st.rad * 1.18, st.rad * 1.24, st.h * 0.25, 10),
-        bananaSheathMat
-      );
-      sheath.position.y = st.h * 0.12;
-      sheath.userData.__noCastShadow = true;
-      stemGrp.add(sheath);
-
-      // Hanging green matooke banana bunch + dark purple banana bell (empumumpu) on primary pseudostem
-      if (st.hasFruit) {
-        const bunchGrp = new THREE.Group();
-        bunchGrp.position.set(st.rad * 1.45, st.h * 0.82, st.rad * 0.65);
-        bunchGrp.rotation.z = -0.22;
-
-        const stalk = new THREE.Mesh(peduncleGeo, bananaStemMat);
-        stalk.position.y = -0.18;
-        stalk.castShadow = shadowsActive;
-        bunchGrp.add(stalk);
-
-        for (let hand = 0; hand < 4; hand++) {
-          const ringY = -0.04 - hand * 0.095;
-          const handCount = 7 - hand;
-          const ringRad = 0.082 - hand * 0.011;
-          for (let f = 0; f < handCount; f++) {
-            const ang = (f / handCount) * Math.PI * 2 + hand * 0.35;
-            const finger = new THREE.Mesh(fingerGeo, matookeFruitMat);
-            finger.position.set(Math.cos(ang) * ringRad, ringY, Math.sin(ang) * ringRad);
-            finger.rotation.z = -Math.cos(ang) * 0.55;
-            finger.rotation.x = Math.sin(ang) * 0.55;
-            finger.castShadow = false;
-            finger.userData.__noCastShadow = true;
-            bunchGrp.add(finger);
-          }
-        }
-
-        const bell = new THREE.Mesh(bellGeo, empumumpuMat);
-        bell.position.y = -0.45;
-        bell.castShadow = false;
-        bell.userData.__noCastShadow = true;
-        bunchGrp.add(bell);
-
-        stemGrp.add(bunchGrp);
-      }
-
-      const crown = new THREE.Group();
-      crown.position.y = st.h * 0.95;
-
-      for (let l = 0; l < st.leaves; l++) {
-        const a = (l / st.leaves) * Math.PI * 2 + clumpRng() * 0.45;
-        const bladeLen = 1.45 + clumpRng() * 0.55;
-        const bladeW = 0.44 + clumpRng() * 0.12;
-        const droop = 0.45 + (l % 3) * 0.18;
-        const blade = new THREE.Mesh(makeBananaBladeGeo(bladeLen, bladeW, droop), bananaLeafMat);
-        blade.rotation.y = a;
-        blade.rotation.x = 0.25 + (l % 2) * 0.22;
-        blade.castShadow = false;
-        blade.receiveShadow = false;
-        blade.userData.__noCastShadow = true;
-        blade.userData.__noReceiveShadow = true;
-        crown.add(blade);
-      }
-      stemGrp.add(crown);
-      bananaClump.add(stemGrp);
-    });
-
-    group.add(bananaClump);
-  };
-
-  // Primary Matooke clump + rear-left corner clump + inner corner clump (all neatly inside clean compound walls)
-  spawnMatookeClump(5.9, -6.9, 3101, 1.0);
-  spawnMatookeClump(-5.7, -7.8, 3207, 0.92);
-  spawnMatookeClump(5.95, 8.15, 3319, 0.86);
+  const bananaGroves = buildOptimizedBananaGroves({
+    clumps: bananaClumps,
+    heightAt: groundHeightAt,
+    textures: tex,
+    isSoftwareGl,
+    shadowsEnabled: shadowsActive,
+    namePrefix: 'KampalaMatookeGroves',
+  });
+  group.add(bananaGroves.group);
 
   // =========================================================================
-  // 3. FAR-WORLD MULTI-INSTANCE 3D GRASS COVER (Clean Compounds & Roads Preserved!)
-  //    - Main compound & neighbor homestead perimeters remain swept red murram free of grass & forest
-  //    - Murram road network stays completely clear of grass
-  //    - Dense 15,000+ instanced 3D clumps carpet terraced hills, valleys & far woodlands (r = 18m .. 120m)
+  // 3. INSTANCED PAWPAW TREES (*EPAPALI*) NEAR COMPOUND & NEIGHBORS
+  // =========================================================================
+  const pawpawSpecs: PawpawTreeSpec[] = [
+    { x: -7.2, z: 5.65, height: 3.4, seed: 4101 },
+    { x: 7.0, z: -2.45, height: 3.15, seed: 4203 },
+  ];
+  NEIGHBORHOOD_COMPOUNDS.forEach((h, idx) => {
+    const a = h.rotY + Math.PI * 0.28;
+    const px = h.x + Math.cos(a) * (h.cleanRadius + 1.15);
+    const pz = h.z + Math.sin(a) * (h.cleanRadius + 1.15);
+    if (!isOnMurramRoad(px, pz, 1.6) && !isInsideAnyCleanCompound(px, pz, 0.8)) {
+      pawpawSpecs.push({ x: px, z: pz, height: 2.95 + (idx % 3) * 0.35, seed: 4300 + idx * 41 });
+    }
+  });
+
+  const pawpawGrove = buildInstancedPawpawTrees({
+    trees: pawpawSpecs,
+    heightAt: groundHeightAt,
+    maxAnisotropy: maxAniso,
+    isSoftwareGl,
+    shadowsEnabled: shadowsActive,
+    namePrefix: 'KampalaPawpawTrees',
+  });
+  group.add(pawpawGrove.group);
+
+  // =========================================================================
+  // 4. UGANDAN MID-LEVEL ECOLOGICAL ECOSYSTEM & COMPOUND GROUND DETAIL
+  //    Bougainvillea, Hibiscus, Lantana, Cassava & Maize Shambas, Ferns,
+  //    Broadleaf Taro, Aloe Vera, Wild Bushes, Mossy Boulders, Fallen Twigs & Leaves
+  // =========================================================================
+  const ecoPlacements: FloraPlacement[] = [
+    // A. Main Kampala Compound Fence & House Margin Flora (playable court & gate completely clear!)
+    // Vivid Bougainvillea cascades along boundary wall corners
+    { species: 'bougainvillea', x: -6.45, z: -2.9, scale: 1.08, tintHex: '#e298cf' },
+    { species: 'bougainvillea', x: -6.15, z: 7.35, scale: 1.0, tintHex: '#f0b6d0' },
+    { species: 'bougainvillea', x: 6.75, z: 6.15, scale: 1.05, tintHex: '#da8ce6' },
+    { species: 'bougainvillea', x: 6.55, z: 1.35, scale: 0.96, tintHex: '#e8a2c8' },
+    // Glossy Red Hibiscus near east boundary & coop fence
+    { species: 'hibiscus', x: 6.85, z: -0.65, scale: 1.02 },
+    { species: 'hibiscus', x: 4.15, z: -7.6, scale: 0.95 },
+    { species: 'hibiscus', x: -2.4, z: -7.85, scale: 0.98 },
+    // Orange-Gold Lantana compound boundary shrubs
+    { species: 'lantana', x: -1.9, z: 7.9, scale: 1.02 },
+    { species: 'lantana', x: 2.8, z: 8.2, scale: 0.96 },
+    { species: 'lantana', x: 6.9, z: -5.9, scale: 0.92 },
+
+    // Succulent Aloe Vera rosettes near sunlit veranda steps, boulders & wall edges
+    { species: 'aloe', x: -4.25, z: 3.1, scale: 1.08 },
+    { species: 'aloe', x: -4.18, z: 5.7, scale: 0.92 },
+    { species: 'aloe', x: -6.25, z: 2.85, scale: 1.02 },
+    { species: 'aloe', x: 6.95, z: 2.05, scale: 0.96 },
+    { species: 'aloe', x: 6.95, z: 5.55, scale: 0.9 },
+
+    // Shaded Ferns & Broadleaf Ground Plants around Mango Root Buttresses & Moist Banana Bases
+    { species: 'fern', x: -6.35, z: 4.95, scale: 1.05 },
+    { species: 'fern', x: -4.65, z: 5.25, scale: 0.92 },
+    { species: 'fern', x: -6.15, z: 3.45, scale: 0.98 },
+    { species: 'fern', x: 5.25, z: -6.45, scale: 1.05 },
+    { species: 'fern', x: -5.15, z: -7.25, scale: 1.0 },
+    { species: 'broadleaf', x: 5.65, z: -7.55, scale: 1.08 },
+    { species: 'broadleaf', x: -6.3, z: -7.35, scale: 1.0 },
+    { species: 'broadleaf', x: 5.4, z: 7.7, scale: 0.98 },
+    { species: 'broadleaf', x: -6.0, z: 5.3, scale: 0.95 },
+
+    // Mossy Laterite Rocks around Hero Mango Tree & Gate Border
+    { species: 'rock', x: -6.45, z: 3.75, scale: 1.15 },
+    { species: 'rock', x: -4.35, z: 5.35, scale: 0.82 },
+    { species: 'rock', x: 6.75, z: 5.85, scale: 0.9 },
+  ];
+
+  // B. Fallen Dried Leaves & Crooked Twigs under Hero Mango & Compound Walls
+  for (let i = 0; i < 42; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = 0.55 + Math.pow(rng(), 0.72) * 3.15;
+    ecoPlacements.push({
+      species: 'fallenLeaves',
+      x: -5.4 + Math.cos(a) * r,
+      z: 4.4 + Math.sin(a) * r,
+      scale: 0.75 + rng() * 0.55,
+      alignSlope: true,
+    });
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = 0.65 + rng() * 2.6;
+    ecoPlacements.push({
+      species: 'fallenTwig',
+      x: -5.4 + Math.cos(a) * r,
+      z: 4.4 + Math.sin(a) * r,
+      scale: 0.78 + rng() * 0.55,
+      alignSlope: true,
+    });
+  }
+  for (let i = 0; i < 14; i++) {
+    ecoPlacements.push({
+      species: 'fallenLeaves',
+      x: -4.55 + (rng() - 0.5) * 0.7,
+      z: -6.0 + rng() * 9.5,
+      scale: 0.7 + rng() * 0.45,
+      alignSlope: true,
+    });
+  }
+
+  // C. Cultivated Smallholder Ugandan *Shambas* (Cassava & Maize Plots) + Neighbor Hedges
+  const shambaZones = [
+    { cx: 29.0, cz: 17.5, rows: 4, cols: 5, crop: 'maize' as const },
+    { cx: 47.0, cz: 16.5, rows: 4, cols: 5, crop: 'cassava' as const },
+    { cx: -24.5, cz: 39.0, rows: 4, cols: 5, crop: 'maize' as const },
+    { cx: -27.0, cz: -38.0, rows: 4, cols: 5, crop: 'cassava' as const },
+    { cx: 36.5, cz: -28.0, rows: 4, cols: 5, crop: 'maize' as const },
+    { cx: -52.0, cz: 26.0, rows: 4, cols: 5, crop: 'cassava' as const },
+  ];
+  for (const sz of shambaZones) {
+    for (let r = 0; r < sz.rows; r++) {
+      for (let c = 0; c < sz.cols; c++) {
+        const px = sz.cx + (c - sz.cols * 0.5) * 1.15 + (rng() - 0.5) * 0.28;
+        const pz = sz.cz + (r - sz.rows * 0.5) * 1.2 + (rng() - 0.5) * 0.28;
+        if (isInsideAnyCleanCompound(px, pz, 1.4) || isOnMurramRoad(px, pz, 1.4)) continue;
+        ecoPlacements.push({
+          species: sz.crop,
+          x: px,
+          z: pz,
+          scale: 0.85 + rng() * 0.34,
+        });
+      }
+    }
+  }
+
+  // Neighboring Homestead Perimeter Flowering Hedges & Aloe
+  NEIGHBORHOOD_COMPOUNDS.forEach((h, hIdx) => {
+    for (let k = 0; k < 5; k++) {
+      const ang = h.rotY + Math.PI * (0.35 + k * 0.32);
+      const rad = h.cleanRadius + 0.85;
+      const hx = h.x + Math.cos(ang) * rad;
+      const hz = h.z + Math.sin(ang) * rad;
+      if (isOnMurramRoad(hx, hz, 1.6) || isInsideAnyCleanCompound(hx, hz, 0.6)) continue;
+      const species = k % 3 === 0 ? 'bougainvillea' : k % 3 === 1 ? 'hibiscus' : 'lantana';
+      ecoPlacements.push({
+        species,
+        x: hx,
+        z: hz,
+        scale: 0.92 + ((hIdx + k) % 3) * 0.14,
+      });
+    }
+  });
+
+  // D. Ecological Hillside Vegetation Pockets, Boundary Hedges & Slope Bushes (r = 18.5m..58m)
+  const wildPocketCount = isSoftwareGl ? 75 : 165;
+  for (let i = 0; i < wildPocketCount; i++) {
+    // Cluster bushes along focal field zones rather than flat uniform grid
+    const pocketIdx = i % 11;
+    const pAng = (pocketIdx / 11) * Math.PI * 2 + 0.38;
+    const pRad = 22.0 + (pocketIdx % 4) * 8.5;
+    const px = Math.cos(pAng) * pRad + (rng() - 0.5) * 9.5;
+    const pz = Math.sin(pAng) * pRad + (rng() - 0.5) * 9.5;
+    if (Math.hypot(px, pz) < 18.8) continue;
+    if (isInsideAnyCleanCompound(px, pz, 1.8) || isOnMurramRoad(px, pz, 1.3)) continue;
+
+    const roll = rng();
+    const sp = roll < 0.45 ? 'wildBush' : roll < 0.68 ? 'lantana' : roll < 0.85 ? 'fern' : 'broadleaf';
+    ecoPlacements.push({
+      species: sp,
+      x: px,
+      z: pz,
+      scale: 0.88 + rng() * 0.62,
+      alignSlope: true,
+    });
+  }
+
+  const ecoLayer = buildUgandanEcosystemLayer({
+    name: 'KampalaEcologicalFlora',
+    placements: ecoPlacements,
+    heightAt: groundHeightAt,
+    normalAt: groundNormalAt,
+    maxAnisotropy: maxAniso,
+    isSoftwareGl,
+    shadowsEnabled: shadowsActive,
+    textures: tex,
+    chunkByQuadrant: true,
+    castShadowsOnShrubs: true,
+  });
+  group.add(ecoLayer.group);
+
+  // =========================================================================
+  // 5. DENSE CLOSE-TO-MID 3D GRASS CARPET (Clean Compounds & Roads Preserved!)
   // =========================================================================
   const grassField = buildGrassCoverField({
     seed: 202608,
     isSoftwareGl,
     receiveShadow: false,
-    minTallGrassRadius: 23.0,
+    fadeStartM: 46,
+    fadeEndM: 72,
+    softwareDensityScale: 0.28,
+    minTallGrassRadius: 21.5,
     customExclude: (x, z) =>
-      isInsideAnyCleanCompound(x, z, 2.2) || isOnMurramRoad(x, z, 0.45),
+      isInsideAnyCleanCompound(x, z, 2.0) || isOnMurramRoad(x, z, 0.42),
     circles: [
-      // Outer meadow transition beyond clean home perimeter (18.5m - 34m)
       {
         cx: 0,
         cz: 0,
-        innerRadius: 18.5,
-        outerRadius: 34.0,
-        count: 1800,
-        variantWeights: [0.06, 0.46, 0.22, 0.26],
-        minScale: 0.95,
-        maxScale: 1.5,
+        innerRadius: 16.4,
+        outerRadius: 28.0,
+        count: 7200,
+        variantWeights: [0.18, 0.34, 0.26, 0.1, 0.03, 0.02, 0.07],
+        minScale: 1.05,
+        maxScale: 1.62,
+        drynessBias: 0.26,
+      },
+      {
+        cx: 0,
+        cz: 0,
+        innerRadius: 28.0,
+        outerRadius: 48.0,
+        count: 10500,
+        variantWeights: [0.08, 0.28, 0.28, 0.16, 0.1, 0.04, 0.06],
+        minScale: 1.22,
+        maxScale: 1.88,
         drynessBias: 0.34,
       },
-      // Rolling terraced hillsides & savanna groves (34m - 62m)
       {
         cx: 0,
         cz: 0,
-        innerRadius: 34.0,
-        outerRadius: 62.0,
-        count: 2800,
-        variantWeights: [0.02, 0.34, 0.22, 0.42],
-        minScale: 1.15,
-        maxScale: 1.78,
-        drynessBias: 0.38,
-      },
-      // Far hillside slopes, ridge terraces & forest floor (62m - 92m)
-      {
-        cx: 0,
-        cz: 0,
-        innerRadius: 62.0,
-        outerRadius: 92.0,
-        count: 2000,
-        variantWeights: [0, 0.28, 0.24, 0.48],
-        minScale: 1.38,
-        maxScale: 2.08,
-        drynessBias: 0.42,
-      },
-      // Outer horizon highland grass sweep for drone flights (92m - 120m)
-      {
-        cx: 0,
-        cz: 0,
-        innerRadius: 92.0,
-        outerRadius: 120.0,
-        count: 1100,
-        variantWeights: [0, 0.22, 0.22, 0.56],
-        minScale: 1.55,
-        maxScale: 2.35,
-        drynessBias: 0.46,
+        innerRadius: 48.0,
+        outerRadius: 72.0,
+        count: 4800,
+        variantWeights: [0.02, 0.16, 0.26, 0.22, 0.22, 0.08, 0.04],
+        minScale: 1.42,
+        maxScale: 2.15,
+        drynessBias: 0.4,
       },
     ],
   });
   group.add(grassField.group);
-
-  // =========================================================================
-  // 3B. FALLEN DRIED MANGO LEAVES (Ground scatter under tree, veranda & walls)
-  // =========================================================================
-  const fallenLeafGeo = new THREE.PlaneGeometry(0.11, 0.042, 2, 1);
-  fallenLeafGeo.rotateX(-Math.PI / 2);
-  const flPos = fallenLeafGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < flPos.count; i++) {
-    const lx = flPos.getX(i);
-    const lz = flPos.getZ(i);
-    flPos.setY(i, Math.abs(lx) * 0.18 + Math.abs(lz) * 0.14);
-  }
-  fallenLeafGeo.computeVertexNormals();
-
-  const fallenLeafMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.88,
-    metalness: 0.01,
-    side: THREE.DoubleSide,
-  });
-
-  const leafSpots: Array<{ x: number; z: number }> = [];
-  for (let i = 0; i < 110; i++) {
-    const a = rng() * Math.PI * 2;
-    const r = 0.45 + Math.pow(rng(), 0.72) * 3.1;
-    leafSpots.push({ x: -5.4 + Math.cos(a) * r, z: 4.4 + Math.sin(a) * r });
-  }
-  for (let i = 0; i < 32; i++) {
-    leafSpots.push({ x: -4.45 + (rng() - 0.5) * 0.65, z: -5.8 + rng() * 8.0 });
-  }
-  for (let i = 0; i < 22; i++) {
-    leafSpots.push({ x: -5.2 + rng() * 12.2, z: -8.15 + (rng() - 0.5) * 0.75 });
-  }
-  for (let i = 0; i < 20; i++) {
-    leafSpots.push({ x: 7.05 + (rng() - 0.5) * 0.75, z: -7.5 + rng() * 16.0 });
-  }
-
-  const fallenLeavesInst = new THREE.InstancedMesh(fallenLeafGeo, fallenLeafMat, leafSpots.length);
-  fallenLeavesInst.name = 'FallenDriedMangoLeaves';
-  fallenLeavesInst.castShadow = false;
-  fallenLeavesInst.userData.__noCastShadow = true;
-  fallenLeavesInst.receiveShadow = shadowsActive;
-
-  const dryPalettes = ['#7c5628', '#8d642e', '#a47738', '#684522', '#956a32'];
-  leafSpots.forEach((ls, idx) => {
-    const ly = groundHeightAt(ls.x, ls.z);
-    dummy.position.set(ls.x, ly + 0.008, ls.z);
-    dummy.rotation.set((rng() - 0.5) * 0.24, rng() * Math.PI * 2, (rng() - 0.5) * 0.24);
-    const sc = 0.75 + rng() * 0.75;
-    dummy.scale.set(sc, sc, sc * (0.85 + rng() * 0.4));
-    dummy.updateMatrix();
-    fallenLeavesInst.setMatrixAt(idx, dummy.matrix);
-    cLeaf.set(dryPalettes[idx % dryPalettes.length]);
-    fallenLeavesInst.setColorAt(idx, cLeaf);
-  });
-  fallenLeavesInst.instanceMatrix.needsUpdate = true;
-  if (fallenLeavesInst.instanceColor) fallenLeavesInst.instanceColor.needsUpdate = true;
-  fallenLeavesInst.computeBoundingSphere();
-  group.add(fallenLeavesInst);
 
   return {
     group,
@@ -597,33 +619,28 @@ export function buildUgandanVegetation(
     },
     setShadowsEnabled: (enabled: boolean) => {
       const active = !isSoftwareGl && enabled;
-      group.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          obj.castShadow = active && !obj.userData.__noCastShadow;
-          obj.receiveShadow = active && !obj.userData.__noReceiveShadow;
-        }
-      });
+      mangoBarkMesh.castShadow = active;
+      mangoBarkMesh.receiveShadow = active;
+      bananaGroves.setShadowsEnabled(enabled);
+      pawpawGrove.setShadowsEnabled(enabled);
+      ecoLayer.setShadowsEnabled(enabled);
       grassField.setShadowsEnabled(enabled);
     },
     dispose: () => {
       grassField.dispose();
-      fallenLeavesInst.dispose();
-      fallenLeafGeo.dispose();
-      fallenLeafMat.dispose();
+      ecoLayer.dispose();
+      pawpawGrove.dispose();
+      bananaGroves.dispose();
+      mangoFruitInst.dispose();
+      mangoFruitGeo.dispose();
+      mangoFruitMat.dispose();
       canopyInst.dispose();
       sprayGeo.dispose();
       mangoLeafMat.dispose();
+      mergedMangoBarkGeo.dispose();
       barkMap.dispose();
       barkNorm.dispose();
       barkMat.dispose();
-      bananaStemMat.dispose();
-      bananaSheathMat.dispose();
-      matookeFruitMat.dispose();
-      empumumpuMat.dispose();
-      bananaLeafMat.dispose();
-      fingerGeo.dispose();
-      peduncleGeo.dispose();
-      bellGeo.dispose();
     },
   };
 }
