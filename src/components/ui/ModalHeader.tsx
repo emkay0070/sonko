@@ -41,14 +41,14 @@ export function ModalHeader({
           </div>
         )}
         <h2
-          className={`${UI_TEXT.heading} truncate ${
+          className={`${UI_TEXT.heading} text-balance leading-snug ${
             isDrawer ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
           }`}
         >
           {title}
         </h2>
         {subtitle && (
-          <p className={`text-xs ${UI_TEXT.muted} mt-0.5 truncate`}>{subtitle}</p>
+          <p className={`text-xs ${UI_TEXT.muted} mt-0.5 text-balance leading-relaxed`}>{subtitle}</p>
         )}
       </div>
 
