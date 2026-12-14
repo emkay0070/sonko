@@ -22,14 +22,27 @@ export function NavigationItem({
         type="button"
         onClick={onClick}
         aria-current={active ? 'page' : undefined}
-        className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-display font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 ${UI_CONTROL.focusRing} ${
+        className={`relative min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-lg text-[10px] font-display font-bold tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 ${UI_CONTROL.focusRing} ${
           active
-            ? 'bg-white/[0.1] text-[#FBBF24] border border-amber-400/45'
-            : 'text-[#E5D3BE]/70 hover:text-[#FAF3E8] border border-transparent'
+            ? 'text-[#EFB342]'
+            : 'text-[#F5ECDD]/60 hover:text-[#F5ECDD]'
         }`}
       >
-        {Icon && <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />}
+        {Icon && (
+          <Icon
+            className={`w-4 h-4 shrink-0 transition-colors ${
+              active ? 'text-[#EFB342]' : 'text-[#F5ECDD]/50'
+            }`}
+            aria-hidden="true"
+          />
+        )}
         <span>{label}</span>
+        {active && (
+          <span
+            aria-hidden="true"
+            className="w-4 h-0.5 rounded-full bg-[#EFB342] shadow-[0_0_8px_rgba(239,179,66,0.8)]"
+          />
+        )}
       </button>
     );
   }
@@ -39,16 +52,16 @@ export function NavigationItem({
       type="button"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
-      className={`group relative h-full px-3.5 lg:px-4 inline-flex items-center gap-1.5 text-xs font-display font-bold tracking-[0.08em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${UI_CONTROL.focusRing} ${
+      className={`group relative py-1.5 px-3 lg:px-3.5 inline-flex items-center gap-2 text-xs font-display font-bold tracking-[0.08em] uppercase transition-all whitespace-nowrap shrink-0 cursor-pointer ${UI_CONTROL.focusRing} ${
         active
-          ? 'text-[#FAF3E8]'
-          : 'text-[#E5D3BE]/70 hover:text-[#FAF3E8]'
+          ? 'text-[#F5ECDD]'
+          : 'text-[#F5ECDD]/65 hover:text-[#F5ECDD]'
       }`}
     >
       {Icon && (
         <Icon
           className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-            active ? 'text-[#FBBF24]' : 'text-[#E5D3BE]/55 group-hover:text-amber-300/90'
+            active ? 'text-[#EFB342]' : 'text-[#F5ECDD]/50 group-hover:text-[#EFB342]'
           }`}
           aria-hidden="true"
         />
@@ -57,7 +70,7 @@ export function NavigationItem({
       {active && (
         <span
           aria-hidden="true"
-          className="absolute inset-x-2.5 bottom-0 h-[2.5px] rounded-t-full bg-[#F59E0B] shadow-[0_0_10px_rgba(245,158,11,0.75)]"
+          className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[#EFB342] shadow-[0_0_10px_rgba(239,179,66,0.9)]"
         />
       )}
     </button>

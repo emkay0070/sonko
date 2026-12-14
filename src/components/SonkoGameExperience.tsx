@@ -43,11 +43,18 @@ import {
 import { LobbyHomeOverlay } from './lobby/LobbyHomeOverlay';
 import { LobbySectionDrawer } from './lobby/LobbySectionDrawer';
 import { LobbyTabId, LobbyTopBar } from './lobby/LobbyTopBar';
+import {
+  getExperienceIdForMode,
+  PlayExperienceId,
+  PlayExperienceView,
+} from './lobby/PlayExperienceView';
+import { WorldExperienceView } from './lobby/WorldExperienceView';
 import { OfflineIndicator } from './OfflineIndicator';
 import { OnlineLobbyModal } from './OnlineLobbyModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QuickMatchModal } from './QuickMatchModal';
 import { SettingsModal } from './SettingsModal';
+import { AdvancedToolsModal } from './AdvancedToolsModal';
 import { TourModal } from './TourModal';
 import { UpdateNotification } from './UpdateNotification';
 import { PlayerHudAvatar, UI_BORDER, UI_CONTROL, UI_SURFACE } from './ui';
@@ -113,6 +120,7 @@ import {
   saveSettings,
   SonkoSettings,
 } from '../game/settings';
+import { loadMatchPreferences, saveMatchPreferences } from '../game/matchPreferences';
 import {
   countActiveModifiers,
   createDefaultModifiers,
@@ -265,16 +273,52 @@ export function SonkoGameExperience() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const hudScreenRef = useRef<GameScreen>(INITIAL_HUD.screen);
   hudScreenRef.current = hud.screen;
-  const [selectedMode, setSelectedMode] = useState<PlayMode>('VS_BOT');
-  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('NORMAL');
-  const [selectedModifiers, setSelectedModifiers] = useState<ChallengeModifiers>(() =>
-    createDefaultModifiers()
+  const [initialMatchPrefs] = useState(() => loadMatchPreferences());
+  const [selectedMode, setSelectedMode] = useState<PlayMode>(initialMatchPrefs.mode);
+  const [selectedPlayExpId, setSelectedPlayExpId] = useState<PlayExperienceId>(() =>
+    getExperienceIdForMode(initialMatchPrefs.mode)
   );
-  const [selectedCourtSize, setSelectedCourtSize] = useState<CourtSize>(10);
-  const [selectedPlace, setSelectedPlace] = useState<WorldPlaceId>('kampala_compound');
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodPreset>('auto');
-  const [selectedWeatherMode, setSelectedWeatherMode] = useState<WeatherMode>('auto');
-  const [selectedVenue, setSelectedVenue] = useState<CourtVenueId>('kampala_murram');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>(initialMatchPrefs.difficulty);
+  const [selectedModifiers, setSelectedModifiers] = useState<ChallengeModifiers>(
+    initialMatchPrefs.modifiers
+  );
+  const [selectedCourtSize, setSelectedCourtSize] = useState<CourtSize>(initialMatchPrefs.courtSize);
+  const [selectedPlace, setSelectedPlace] = useState<WorldPlaceId>(initialMatchPrefs.place);
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodPreset>(initialMatchPrefs.period);
+  const [selectedWeatherMode, setSelectedWeatherMode] = useState<WeatherMode>(
+    initialMatchPrefs.weatherMode
+  );
+  const [selectedVenue, setSelectedVenue] = useState<CourtVenueId>(initialMatchPrefs.venue);
+
+  const handleSelectMode = useCallback((mode: PlayMode) => {
+    setSelectedMode(mode);
+    setSelectedPlayExpId((prev) => {
+      if (mode === 'VS_BOT' && prev === 'uganda_tour') return prev;
+      return getExperienceIdForMode(mode);
+    });
+  }, []);
+
+  useEffect(() => {
+    saveMatchPreferences({
+      mode: selectedMode,
+      difficulty: selectedDifficulty,
+      modifiers: selectedModifiers,
+      courtSize: selectedCourtSize,
+      place: selectedPlace,
+      venue: selectedVenue,
+      period: selectedPeriod,
+      weatherMode: selectedWeatherMode,
+    });
+  }, [
+    selectedMode,
+    selectedDifficulty,
+    selectedModifiers,
+    selectedCourtSize,
+    selectedPlace,
+    selectedVenue,
+    selectedPeriod,
+    selectedWeatherMode,
+  ]);
 
   const handleToggleModifier = useCallback((id: ChallengeModifierId) => {
     setSelectedModifiers((prev) => ({
@@ -314,6 +358,7 @@ export function SonkoGameExperience() {
   const [dailyStreakOpen, setDailyStreakOpen] = useState(false);
   const [justClaimedDaily, setJustClaimedDaily] = useState<JustClaimedDailyInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [advancedToolsOpen, setAdvancedToolsOpen] = useState(false);
   const [studioAvailable, setStudioAvailable] = useState(false);
   const [arrivalPlaying, setArrivalPlaying] = useState(false);
   const [sceneLoading, setSceneLoading] = useState(true);
@@ -985,7 +1030,7 @@ export function SonkoGameExperience() {
 
   const handleStartQuickMatch = useCallback(() => {
     const mode = selectedMode === 'ONLINE_1V1' ? 'VS_BOT' : selectedMode;
-    setSelectedMode(mode);
+    handleSelectMode(mode);
     setQuickMatchOpen(false);
     setTitlePeekMode(false);
     setRoamPlayingMode(false);
@@ -999,12 +1044,20 @@ export function SonkoGameExperience() {
       selectedModifiers
     );
     compoundRef.current?.setCameraPreset(cam);
-  }, [selectedMode, selectedDifficulty, selectedCourtSize, selectedVenue, selectedModifiers]);
+  }, [
+    handleSelectMode,
+    selectedMode,
+    selectedDifficulty,
+    selectedCourtSize,
+    selectedVenue,
+    selectedModifiers,
+  ]);
 
   const handleStartTourStop = useCallback(
     (venueId: CourtVenueId) => {
       handleSelectVenue(venueId);
       setSelectedMode('VS_BOT');
+      setSelectedPlayExpId('uganda_tour');
       setTourOpen(false);
       setTitlePeekMode(false);
       setRoamPlayingMode(false);
@@ -1023,7 +1076,7 @@ export function SonkoGameExperience() {
   );
 
   const handleOpenOnlineLobby = useCallback(() => {
-    setSelectedMode('ONLINE_1V1');
+    handleSelectMode('ONLINE_1V1');
     setOnlineError(
       isOnline ? null : 'You appear offline — reconnect to play Online 1v1, or choose Solo / vs Bot.'
     );
@@ -1031,7 +1084,7 @@ export function SonkoGameExperience() {
       sonkoOnline.connect();
     }
     setOnlineLobbyOpen(true);
-  }, [isOnline]);
+  }, [handleSelectMode, isOnline]);
 
   // Auto-open Online Lobby if URL has ?room=CODE invite parameter
   useEffect(() => {
@@ -1708,7 +1761,7 @@ export function SonkoGameExperience() {
               activePlaceSpec={activePlaceSpec}
               weatherLabel={hud.weatherLabel}
               selectedMode={selectedMode}
-              onSelectMode={setSelectedMode}
+              onSelectMode={handleSelectMode}
               selectedCourtSize={selectedCourtSize}
               selectedDifficulty={selectedDifficulty}
               selectedModifiers={selectedModifiers}
@@ -1731,12 +1784,78 @@ export function SonkoGameExperience() {
               }}
               onNavigateTab={handleSelectLobbyTab}
             />
+          ) : lobbyTab === 'PLAY' ? (
+            <PlayExperienceView
+              selectedExperienceId={selectedPlayExpId}
+              onSelectExperienceId={setSelectedPlayExpId}
+              selectedMode={selectedMode}
+              onSelectMode={handleSelectMode}
+              selectedDifficulty={selectedDifficulty}
+              onSelectDifficulty={setSelectedDifficulty}
+              selectedModifiers={selectedModifiers}
+              onToggleModifier={handleToggleModifier}
+              onClearModifiers={handleClearModifiers}
+              selectedCourtSize={selectedCourtSize}
+              onSelectCourtSize={setSelectedCourtSize}
+              selectedPlace={selectedPlace}
+              onSelectPlace={handleSelectPlace}
+              selectedPeriod={selectedPeriod}
+              onSelectPeriod={setSelectedPeriod}
+              selectedWeatherMode={selectedWeatherMode}
+              onSelectWeatherMode={setSelectedWeatherMode}
+              progression={progression}
+              isOnline={isOnline}
+              onStartMatch={handleStartQuickMatch}
+              onStartQuickMode={(mode) => {
+                handleSelectMode(mode);
+                setTitlePeekMode(false);
+                setRoamPlayingMode(false);
+                const cam = settingsRef.current.defaultCamera;
+                setMatchCamera(cam);
+                compoundRef.current?.startGame(
+                  mode,
+                  selectedDifficulty,
+                  selectedCourtSize,
+                  selectedVenue,
+                  selectedModifiers
+                );
+                compoundRef.current?.setCameraPreset(cam);
+              }}
+              onStartTourStop={handleStartTourStop}
+              onOpenTourModal={() => setTourOpen(true)}
+              onOpenOnlineLobby={handleOpenOnlineLobby}
+            />
+          ) : lobbyTab === 'WORLD' ? (
+            <WorldExperienceView
+              selectedPlace={selectedPlace}
+              onSelectPlace={handleSelectPlace}
+              selectedPeriod={selectedPeriod}
+              onSelectPeriod={setSelectedPeriod}
+              selectedWeatherMode={selectedWeatherMode}
+              onSelectWeatherMode={setSelectedWeatherMode}
+              cameraPreset={matchCamera}
+              onSelectCamera={(cam) => {
+                setMatchCamera(cam);
+                compoundRef.current?.setCameraPreset(cam);
+              }}
+              weatherLabel={hud.weatherLabel}
+              progression={progression}
+              studioAvailable={studioAvailable}
+              onOpenStudio={() => compoundRef.current?.openCreatorStudio()}
+              onOpenAdvancedTools={() => setAdvancedToolsOpen(true)}
+              onExploreWorld={() => {
+                setTitlePeekMode(true);
+                setMatchCamera('gate_path');
+                compoundRef.current?.setCameraPreset('gate_path');
+              }}
+              onPlayHere={() => handleSelectLobbyTab('PLAY')}
+            />
           ) : (
             <LobbySectionDrawer
               activeTab={lobbyTab}
               onClose={() => handleSelectLobbyTab('HOME')}
               selectedMode={selectedMode}
-              onSelectMode={setSelectedMode}
+              onSelectMode={handleSelectMode}
               selectedDifficulty={selectedDifficulty}
               onSelectDifficulty={setSelectedDifficulty}
               selectedModifiers={selectedModifiers}
@@ -1767,6 +1886,7 @@ export function SonkoGameExperience() {
               studioAvailable={studioAvailable}
               onOpenStudio={() => compoundRef.current?.openCreatorStudio()}
               onInspectFullYard={() => setTitlePeekMode(true)}
+              onOpenAdvancedTools={() => setAdvancedToolsOpen(true)}
               progression={progression}
               leaderboardPlayerId={leaderboardPlayerId}
               playerName={onlineName}
@@ -1774,7 +1894,7 @@ export function SonkoGameExperience() {
               isOnline={isOnline}
               onStartMatch={handleStartQuickMatch}
               onStartQuickMode={(mode) => {
-                setSelectedMode(mode);
+                handleSelectMode(mode);
                 setTitlePeekMode(false);
                 const cam = settingsRef.current.defaultCamera;
                 setMatchCamera(cam);
@@ -1791,7 +1911,7 @@ export function SonkoGameExperience() {
               onOpenTour={() => setTourOpen(true)}
               onOpenOnlineLobby={handleOpenOnlineLobby}
               onJoinOnlineInvite={(code) => {
-                setSelectedMode('ONLINE_1V1');
+                handleSelectMode('ONLINE_1V1');
                 setInviteJoinCode(code);
                 if (isOnline) {
                   sonkoOnline.connect();
@@ -2867,6 +2987,30 @@ export function SonkoGameExperience() {
           canUpdateNow={isSafeToShowUpdatePrompt}
         />
       )}
+
+      {/* ADVANCED 3D & STUDIO TOOLS MODAL */}
+      <AdvancedToolsModal
+        open={advancedToolsOpen}
+        onClose={() => setAdvancedToolsOpen(false)}
+        cameraPreset={matchCamera}
+        onSelectCamera={(cam) => {
+          setMatchCamera(cam);
+          compoundRef.current?.setCameraPreset(cam);
+        }}
+        characterPose={characterPose}
+        onSelectPose={(nextPose) => {
+          setCharacterPose(nextPose);
+          compoundRef.current?.setPose(nextPose);
+        }}
+        characterSpeech={characterSpeech}
+        onSelectSpeech={(nextSpeech) => {
+          setCharacterSpeech(nextSpeech);
+          compoundRef.current?.setSpeechState(nextSpeech);
+        }}
+        onInspectFullYard={() => {
+          setTitlePeekMode(true);
+        }}
+      />
 
       {/* COURTYARD STALL MODAL (Docked live 3D side drawer on Lobby) */}
       {stallOpen && (

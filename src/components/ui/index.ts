@@ -1,6 +1,8 @@
 export { CowrieIcon } from './CowrieIcon';
 export { GameModeCard } from './GameModeCard';
 export type { GameModeCardProps } from './GameModeCard';
+export { HorizontalCarousel } from './HorizontalCarousel';
+export type { HorizontalCarouselProps } from './HorizontalCarousel';
 export { MissionCard } from './MissionCard';
 export type { MissionCardProps } from './MissionCard';
 export { ModalHeader } from './ModalHeader';

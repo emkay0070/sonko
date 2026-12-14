@@ -5,6 +5,7 @@ import {
   Compass,
   Globe,
   Play,
+  Sliders,
   SlidersHorizontal,
   Sun,
   Swords,
@@ -95,6 +96,7 @@ interface LobbySectionDrawerProps {
   studioAvailable: boolean;
   onOpenStudio: () => void;
   onInspectFullYard: () => void;
+  onOpenAdvancedTools?: () => void;
   // Player & progression
   progression: ProgressionData;
   leaderboardPlayerId: string;
@@ -184,6 +186,7 @@ export function LobbySectionDrawer({
   studioAvailable,
   onOpenStudio,
   onInspectFullYard,
+  onOpenAdvancedTools,
   progression,
   leaderboardPlayerId,
   playerName,
@@ -562,86 +565,24 @@ export function LobbySectionDrawer({
                 </div>
               </div>
 
-              {/* Camera Presets */}
-              <div>
-                <SectionHeader
-                  title="Camera Framing"
-                  icon={<Camera className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />}
-                  variant="label"
-                  className="mb-2.5 text-[#E5D3BE]/85 font-semibold"
-                />
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Camera Framing">
-                  {WORLD_CAMERAS.map((cam) => {
-                    const active = cameraPreset === cam.id;
-                    return (
-                      <button
-                        key={cam.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => onSelectCamera(cam.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing} ${
-                          active
-                            ? 'bg-amber-400/20 border-amber-400/80 text-amber-200 font-semibold'
-                            : 'bg-white/[0.04] border-white/10 text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]'
-                        }`}
-                      >
-                        {cam.label}
-                      </button>
-                    );
-                  })}
+              {/* Advanced 3D & Viewport Tools Trigger */}
+              {onOpenAdvancedTools && (
+                <div className="pt-2 border-t border-[#F5ECDD]/10">
+                  <button
+                    type="button"
+                    onClick={onOpenAdvancedTools}
+                    className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-[#F5ECDD]/12 text-xs font-medium text-[#F5ECDD] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Sliders className="w-4 h-4 text-[#EFB342]" aria-hidden="true" />
+                      <span>Advanced Camera Framing &amp; Poses</span>
+                    </div>
+                    <span className="text-[10px] text-[#EFB342] font-semibold uppercase tracking-wider">
+                      Open Tools →
+                    </span>
+                  </button>
                 </div>
-              </div>
-
-              {/* Actor Pose & Expression */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-white/10">
-                <div>
-                  <SectionHeader title="Cast Pose" variant="label" className="mb-2" />
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cast Pose">
-                    {POSE_OPTIONS.map((p) => {
-                      const active = characterPose === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSelectPose(p.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing} ${
-                            active
-                              ? 'bg-amber-400/20 border-amber-400/80 text-amber-200'
-                              : 'bg-white/[0.04] border-white/10 text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <SectionHeader title="Expression" variant="label" className="mb-2" />
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Expression">
-                    {SPEECH_OPTIONS.map((sp) => {
-                      const active = characterSpeech === sp.id;
-                      return (
-                        <button
-                          key={sp.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSelectSpeech(sp.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${UI_CONTROL.focusRing} ${
-                            active
-                              ? 'bg-amber-400/20 border-amber-400/80 text-amber-200'
-                              : 'bg-white/[0.04] border-white/10 text-[#E5D3BE]/80 hover:text-white hover:bg-white/[0.08]'
-                          }`}
-                        >
-                          {sp.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+              )}
 
               {/* Full Yard Inspection & Studio */}
               <div className="flex flex-wrap items-center gap-2.5 pt-2">

@@ -1,7 +1,8 @@
 import React from 'react';
-import { ArrowRight, Compass, Globe, Play, ShieldCheck, ShoppingBag, Sparkles, Trophy, Users } from 'lucide-react';
+import { ArrowRight, Compass, Flame, Gamepad2, Globe, Play, ShieldCheck, ShoppingBag, Sparkles, Swords, Trophy, Users, Wind } from 'lucide-react';
 import { Link } from '../router';
 import { MediaFrame } from '../components/MediaFrame';
+import fortniteHeroImg from '../assets/images/hero_sonko_fortnite_action_1797230287701.jpg';
 import heroPreviewImg from '../assets/images/hero_sonko_courtyard_play_1795599933272.jpg';
 import entebbeImg from '../assets/images/world_entebbe_lakeshore_1795599934486.jpg';
 import ndereImg from '../assets/images/world_ndere_lanterns_1795599935013.jpg';
@@ -66,81 +67,184 @@ const HOW_TO_PLAY_STEPS = [
   },
 ];
 
+const BATTLE_PILLARS = [
+  {
+    icon: Compass,
+    title: '5 Living Arenas',
+    desc: 'From Kampala red murram to Entebbe lakeshore breezes and Ndere lantern nights.',
+  },
+  {
+    icon: Wind,
+    title: '3D Physics & Balance',
+    desc: 'Wind drift, slick rain puddles, and dynamic single-foot posture tilt recovery.',
+  },
+  {
+    icon: Swords,
+    title: 'Online 1v1 & 2v2 Duels',
+    desc: 'Instant 4-character room codes, live opponent sync, and global leaderboards.',
+  },
+  {
+    icon: Flame,
+    title: 'Unlockable Outfits & Stones',
+    desc: 'Earn Cowries to unlock Kitenge skins, carved soapstones, and custom House stencils.',
+  },
+];
+
 export function HomePage() {
   return (
     <div>
-      {/* 1. Hero Section */}
-      <section className="border-b border-[#FAF3E8]/10 bg-gradient-to-b from-[#2A150D] via-[#1F100B] to-[#1F100B]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-            {/* Hero Copy */}
-            <div className="lg:col-span-5 flex flex-col justify-center gap-6">
-              <div className="flex items-center gap-2 text-xs font-medium text-amber-300/95">
-                <span>Ugandan Courtyard Hopscotch</span>
-                <span aria-hidden="true" className="text-[#FAF3E8]/35">
-                  ·
+      {/* 1. Epic Fortnite-Style Action Hero Section */}
+      <section className="relative overflow-hidden border-b border-[#FAF3E8]/10 bg-gradient-to-b from-[#180A06] via-[#1E0F0A] to-[#140804] pt-8 sm:pt-12 pb-14 sm:pb-18">
+        
+        {/* Atmospheric ambient glows */}
+        <div aria-hidden="true" className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-amber-500/15 via-rose-500/10 to-transparent blur-3xl pointer-events-none" />
+        <div aria-hidden="true" className="absolute -left-32 top-32 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div aria-hidden="true" className="absolute -right-32 top-48 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          
+          {/* Top Kicker Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-6 border-b border-white/10 text-xs font-semibold">
+            <div className="flex items-center gap-2.5 text-amber-300">
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              <span className="uppercase tracking-widest font-bold">Chapter 1 · Season 1 · Red Earth Royale</span>
+            </div>
+            <div className="flex items-center gap-3 text-[#E5D3BE]/75">
+              <span>Instant In Browser</span>
+              <span aria-hidden="true" className="text-white/20">·</span>
+              <span>Solo &amp; Online 1v1</span>
+              <span aria-hidden="true" className="text-white/20">·</span>
+              <span>100% Free to Play</span>
+            </div>
+          </div>
+
+          {/* Hero Main Block */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center pt-8 sm:pt-10">
+            
+            {/* Left Column: Bold Action Typography & Primary CTAs */}
+            <div className="lg:col-span-6 flex flex-col gap-6">
+              <div className="flex flex-col gap-3">
+                <span className="text-xs sm:text-sm font-extrabold uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-amber-500">
+                  East Africa&apos;s Legendary Courtyard Game in 3D
                 </span>
-                <span>3D Browser &amp; PWA</span>
+                
+                <h1
+                  className="font-display font-extrabold tracking-tight text-[#FAF3E8] leading-[1.04]"
+                  style={{ fontSize: 'clamp(2.5rem, 5vw, 4.2rem)', textWrap: 'balance' }}
+                >
+                  DROP IN. <br />
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-200 to-[#FAF3E8]">
+                    TOSS THE STONE.
+                  </span> <br />
+                  CLAIM THE COURT.
+                </h1>
               </div>
 
-              <h1
-                className="font-display font-extrabold tracking-tight text-[#FAF3E8] leading-[1.08]"
-                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.4rem)', textWrap: 'balance' }}
-              >
-                Toss your stone, hold your balance, claim the court.
-              </h1>
-
-              <p className="text-base text-[#E5D3BE] leading-relaxed max-w-xl">
-                Sonko brings Uganda&apos;s beloved afternoon courtyard game into an interactive 3D world.
-                Draw chalk lines across red murram earth, toss your <em>Ejjinja</em> river stone, hop
-                through wind and rain puddles, and earn Cowries across five East African venues.
+              <p className="text-base sm:text-lg text-[#E5D3BE] leading-relaxed">
+                Step onto the sunlit murram earth in <strong>Sonko</strong> — where traditional Ugandan courtyard hopscotch meets high-octane 3D gameplay. Toss your <em>Ejjinja</em> river stone, balance on one foot through tropical crosswinds, hop over opponent territory, and claim permanent Houses across five living arenas.
               </p>
 
-              <div className="flex flex-wrap items-center gap-4 pt-1">
+              {/* High-Impact CTA Cluster */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 pt-2">
                 <Link
                   to="/play"
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] font-display font-extrabold text-base transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                  className="group relative inline-flex items-center justify-center gap-3 px-8 py-4 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-display font-black text-base sm:text-lg shadow-[0_10px_30px_-5px_rgba(245,158,11,0.5)] hover:shadow-[0_15px_35px_-5px_rgba(245,158,11,0.7)] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
                 >
-                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                  <span>Play Sonko</span>
+                  <Play className="w-5 h-5 fill-current transition-transform group-hover:scale-110" aria-hidden="true" />
+                  <span>PLAY SONKO NOW</span>
                 </Link>
 
                 <Link
                   to="/studio"
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg bg-[#2B160E] hover:bg-[#3A1E13] border border-[#FAF3E8]/18 text-[#FAF3E8] font-semibold text-sm transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[#FAF3E8] hover:text-amber-200 font-display font-bold text-sm sm:text-base transition-colors whitespace-nowrap"
                 >
+                  <Sparkles className="w-4 h-4 text-amber-300" aria-hidden="true" />
                   <span>Character Studio</span>
-                  <ArrowRight className="w-4 h-4 text-amber-300" aria-hidden="true" />
                 </Link>
 
                 <Link
                   to="/how-to-play"
-                  className="inline-flex items-center gap-1.5 px-3 py-3.5 text-[#E5D3BE] hover:text-amber-300 font-semibold text-sm transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-4 text-xs sm:text-sm font-semibold text-[#E5D3BE]/85 hover:text-amber-300 transition-colors whitespace-nowrap"
                 >
                   <span>How to Play</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#E5D3BE]/75 pt-2 border-t border-[#FAF3E8]/10">
-                <span>Free in Browser</span>
-                <span aria-hidden="true">·</span>
-                <span>5 Playable Venues</span>
-                <span aria-hidden="true">·</span>
-                <span>Solo, Local &amp; Online 1v1</span>
+              {/* Quick Trust Highlights */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#E5D3BE]/70 pt-2 border-t border-white/10">
+                <span className="flex items-center gap-1.5">
+                  <Gamepad2 className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                  <span>Full Keyboard &amp; Touch Controls</span>
+                </span>
+                <span aria-hidden="true" className="text-white/20">·</span>
+                <span>No Installs</span>
+                <span aria-hidden="true" className="text-white/20">·</span>
+                <span>Offline PWA Ready</span>
               </div>
             </div>
 
-            {/* Hero Preview Media */}
-            <div className="lg:col-span-7 flex flex-col justify-center">
-              <MediaFrame
-                src={heroPreviewImg}
-                alt="Players tossing a river stone onto a chalk 10-square Sonko hopscotch court on red murram earth in a Kampala compound"
-                aspectClass="aspect-video"
-                className="lg:h-full"
-                caption="Kampala Compound — 10-square chalk court with Ejjinja stone placement and Kitenge outfits"
-              />
+            {/* Right Column: High-Impact Action Key Art Media */}
+            <div className="lg:col-span-6 flex flex-col justify-center">
+              <div className="relative group rounded-2xl overflow-hidden border border-amber-400/35 shadow-[0_20px_50px_-15px_rgba(245,158,11,0.35)] bg-[#180A06]">
+                <MediaFrame
+                  src={fortniteHeroImg}
+                  alt="Epic 3D action render of stylized Ugandan hero leaping dynamically over a glowing chalk hopscotch court on sunlit red murram earth, tossing a polished river stone with light trail"
+                  aspectClass="aspect-video sm:aspect-[16/10]"
+                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+                />
+
+                {/* Corner Action Tag */}
+                <div className="absolute top-3.5 left-3.5 px-3 py-1.5 rounded-lg bg-[#140804]/90 border border-amber-400/40 backdrop-blur-md flex items-center gap-2 text-xs font-bold text-amber-200">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                  <span>Live 3D Courtyard Battle</span>
+                </div>
+
+                {/* Bottom Overlay Kicker */}
+                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 bg-gradient-to-t from-[#140804] via-[#140804]/80 to-transparent flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                      Kampala Courtyard Championship
+                    </div>
+                    <div className="text-xs sm:text-sm text-[#FAF3E8] font-medium">
+                      10-Square Murram Courts · Wind Physics · Real-Time 1v1
+                    </div>
+                  </div>
+
+                  <Link
+                    to="/play"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs transition-colors"
+                  >
+                    <span>Launch</span>
+                    <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
             </div>
+
           </div>
+
+          {/* Season Pillars / Game Highlights Bar (Fortnite Battle Pass / Arena Feature Strip) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-12 pt-8 border-t border-white/10">
+            {BATTLE_PILLARS.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] p-4 flex items-start gap-3.5 hover:border-amber-400/40 transition-colors"
+                >
+                  <div className="w-10 h-10 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0">
+                    <Icon className="w-5 h-5 text-amber-300" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display font-bold text-sm text-[#FAF3E8]">{item.title}</h3>
+                    <p className="text-xs text-[#E5D3BE]/75 mt-1 leading-relaxed">{item.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
         </div>
       </section>
 
