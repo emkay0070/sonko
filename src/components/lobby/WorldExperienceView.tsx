@@ -1,16 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Camera,
+  ChevronLeft,
+  ChevronRight,
   CloudRain,
   Compass,
+  Eye,
+  Footprints,
+  MapPin,
   Play,
   Sliders,
   SlidersHorizontal,
   Sparkles,
   Sun,
   Swords,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { Link } from '../../router';
 import {
@@ -22,9 +30,10 @@ import {
 } from '../../game/progression';
 import { PeriodPreset } from '../../game/settings';
 import { WeatherMode } from '../../game/types';
-import { WEATHER_MODE_OPTIONS } from '../../game/weather';
+import { WEATHER_MODE_OPTIONS, WEATHER_SPECS } from '../../game/weather';
+import { getWorldPlaceImage } from '../../game/worldMedia';
 import { CompoundCameraPreset } from '../UgandanCompoundViewport';
-import { HorizontalCarousel, SegmentedControl, UI_BORDER, UI_CONTROL, UI_TEXT } from '../ui';
+import { SegmentedControl, UI_BORDER, UI_CONTROL, UI_TEXT } from '../ui';
 import { CourtyardCarousel } from './CourtyardCarousel';
 
 import compoundBackdropImg from '../../assets/images/sonko_courtyard_backdrop_1794906695971.jpg';
@@ -34,17 +43,29 @@ import launchBackdropImg from '../../assets/images/sonko_launch_backdrop_1795889
 
 export type WorldSubView = 'COURTYARDS' | 'EXPLORE' | 'HERITAGE';
 
-interface HeritageCard {
+type ExploreTrayMode = 'none' | 'places' | 'atmosphere';
+
+interface HeritageEntry {
   id: string;
+  indexLabel: string;
+  shortTitle: string;
   kicker: string;
-  status: string;
+  basisLabel: string;
   title: string;
-  description: string;
+  lead: string;
+  adaptationNoteLabel: string;
+  adaptationNote: string;
   image: string;
+  imageCaption: string;
+  relatedPlaceId: WorldPlaceId;
+  relatedPlaceLabel: string;
   rulesLink?: boolean;
+  isUpcomingOrUnverified?: boolean;
 }
 
 interface WorldExperienceViewProps {
+  subView: WorldSubView;
+  onSubViewChange: (view: WorldSubView) => void;
   selectedPlace: WorldPlaceId;
   onSelectPlace: (place: WorldPlaceId) => void;
   selectedPeriod: PeriodPreset;
@@ -54,6 +75,8 @@ interface WorldExperienceViewProps {
   cameraPreset: CompoundCameraPreset;
   onSelectCamera: (cam: CompoundCameraPreset) => void;
   weatherLabel: string;
+  muted: boolean;
+  onToggleMute: () => void;
   progression: ProgressionData;
   studioAvailable: boolean;
   onOpenStudio: () => void;
@@ -70,50 +93,123 @@ const PERIOD_OPTIONS: Array<{ id: PeriodPreset; label: string }> = [
   { id: 'night', label: 'Night' },
 ];
 
-const QUICK_VISTAS: Array<{ id: CompoundCameraPreset; label: string }> = [
-  { id: 'lobby_world', label: 'Wide Yard' },
-  { id: 'courtyard', label: 'Court Focus' },
-  { id: 'gate_path', label: 'Gate Trail' },
-  { id: 'drone_vista', label: 'Drone Vista' },
+const SCENIC_VISTAS: Array<{ id: CompoundCameraPreset; label: string; note: string }> = [
+  { id: 'lobby_world', label: 'Wide Yard', note: 'Overview of compound & court' },
+  { id: 'courtyard', label: 'Court Focus', note: 'Packed murram & chalk grid' },
+  { id: 'veranda', label: 'Veranda', note: 'View from the shaded porch' },
+  { id: 'ground_low', label: 'Low Murram', note: 'Eye-level red earth angle' },
+  { id: 'gate_path', label: 'Gate Trail', note: 'Compound entrance & lane' },
+  { id: 'east_clearing', label: 'East Clearing', note: 'Surrounding trees & yard edge' },
+  { id: 'terraced_hills', label: 'Terraced Hills', note: 'Elevated Uganda hills horizon' },
+  { id: 'drone_vista', label: 'Drone Vista', note: 'High aerial look across the valley' },
 ];
 
-const HERITAGE_CARDS: HeritageCard[] = [
+const HERITAGE_ENTRIES: HeritageEntry[] = [
   {
-    id: 'ejjinja_craft',
-    kicker: 'Living Courtyard Game',
-    status: 'Playable Now',
-    title: 'Ejjinja & Hopscotch',
-    description:
-      'Sonko adapts East African stone-toss hopscotch onto a live 3D courtyard, pairing single-foot balance with House claims and river-stone precision.',
-    image: compoundBackdropImg,
+    id: 'sonko_tradition',
+    indexLabel: '01',
+    shortTitle: 'The Game of Sonko',
+    kicker: 'Playable Courtyard Practice · Digital Adaptation',
+    basisLabel: 'Living Inspiration',
+    title: 'The Game of Sonko',
+    lead:
+      'Drawn in white chalk on packed red laterite earth, courtyard hopscotch brings Ugandan schoolmates and neighborhood households together around steady aim, single-foot balance, and rhythmic turns.',
+    adaptationNoteLabel: 'In SONKO',
+    adaptationNote:
+      'SONKO adapts traditional square-by-square stone tossing and hopping onto a 3D court with physical throw arcs, wind drift, and 5-square or 10-square layouts.',
+    image: getWorldPlaceImage('primary_schoolyard'),
+    imageCaption: 'Primary Schoolyard — chalk squares beside brick classrooms and mango shade',
+    relatedPlaceId: 'primary_schoolyard',
+    relatedPlaceLabel: 'Primary Schoolyard',
     rulesLink: true,
   },
   {
-    id: 'murram_craft',
-    kicker: 'Visual & Tactile Craft',
-    status: '5 Playable Yards',
-    title: 'Murram, Chalk & Stencils',
-    description:
-      'Red-earth surfaces, hand-drawn chalk squares, and custom court stencils shape every compound from neighborhood schools to lakeside stages.',
+    id: 'ejjinja_stone',
+    indexLabel: '02',
+    shortTitle: 'Ejjinja (The Stone)',
+    kicker: 'Tactile Practice · Creative Stone Craft',
+    basisLabel: 'Traditional Object',
+    title: 'Ejjinja — The River Stone',
+    lead:
+      'Every turn begins with choosing a flat stone—Ejjinja—that can land cleanly inside a chalk box without bouncing or rolling over the line.',
+    adaptationNoteLabel: 'SONKO Interpretation',
+    adaptationNote:
+      'Players start with the classic Nile River Pebble and can unlock carved regional stones such as Kisii Soapstone, Entebbe Basalt, Cowrie-Inlaid Stone, and Royal Sunstone.',
     image: stoneEmblemImg,
+    imageCaption: 'Carved river-stone emblem paired with warm red murram soil',
+    relatedPlaceId: 'kampala_compound',
+    relatedPlaceLabel: 'Kampala Compound',
+    rulesLink: true,
   },
   {
-    id: 'kisenda_preview',
-    kicker: 'Future Traditional Mode',
-    status: 'Upcoming Season',
-    title: 'Kisenda — Preview Space',
-    description:
-      'A planned traditional East African mode reserved for upcoming Sonko seasons. Rules and playable courts are not yet active.',
+    id: 'murram_chalk',
+    indexLabel: '03',
+    shortTitle: 'Murram & Stencils',
+    kicker: 'Surface Craft · Environmental Physics',
+    basisLabel: 'Playable World',
+    title: 'Murram, Chalk & Court Stencils',
+    lead:
+      'The surface beneath the chalk shapes every match—from firm Kampala murram to damp rain puddles near market squares and soft shoreline sand near Lake Victoria.',
+    adaptationNoteLabel: 'Creative Stencils',
+    adaptationNote:
+      'SONKO pairs live ground physics with four decorative House stencil patterns (Sunburst, Royal Drums, Basket Weave, and Crested Crown) drawn inside claimed squares.',
+    image: compoundBackdropImg,
+    imageCaption: 'Hand-drawn chalk court across swept red-earth murram',
+    relatedPlaceId: 'trading_centre',
+    relatedPlaceLabel: 'Trading Centre',
+  },
+  {
+    id: 'house_ekizimbe',
+    indexLabel: '04',
+    shortTitle: 'Houses (Ekizimbe)',
+    kicker: 'Match Mastery · Digital Ruleset',
+    basisLabel: 'Gameplay Rule',
+    title: 'Claiming a House (Ekizimbe)',
+    lead:
+      'After clearing a full run from Square 1 to Home and back, a player turns away from the grid and tosses the stone blindly over one shoulder to claim a House.',
+    adaptationNoteLabel: 'Tactical Effect',
+    adaptationNote:
+      'In SONKO, owning an Ekizimbe lets you rest both feet on that square while opponents must leap cleanly over it—making stamina and lane spacing decisive in tight twilight rounds.',
     image: ndereWorldImg,
+    imageCaption: 'Evening court lines lit by compound lanterns at Ndere Festival',
+    relatedPlaceId: 'ndere_festival',
+    relatedPlaceLabel: 'Ndere Festival',
+    rulesLink: true,
   },
   {
-    id: 'cultural_archive',
-    kicker: 'Cultural Discovery',
-    status: 'In Development',
-    title: 'Regional Courtyard Notes',
-    description:
-      'Space reserved for verified regional field notes, courtyard traditions, and audio liner credits in future updates.',
+    id: 'ugandan_courtyards',
+    indexLabel: '05',
+    shortTitle: 'Five Courtyards',
+    kicker: 'Environmental Storytelling · Creative World',
+    basisLabel: 'Artistic Setting',
+    title: 'Five Ugandan Courtyards',
+    lead:
+      'SONKO connects five regional spaces—Kampala Compound, Primary Schoolyard, Entebbe Lakeside, Trading Centre, and Ndere Festival—each reflecting distinct daily light, foliage, and playing conditions.',
+    adaptationNoteLabel: 'Design Transparency',
+    adaptationNote:
+      'These environments are artistic 3D interpretations created for atmosphere and gameplay variety rather than exact architectural reconstructions of specific historical locations.',
+    image: getWorldPlaceImage('entebbe_lakeside'),
+    imageCaption: 'Entebbe Lakeside — golden shoreline breeze and cushioned sand',
+    relatedPlaceId: 'entebbe_lakeside',
+    relatedPlaceLabel: 'Entebbe Lakeside',
+  },
+  {
+    id: 'kisenda_archive',
+    indexLabel: '06',
+    shortTitle: 'Kisenda & Archive',
+    kicker: 'Upcoming Mode · Unverified Notes',
+    basisLabel: 'Future Research',
+    title: 'Kisenda & Regional Field Archive',
+    lead:
+      'Space is reserved here for Kisenda, a planned future East African traditional game mode, as well as verified regional histories, naming notes, and cultural credits.',
+    adaptationNoteLabel: 'Honest Status',
+    adaptationNote:
+      'Historical timelines, regional provenance claims, and Kisenda rulesets are not yet populated in this build and await verified cultural documentation.',
     image: launchBackdropImg,
+    imageCaption: 'Preview space reserved for upcoming cultural research and Kisenda',
+    relatedPlaceId: 'ndere_festival',
+    relatedPlaceLabel: 'Ndere Festival',
+    isUpcomingOrUnverified: true,
   },
 ];
 
@@ -124,6 +220,8 @@ function formatPeriodLabel(period: PeriodPreset): string {
 }
 
 export function WorldExperienceView({
+  subView,
+  onSubViewChange,
   selectedPlace,
   onSelectPlace,
   selectedPeriod,
@@ -133,6 +231,8 @@ export function WorldExperienceView({
   cameraPreset,
   onSelectCamera,
   weatherLabel,
+  muted,
+  onToggleMute,
   progression,
   studioAvailable,
   onOpenStudio,
@@ -140,8 +240,8 @@ export function WorldExperienceView({
   onExploreWorld,
   onPlayHere,
 }: WorldExperienceViewProps) {
-  const [subView, setSubView] = useState<WorldSubView>('COURTYARDS');
   const [heritageIndex, setHeritageIndex] = useState(0);
+  const [exploreTray, setExploreTray] = useState<ExploreTrayMode>('none');
 
   const activePlaceSpec = getPlaceSpec(selectedPlace);
   const activeVenueSpec = getVenueSpec(activePlaceSpec.venueId);
@@ -149,14 +249,66 @@ export function WorldExperienceView({
     () => WEATHER_MODE_OPTIONS.find((w) => w.id === selectedWeatherMode) ?? WEATHER_MODE_OPTIONS[0],
     [selectedWeatherMode]
   );
-  const activeHeritage = HERITAGE_CARDS[heritageIndex] ?? HERITAGE_CARDS[0];
+  const activeWeatherSummary = useMemo(() => {
+    if (selectedWeatherMode === 'random') {
+      return {
+        label: activeWeatherOpt.label,
+        description: activeWeatherOpt.hint,
+      };
+    }
+    if (selectedWeatherMode !== 'auto') {
+      return WEATHER_SPECS[selectedWeatherMode];
+    }
+    if (activePlaceSpec.venueId === 'entebbe_sand') return WEATHER_SPECS.breezy;
+    if (activePlaceSpec.venueId === 'jinja_rain') return WEATHER_SPECS.light_rain;
+    if (activePlaceSpec.venueId === 'ndere_night') return WEATHER_SPECS.misty_dew;
+    return WEATHER_SPECS.clear;
+  }, [selectedWeatherMode, activePlaceSpec.venueId, activeWeatherOpt.label, activeWeatherOpt.hint]);
+
+  const activeVista = useMemo(
+    () => SCENIC_VISTAS.find((v) => v.id === cameraPreset) ?? SCENIC_VISTAS[0],
+    [cameraPreset]
+  );
+
+  const activeHeritage = HERITAGE_ENTRIES[heritageIndex] ?? HERITAGE_ENTRIES[0];
+
+  const handleChangeSubView = (nextView: WorldSubView) => {
+    if (subView === 'EXPLORE' && nextView !== 'EXPLORE' && cameraPreset !== 'lobby_world') {
+      onSelectCamera('lobby_world');
+    }
+    if (nextView !== 'EXPLORE') {
+      setExploreTray('none');
+    }
+    onSubViewChange(nextView);
+  };
+
+  const handleToggleTray = (mode: Exclude<ExploreTrayMode, 'none'>) => {
+    setExploreTray((prev) => (prev === mode ? 'none' : mode));
+  };
+
+  const handlePreviewHeritagePlace = (placeId: WorldPlaceId) => {
+    onSelectPlace(placeId);
+    onSubViewChange('EXPLORE');
+    onSelectCamera('lobby_world');
+  };
+
+  const stepHeritage = (delta: number) => {
+    setHeritageIndex((prev) => {
+      const next = prev + delta;
+      if (next < 0) return HERITAGE_ENTRIES.length - 1;
+      if (next >= HERITAGE_ENTRIES.length) return 0;
+      return next;
+    });
+  };
 
   return (
     <div className="relative flex-1 flex flex-col justify-between overflow-hidden pointer-events-none">
-      {/* Subtle Feathered Edge Scrims — Keeps live 3D environment visible */}
+      {/* Subtle Feathered Edge Scrims — Keeps live 3D environment unobstructed, especially in Explore */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-36 -z-10"
+        className={`pointer-events-none fixed inset-x-0 top-0 -z-10 transition-opacity duration-300 ${
+          subView === 'EXPLORE' ? 'h-28 opacity-85' : 'h-36 opacity-100'
+        }`}
         style={{
           background:
             'linear-gradient(180deg, rgba(16,25,21,0.78) 0%, rgba(16,25,21,0.32) 60%, rgba(16,25,21,0) 100%)',
@@ -164,10 +316,14 @@ export function WorldExperienceView({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 h-[58vh] -z-10"
+        className={`pointer-events-none fixed inset-x-0 bottom-0 -z-10 transition-all duration-300 ${
+          subView === 'EXPLORE' ? 'h-[34vh]' : 'h-[58vh]'
+        }`}
         style={{
           background:
-            'linear-gradient(0deg, rgba(13,21,17,0.94) 0%, rgba(18,29,24,0.68) 55%, rgba(18,29,24,0) 100%)',
+            subView === 'EXPLORE'
+              ? 'linear-gradient(0deg, rgba(13,21,17,0.88) 0%, rgba(18,29,24,0.42) 55%, rgba(18,29,24,0) 100%)'
+              : 'linear-gradient(0deg, rgba(13,21,17,0.94) 0%, rgba(18,29,24,0.68) 55%, rgba(18,29,24,0) 100%)',
         }}
       />
 
@@ -192,7 +348,7 @@ export function WorldExperienceView({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setSubView(id)}
+                onClick={() => handleChangeSubView(id)}
                 className={`min-h-[36px] [@media(max-height:540px)]:min-h-[32px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-display font-bold tracking-wide inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${UI_CONTROL.focusRing} ${
                   active
                     ? 'bg-[#EFB342] text-[#18251F] shadow-sm'
@@ -216,7 +372,12 @@ export function WorldExperienceView({
       </div>
 
       {/* CENTER / LOWER STAGE CONTENT */}
-      <div className="flex-1 flex flex-col justify-end pb-2 [@media(max-height:540px)]:pb-1 min-h-0">
+      <div
+        className={`flex-1 flex flex-col pb-2 [@media(max-height:540px)]:pb-1 min-h-0 ${
+          subView === 'EXPLORE' ? 'justify-between pt-2 sm:pt-3' : 'justify-end'
+        }`}
+      >
+        {/* 1. COURTYARDS — DISCOVER (Phase 02B Carousel Preserved) */}
         {subView === 'COURTYARDS' && (
           <section aria-label="Discover Ugandan Courtyards" className="pointer-events-auto">
             <CourtyardCarousel
@@ -228,120 +389,109 @@ export function WorldExperienceView({
           </section>
         )}
 
+        {/* 2. EXPLORE — EXPERIENCE THE 3D ENVIRONMENT (Unobstructed Scenic HUD) */}
         {subView === 'EXPLORE' && (
-          <section
-            aria-label="Explore Courtyard & Live Atmosphere"
-            className="pointer-events-auto flex flex-col gap-2.5 [@media(max-height:540px)]:gap-1.5 px-4 sm:px-8 lg:px-12"
-          >
-            <div className="flex items-end justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#EFB342] text-shadow-world">
-                  Open World Roam · Live Environment
+          <>
+            {/* Upper-left minimal scenic atmosphere caption — center 3D scene stays wide open */}
+            <div className="px-4 sm:px-8 lg:px-12 flex items-start justify-between gap-4">
+              <div className="pointer-events-auto max-w-md rounded-2xl bg-[#121D18]/78 border border-[#F5ECDD]/12 px-4 py-3 [@media(max-height:540px)]:py-2 shadow-xl">
+                <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#EFB342]">
+                  {activePlaceSpec.region} · {activeVenueSpec.mechanicTag}
                 </p>
-                <h2 className="font-display font-extrabold text-xl sm:text-2xl [@media(max-height:540px)]:text-lg text-[#F5ECDD] tracking-tight leading-tight text-shadow-world truncate">
+                <h2 className="mt-0.5 font-display font-extrabold text-lg sm:text-xl [@media(max-height:540px)]:text-base text-[#F5ECDD] tracking-tight leading-tight">
                   {activePlaceSpec.name}
                 </h2>
+                <p className="mt-1 text-xs text-[#F5ECDD]/82 leading-snug [@media(max-height:540px)]:hidden">
+                  {activePlaceSpec.description}
+                </p>
+                <p className="mt-1.5 text-[11px] text-[#A7C29B] leading-snug">
+                  {formatPeriodLabel(selectedPeriod)} · {activeWeatherSummary.label} ({activeWeatherSummary.description})
+                </p>
               </div>
-              <span className="hidden md:inline text-xs text-[#F5ECDD]/78 text-shadow-world">
-                Swipe cards on mobile · Changes preview live in 3D
-              </span>
-            </div>
 
-            <div className="flex md:grid md:grid-cols-3 gap-3.5 overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar rounded-2xl border border-[#F5ECDD]/14 bg-[#121D18]/92 p-4 sm:p-5 [@media(max-height:540px)]:p-3 shadow-2xl">
-              {/* Panel 1: Open World Roam */}
-              <div className="w-[82vw] sm:w-[310px] md:w-auto shrink-0 snap-center rounded-xl bg-white/[0.04] border border-[#F5ECDD]/10 p-3.5 [@media(max-height:540px)]:p-2.5 flex flex-col justify-between gap-2.5">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342]">
-                      <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Open World Roam</span>
-                    </span>
-                    <span className="text-[11px] text-[#A7C29B]">{activePlaceSpec.tag}</span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 mb-2">
-                    {WORLD_PLACES.map((pl) => {
-                      const active = pl.id === selectedPlace;
-                      return (
-                        <button
-                          key={pl.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSelectPlace(pl.id)}
-                          className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
-                            active
-                              ? 'bg-[#EFB342] border-[#EFB342] text-[#18251F]'
-                              : 'bg-black/30 border-[#F5ECDD]/12 text-[#F5ECDD]/80 hover:text-[#F5ECDD]'
-                          }`}
-                        >
-                          {pl.shortName}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <p className="text-xs text-[#F5ECDD]/78 leading-snug [@media(max-height:540px)]:hidden">
-                    Walk the red-murram yard with WASD or touch stick, switch drone vistas, and inspect every corner of {activePlaceSpec.shortName}.
-                  </p>
-                </div>
-
+              {/* Compact Audio & Framing utilities on right side without blocking yard */}
+              <div className="pointer-events-auto hidden md:flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={onExploreWorld}
-                  className={`w-full min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-2 ${UI_CONTROL.primaryPlay}`}
+                  onClick={onToggleMute}
+                  title="Toggles game sound effects (ambient nature loops are not yet added)"
+                  className={`min-h-[36px] px-3 py-1.5 rounded-xl bg-[#121D18]/85 border border-[#F5ECDD]/14 text-xs font-semibold text-[#F5ECDD]/88 hover:text-[#F5ECDD] hover:border-[#F5ECDD]/30 inline-flex items-center gap-1.5 transition-colors cursor-pointer ${UI_CONTROL.focusRing}`}
                 >
-                  <Compass className="w-4 h-4" aria-hidden="true" />
-                  <span>Explore Courtyard</span>
+                  {muted ? (
+                    <VolumeX className="w-3.5 h-3.5 text-[#B96D47]" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-[#A7C29B]" aria-hidden="true" />
+                  )}
+                  <span>{muted ? 'Audio Muted' : 'SFX On · No Ambient Loop'}</span>
                 </button>
               </div>
+            </div>
 
-              {/* Panel 2: Daylight & Weather Preview */}
-              <div className="w-[82vw] sm:w-[310px] md:w-auto shrink-0 snap-center rounded-xl bg-white/[0.04] border border-[#F5ECDD]/10 p-3.5 [@media(max-height:540px)]:p-2.5 flex flex-col justify-between gap-2.5">
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342]">
-                      <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Daylight &amp; Sky</span>
-                    </span>
-                    {(selectedPeriod !== 'auto' || selectedWeatherMode !== 'auto') && (
+            {/* Lower-edge slim scenic dock — toggles keep 3D environment visible */}
+            <section
+              aria-label="Scenic Viewpoints and Courtyard Atmosphere"
+              className="pointer-events-auto px-4 sm:px-8 lg:px-12 flex flex-col gap-2"
+            >
+              {/* Expandable slim drawer (Courtyard Switcher OR Time/Weather) */}
+              {exploreTray === 'places' && (
+                <div
+                  role="region"
+                  aria-label="Switch Courtyard"
+                  className="rounded-xl bg-[#121D18]/92 border border-[#F5ECDD]/14 px-3.5 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar shadow-xl"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342] whitespace-nowrap shrink-0 pr-1">
+                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Courtyards</span>
+                  </span>
+                  {WORLD_PLACES.map((pl) => {
+                    const active = pl.id === selectedPlace;
+                    return (
                       <button
+                        key={pl.id}
                         type="button"
-                        onClick={() => {
-                          onSelectPeriod('auto');
-                          onSelectWeatherMode('auto');
-                        }}
-                        className="text-[11px] font-semibold text-[#EFB342] hover:underline cursor-pointer"
+                        aria-pressed={active}
+                        onClick={() => onSelectPlace(pl.id)}
+                        className={`min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
+                          active
+                            ? 'bg-[#EFB342] border-[#EFB342] text-[#18251F]'
+                            : 'bg-black/30 border-[#F5ECDD]/14 text-[#F5ECDD]/85 hover:text-[#F5ECDD] hover:border-[#F5ECDD]/30'
+                        }`}
                       >
-                        Reset Auto
+                        {pl.shortName}
                       </button>
-                    )}
+                    );
+                  })}
+                </div>
+              )}
+
+              {exploreTray === 'atmosphere' && (
+                <div
+                  role="region"
+                  aria-label="Time of Day and Weather Preview"
+                  className="rounded-xl bg-[#121D18]/92 border border-[#F5ECDD]/14 px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shadow-xl"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342] shrink-0">
+                      <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Daylight</span>
+                    </span>
+                    <SegmentedControl
+                      options={PERIOD_OPTIONS}
+                      value={selectedPeriod}
+                      onChange={onSelectPeriod}
+                      ariaLabel="Time of Day"
+                      variant="light"
+                      size="sm"
+                      containerClassName="grid-cols-5"
+                      buttonClassName="px-2 text-[11px]"
+                    />
                   </div>
 
-                  <SegmentedControl
-                    options={PERIOD_OPTIONS}
-                    value={selectedPeriod}
-                    onChange={onSelectPeriod}
-                    ariaLabel="Time of Day"
-                    variant="light"
-                    size="sm"
-                    containerClassName="grid-cols-3 sm:grid-cols-5"
-                    buttonClassName="px-1 text-[11px]"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-sky-300">
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 shrink-0">
                       <CloudRain className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Weather</span>
                     </span>
-                    <span className="text-[#F5ECDD]/70 truncate">{activeWeatherOpt.hint}</span>
-                  </div>
-                  <div
-                    role="group"
-                    aria-label="Courtyard Weather"
-                    className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
-                  >
                     {WEATHER_MODE_OPTIONS.map((opt) => {
                       const active = selectedWeatherMode === opt.id;
                       return (
@@ -351,182 +501,273 @@ export function WorldExperienceView({
                           title={opt.hint}
                           aria-pressed={active}
                           onClick={() => onSelectWeatherMode(opt.id)}
-                          className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
+                          className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
                             active
                               ? 'bg-sky-300 border-sky-200 text-[#071520]'
-                              : 'bg-black/30 border-[#F5ECDD]/12 text-[#F5ECDD]/80 hover:text-[#F5ECDD]'
+                              : 'bg-black/30 border-[#F5ECDD]/14 text-[#F5ECDD]/82 hover:text-[#F5ECDD]'
                           }`}
                         >
                           {opt.label}
                         </button>
                       );
                     })}
+                    {(selectedPeriod !== 'auto' || selectedWeatherMode !== 'auto') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectPeriod('auto');
+                          onSelectWeatherMode('auto');
+                        }}
+                        className={`px-2.5 py-1 text-[11px] font-semibold text-[#EFB342] hover:underline whitespace-nowrap shrink-0 cursor-pointer ${UI_CONTROL.focusRing}`}
+                      >
+                        Reset Auto
+                      </button>
+                    )}
                   </div>
                 </div>
-              </div>
+              )}
 
-              {/* Panel 3: Camera Vistas, Advanced Tools & Creator Studio */}
-              <div className="w-[82vw] sm:w-[310px] md:w-auto shrink-0 snap-center rounded-xl bg-white/[0.04] border border-[#F5ECDD]/10 p-3.5 [@media(max-height:540px)]:p-2.5 flex flex-col justify-between gap-2.5">
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342]">
-                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Camera Vistas</span>
-                    </span>
-                    <span className="text-[11px] text-[#F5ECDD]/70">Live 3D</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {QUICK_VISTAS.map((vista) => {
-                      const active = cameraPreset === vista.id;
-                      return (
-                        <button
-                          key={vista.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => onSelectCamera(vista.id)}
-                          className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-semibold truncate transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
-                            active
-                              ? 'bg-[#EFB342]/18 border-[#EFB342] text-[#F5ECDD]'
-                              : 'bg-black/30 border-[#F5ECDD]/12 text-[#F5ECDD]/80 hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          {vista.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+              {/* Primary slim scenic strip: Camera Vistas + Quick Toggles */}
+              <div className="rounded-2xl bg-[#121D18]/88 border border-[#F5ECDD]/14 px-3 py-2 [@media(max-height:540px)]:py-1.5 flex items-center justify-between gap-2 shadow-xl">
+                <div
+                  role="group"
+                  aria-label="Scenic Camera Presets"
+                  className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0"
+                >
+                  <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342] whitespace-nowrap shrink-0">
+                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Vistas</span>
+                  </span>
+                  {SCENIC_VISTAS.map((vista) => {
+                    const active = cameraPreset === vista.id;
+                    return (
+                      <button
+                        key={vista.id}
+                        type="button"
+                        title={vista.note}
+                        aria-pressed={active}
+                        onClick={() => onSelectCamera(vista.id)}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
+                          active
+                            ? 'bg-[#EFB342]/20 border-[#EFB342] text-[#F5ECDD]'
+                            : 'bg-black/25 border-[#F5ECDD]/12 text-[#F5ECDD]/80 hover:text-[#F5ECDD] hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        {vista.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Compact secondary toggles */}
+                <div className="flex items-center gap-1.5 shrink-0 border-l border-[#F5ECDD]/12 pl-2">
+                  <button
+                    type="button"
+                    aria-expanded={exploreTray === 'places'}
+                    onClick={() => handleToggleTray('places')}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${UI_CONTROL.focusRing} ${
+                      exploreTray === 'places'
+                        ? 'bg-[#EFB342] border-[#EFB342] text-[#18251F]'
+                        : 'bg-white/[0.05] border-[#F5ECDD]/14 text-[#F5ECDD]/88 hover:bg-white/[0.1]'
+                    }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden md:inline">Switch Yard</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-expanded={exploreTray === 'atmosphere'}
+                    onClick={() => handleToggleTray('atmosphere')}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${UI_CONTROL.focusRing} ${
+                      exploreTray === 'atmosphere'
+                        ? 'bg-[#EFB342] border-[#EFB342] text-[#18251F]'
+                        : 'bg-white/[0.05] border-[#F5ECDD]/14 text-[#F5ECDD]/88 hover:bg-white/[0.1]'
+                    }`}
+                  >
+                    <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden md:inline">Sky &amp; Weather</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={onOpenAdvancedTools}
-                    className={`flex-1 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${UI_CONTROL.secondaryAction}`}
+                    title="Framing & Character Poses"
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${UI_CONTROL.secondaryAction}`}
                   >
                     <Sliders className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
-                    <span>Framing &amp; Poses</span>
+                    <span className="hidden lg:inline">Framing</span>
                   </button>
 
                   {studioAvailable && (
                     <button
                       type="button"
                       onClick={onOpenStudio}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-xl border ${UI_BORDER.activeSoft} text-xs font-semibold text-[#EFB342] inline-flex items-center gap-1.5 whitespace-nowrap ${UI_CONTROL.secondaryAction}`}
+                      className={`min-h-[32px] px-2.5 py-1 rounded-lg border ${UI_BORDER.activeSoft} text-xs font-semibold text-[#EFB342] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${UI_CONTROL.secondaryAction}`}
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Studio</span>
+                      <span className="hidden lg:inline">Studio</span>
                     </button>
                   )}
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </>
         )}
 
+        {/* 3. HERITAGE — EDITORIAL CULTURAL DISCOVERY SPREAD */}
         {subView === 'HERITAGE' && (
           <section
-            aria-label="Cultural Heritage & Future Discovery"
-            className="pointer-events-auto flex flex-col gap-2 [@media(max-height:540px)]:gap-1"
+            aria-label="Cultural Heritage & Courtyard Stories"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                stepHeritage(1);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                stepHeritage(-1);
+              }
+            }}
+            className="pointer-events-auto px-4 sm:px-8 lg:px-12 flex flex-col gap-2.5 [@media(max-height:540px)]:gap-1.5 min-h-0"
           >
-            <div className="px-4 sm:px-8 lg:px-12 flex items-end justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#EFB342] text-shadow-world">
-                  Cultural Context · {activeHeritage.status}
-                </p>
-                <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-3xl [@media(max-height:540px)]:text-lg text-[#F5ECDD] tracking-tight leading-tight text-shadow-world truncate">
-                  Courtyard Roots &amp; Upcoming Traditions
-                </h2>
+            {/* Chapter index rail — editorial index rather than a card carousel */}
+            <div className="flex items-center justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="Heritage Chapters"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0"
+              >
+                {HERITAGE_ENTRIES.map((entry, idx) => {
+                  const active = idx === heritageIndex;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setHeritageIndex(idx)}
+                      className={`min-h-[34px] [@media(max-height:540px)]:min-h-[30px] px-3 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${UI_CONTROL.focusRing} ${
+                        active
+                          ? 'bg-[#EFB342]/18 border-[#EFB342] text-[#F5ECDD]'
+                          : 'bg-[#121D18]/80 border-[#F5ECDD]/12 text-[#F5ECDD]/72 hover:text-[#F5ECDD] hover:border-[#F5ECDD]/28'
+                      }`}
+                    >
+                      <span className={`${UI_TEXT.monoNum} text-[11px] font-bold text-[#EFB342]`}>
+                        {entry.indexLabel}
+                      </span>
+                      <span>{entry.shortTitle}</span>
+                    </button>
+                  );
+                })}
               </div>
-              <span className="hidden md:inline text-xs text-[#F5ECDD]/78 text-shadow-world">
-                Swipe, drag, or use ← → keys
+
+              <span className={`hidden lg:inline text-xs text-[#F5ECDD]/70 shrink-0 ${UI_TEXT.monoNum}`}>
+                Use ← → keys or select a chapter
               </span>
             </div>
 
-            <HorizontalCarousel
-              ariaLabel="Heritage Discovery"
-              itemCount={HERITAGE_CARDS.length}
-              activeIndex={heritageIndex}
-              itemLabels={HERITAGE_CARDS.map((h) => h.title)}
-              onActiveIndexChange={setHeritageIndex}
-            >
-              {HERITAGE_CARDS.map((card, idx) => {
-                const isSelected = idx === heritageIndex;
-                return (
-                  <div
-                    key={card.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    onClick={() => setHeritageIndex(idx)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setHeritageIndex(idx);
-                      }
-                    }}
-                    className={`group relative snap-center shrink-0 w-[276px] sm:w-[332px] lg:w-[368px] h-[226px] sm:h-[272px] lg:h-[298px] [@media(max-height:540px)]:w-[258px] [@media(max-height:540px)]:h-[168px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
-                      isSelected
-                        ? 'border-[#EFB342] ring-1 ring-[#EFB342]/70 shadow-[0_20px_40px_-12px_rgba(239,179,66,0.4)] -translate-y-1.5 scale-[1.02]'
-                        : 'border-[#F5ECDD]/16 opacity-80 scale-[0.98] hover:opacity-100 hover:border-[#F5ECDD]/35'
-                    }`}
-                  >
-                    <div className="absolute inset-0 bg-gradient-to-br from-[#23362D] to-[#141E19]">
-                      <img
-                        src={card.image}
-                        alt={card.title}
-                        loading={idx < 3 ? 'eager' : 'lazy'}
-                        referrerPolicy="no-referrer"
-                        draggable={false}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-                      />
-                    </div>
+            {/* Editorial two-column spread */}
+            <article className="rounded-2xl bg-[#121D18]/94 border border-[#F5ECDD]/14 shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
+              {/* Left Visual Plate */}
+              <div className="relative md:col-span-5 h-36 sm:h-44 md:h-[268px] [@media(max-height:540px)]:hidden bg-[#16231D]">
+                <img
+                  src={activeHeritage.image}
+                  alt={activeHeritage.title}
+                  draggable={false}
+                  className="w-full h-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#0E1713] via-[#0E1713]/35 to-transparent"
+                />
+                <div className="absolute bottom-3 left-4 right-4 flex flex-col gap-0.5">
+                  <span className={`text-[11px] font-bold uppercase tracking-[0.14em] text-[#EFB342] ${UI_TEXT.monoNum}`}>
+                    Chapter {activeHeritage.indexLabel} · {activeHeritage.basisLabel}
+                  </span>
+                  <p className="text-xs text-[#F5ECDD]/88 leading-snug line-clamp-2">
+                    {activeHeritage.imageCaption}
+                  </p>
+                </div>
+              </div>
 
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-[#0D1612] via-[#121D18]/65 to-black/20"
-                    />
+              {/* Right Editorial Story Column */}
+              <div className="md:col-span-7 p-4 sm:p-6 [@media(max-height:540px)]:p-3.5 flex flex-col justify-between gap-3">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#EFB342]">
+                      {activeHeritage.kicker}
+                    </span>
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        activeHeritage.isUpcomingOrUnverified ? 'text-amber-300/90' : 'text-[#A7C29B]'
+                      }`}
+                    >
+                      {activeHeritage.basisLabel}
+                    </span>
+                  </div>
 
-                    <div className="absolute top-3 left-3.5 right-3.5 flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#EFB342] text-shadow-world truncate">
-                        {card.kicker}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#A7C29B] text-shadow-world shrink-0">
-                        {card.status}
-                      </span>
-                    </div>
+                  <h2 className="font-display font-extrabold text-xl sm:text-2xl [@media(max-height:540px)]:text-lg text-[#F5ECDD] tracking-tight leading-tight">
+                    {activeHeritage.title}
+                  </h2>
 
-                    <div className="relative z-10 p-4 sm:p-5 [@media(max-height:540px)]:p-3.5 flex flex-col gap-1.5">
-                      <h3 className="font-display font-extrabold text-lg sm:text-xl [@media(max-height:540px)]:text-base text-[#F5ECDD] leading-tight">
-                        {card.title}
-                      </h3>
-                      <p className="text-xs text-[#F5ECDD]/82 leading-snug line-clamp-3 [@media(max-height:540px)]:line-clamp-2">
-                        {card.description}
-                      </p>
-                      {card.rulesLink && isSelected && (
-                        <div className="pt-1">
-                          <Link
-                            to="/how-to-play"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#EFB342] hover:text-[#F3BE58]"
-                          >
-                            <span>Read Gameplay Rules</span>
-                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                          </Link>
-                        </div>
-                      )}
-                    </div>
+                  <p className="text-xs sm:text-sm text-[#F5ECDD]/88 leading-relaxed [@media(max-height:540px)]:line-clamp-2">
+                    {activeHeritage.lead}
+                  </p>
 
-                    {isSelected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[3px] bg-[#EFB342]"
-                      />
+                  <div className="pt-2 border-t border-[#F5ECDD]/10">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#A7C29B] mb-0.5">
+                      {activeHeritage.adaptationNoteLabel}
+                    </p>
+                    <p className="text-xs text-[#F5ECDD]/78 leading-relaxed [@media(max-height:540px)]:line-clamp-2">
+                      {activeHeritage.adaptationNote}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Contextual Links grounded in existing places & gameplay guide */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewHeritagePlace(activeHeritage.relatedPlaceId)}
+                      className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${UI_CONTROL.secondaryAction}`}
+                    >
+                      <Compass className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
+                      <span>Preview {activeHeritage.relatedPlaceLabel} in 3D</span>
+                    </button>
+
+                    {activeHeritage.rulesLink && (
+                      <Link
+                        to="/how-to-play"
+                        className={`min-h-[34px] px-3 py-1.5 rounded-lg border border-[#F5ECDD]/14 text-xs font-semibold text-[#EFB342] hover:bg-white/[0.06] inline-flex items-center gap-1.5 transition-colors ${UI_CONTROL.focusRing}`}
+                      >
+                        <span>How to Play</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
                     )}
                   </div>
-                );
-              })}
-            </HorizontalCarousel>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Previous heritage chapter"
+                      onClick={() => stepHeritage(-1)}
+                      className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer ${UI_CONTROL.secondaryAction}`}
+                    >
+                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next heritage chapter"
+                      onClick={() => stepHeritage(1)}
+                      className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer ${UI_CONTROL.secondaryAction}`}
+                    >
+                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </article>
           </section>
         )}
       </div>
@@ -534,50 +775,107 @@ export function WorldExperienceView({
       {/* CONTEXTUAL WORLD ACTION BAR */}
       <div className="pointer-events-auto px-4 sm:px-8 lg:px-12 pb-[max(4.4rem,calc(env(safe-area-inset-bottom)+3.8rem))] md:pb-4 [@media(max-height:540px)]:pb-[max(3.6rem,env(safe-area-inset-bottom))] md:[@media(max-height:540px)]:pb-2">
         <div className="rounded-2xl bg-[#121D18]/94 border border-[#F5ECDD]/14 px-3.5 sm:px-5 py-2.5 [@media(max-height:540px)]:py-2 flex items-center justify-between gap-3 shadow-2xl">
-          {/* Left: Active Courtyard Summary */}
+          {/* Left: Context Summary */}
           <div className="min-w-0 flex items-center gap-3">
             <div className="hidden sm:flex w-9 h-9 [@media(max-height:540px)]:w-8 [@media(max-height:540px)]:h-8 rounded-xl bg-[#EFB342]/15 border border-[#EFB342]/35 items-center justify-center text-[#EFB342] shrink-0">
               {subView === 'HERITAGE' ? (
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
+              ) : subView === 'EXPLORE' ? (
+                <Eye className="w-4 h-4" aria-hidden="true" />
               ) : (
                 <Compass className="w-4 h-4" aria-hidden="true" />
               )}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-display font-bold text-[#F5ECDD] truncate">
-                <span className="truncate">{activePlaceSpec.name}</span>
-                <span aria-hidden="true" className="text-[#F5ECDD]/30">
-                  ·
-                </span>
-                <span className="text-[#EFB342] truncate">{activePlaceSpec.region}</span>
-              </div>
-              <div className={`text-[11px] text-[#F5ECDD]/78 truncate ${UI_TEXT.monoNum}`}>
-                {activePlaceSpec.tag} · {activeVenueSpec.cowrieMultiplier.toFixed(1)}x Cowries ·{' '}
-                {formatPeriodLabel(selectedPeriod)} · {activeWeatherOpt.label}
-              </div>
+              {subView === 'HERITAGE' ? (
+                <>
+                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-display font-bold text-[#F5ECDD] truncate">
+                    <span className="truncate">{activeHeritage.title}</span>
+                    <span aria-hidden="true" className="text-[#F5ECDD]/30">
+                      ·
+                    </span>
+                    <span className="text-[#EFB342] truncate">{activeHeritage.basisLabel}</span>
+                  </div>
+                  <div className={`text-[11px] text-[#F5ECDD]/78 truncate ${UI_TEXT.monoNum}`}>
+                    Chapter {activeHeritage.indexLabel} / 06 · Active Yard: {activePlaceSpec.shortName}
+                  </div>
+                </>
+              ) : subView === 'EXPLORE' ? (
+                <>
+                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-display font-bold text-[#F5ECDD] truncate">
+                    <span className="truncate">{activePlaceSpec.name}</span>
+                    <span aria-hidden="true" className="text-[#F5ECDD]/30">
+                      ·
+                    </span>
+                    <span className="text-[#EFB342] truncate">{activeVista.label}</span>
+                  </div>
+                  <div className={`text-[11px] text-[#F5ECDD]/78 truncate ${UI_TEXT.monoNum}`}>
+                    {activePlaceSpec.tag} · {formatPeriodLabel(selectedPeriod)} · {activeWeatherOpt.label}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-display font-bold text-[#F5ECDD] truncate">
+                    <span className="truncate">{activePlaceSpec.name}</span>
+                    <span aria-hidden="true" className="text-[#F5ECDD]/30">
+                      ·
+                    </span>
+                    <span className="text-[#EFB342] truncate">{activePlaceSpec.region}</span>
+                  </div>
+                  <div className={`text-[11px] text-[#F5ECDD]/78 truncate ${UI_TEXT.monoNum}`}>
+                    {activePlaceSpec.tag} · {activeVenueSpec.cowrieMultiplier.toFixed(1)}x Cowries ·{' '}
+                    {formatPeriodLabel(selectedPeriod)} · {activeWeatherOpt.label}
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Right: Explore Courtyard + Play Here */}
+          {/* Right: Contextual World Navigation & Play Transition */}
           <div className="flex items-center gap-2 shrink-0">
-            {subView === 'HERITAGE' ? (
+            {subView === 'COURTYARDS' && (
               <button
                 type="button"
-                onClick={() => setSubView('COURTYARDS')}
-                className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-3 sm:px-4 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${UI_CONTROL.secondaryAction}`}
-              >
-                <Compass className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
-                <span>Courtyards</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onExploreWorld}
+                onClick={() => handleChangeSubView('EXPLORE')}
                 className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-3 sm:px-4 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${UI_CONTROL.secondaryAction}`}
               >
                 <Compass className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
                 <span className="hidden sm:inline">Explore Courtyard</span>
                 <span className="sm:hidden">Explore</span>
+              </button>
+            )}
+
+            {subView === 'EXPLORE' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleChangeSubView('COURTYARDS')}
+                  className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-3 sm:px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${UI_CONTROL.secondaryAction}`}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
+                  <span className="hidden sm:inline">Return to Courtyards</span>
+                  <span className="sm:hidden">Courtyards</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onExploreWorld}
+                  className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-3 sm:px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${UI_CONTROL.secondaryAction}`}
+                >
+                  <Footprints className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
+                  <span className="hidden md:inline">Walk &amp; Drone Roam</span>
+                  <span className="md:hidden">Roam</span>
+                </button>
+              </>
+            )}
+
+            {subView === 'HERITAGE' && (
+              <button
+                type="button"
+                onClick={() => handleChangeSubView('COURTYARDS')}
+                className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-3 sm:px-4 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${UI_CONTROL.secondaryAction}`}
+              >
+                <Compass className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
+                <span>Courtyards</span>
               </button>
             )}
 

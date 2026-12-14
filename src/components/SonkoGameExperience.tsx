@@ -44,11 +44,16 @@ import { LobbyHomeOverlay } from './lobby/LobbyHomeOverlay';
 import { LobbySectionDrawer } from './lobby/LobbySectionDrawer';
 import { LobbyTabId, LobbyTopBar } from './lobby/LobbyTopBar';
 import {
+  CompeteExperienceView,
+  CompetePillarId,
+  CompeteViewState,
+} from './lobby/CompeteExperienceView';
+import {
   getExperienceIdForMode,
   PlayExperienceId,
   PlayExperienceView,
 } from './lobby/PlayExperienceView';
-import { WorldExperienceView } from './lobby/WorldExperienceView';
+import { WorldExperienceView, WorldSubView } from './lobby/WorldExperienceView';
 import { OfflineIndicator } from './OfflineIndicator';
 import { OnlineLobbyModal } from './OnlineLobbyModal';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -342,6 +347,9 @@ export function SonkoGameExperience() {
   const [lobbyTab, setLobbyTab] = useState<LobbyTabId>('HOME');
   const lobbyTabRef = useRef<LobbyTabId>('HOME');
   lobbyTabRef.current = lobbyTab;
+  const [worldSubView, setWorldSubView] = useState<WorldSubView>('COURTYARDS');
+  const [competeViewState, setCompeteViewState] = useState<CompeteViewState>('HUB');
+  const [competePillarId, setCompetePillarId] = useState<CompetePillarId>('ARENA');
   const [characterPose, setCharacterPose] = useState<CharacterViewportPose>('idle');
   const [characterSpeech, setCharacterSpeech] = useState<SpeechState>('silent');
   const [matchCamera, setMatchCamera] = useState<CompoundCameraPreset>('lobby_home');
@@ -1827,6 +1835,8 @@ export function SonkoGameExperience() {
             />
           ) : lobbyTab === 'WORLD' ? (
             <WorldExperienceView
+              subView={worldSubView}
+              onSubViewChange={setWorldSubView}
               selectedPlace={selectedPlace}
               onSelectPlace={handleSelectPlace}
               selectedPeriod={selectedPeriod}
@@ -1839,6 +1849,8 @@ export function SonkoGameExperience() {
                 compoundRef.current?.setCameraPreset(cam);
               }}
               weatherLabel={hud.weatherLabel}
+              muted={muted}
+              onToggleMute={toggleMute}
               progression={progression}
               studioAvailable={studioAvailable}
               onOpenStudio={() => compoundRef.current?.openCreatorStudio()}
@@ -1849,6 +1861,38 @@ export function SonkoGameExperience() {
                 compoundRef.current?.setCameraPreset('gate_path');
               }}
               onPlayHere={() => handleSelectLobbyTab('PLAY')}
+            />
+          ) : lobbyTab === 'COMPETE' ? (
+            <CompeteExperienceView
+              viewState={competeViewState}
+              onViewStateChange={setCompeteViewState}
+              selectedPillarId={competePillarId}
+              onSelectPillarId={setCompetePillarId}
+              progression={progression}
+              playerName={onlineName}
+              onPlayerNameChange={handlePlayerNameChange}
+              leaderboardPlayerId={leaderboardPlayerId}
+              selectedPlace={selectedPlace}
+              selectedMode={selectedMode}
+              isOnline={isOnline}
+              weatherLabel={hud.weatherLabel}
+              missionRerollAvailable={missionRerollAvailable}
+              rerollLoading={rerollLoading}
+              rerollMessage={rerollMessage}
+              bonusChestAvailable={bonusChestAvailable}
+              onRerollDailyMission={handleRerollDailyMission}
+              onOpenOnlineLobby={handleOpenOnlineLobby}
+              onOpenTourModal={() => setTourOpen(true)}
+              onOpenAchievementsModal={() => setAchievementsOpen(true)}
+              onOpenDailyStreakModal={() => setDailyStreakOpen(true)}
+              onStartCompetitiveTrial={() => {
+                handleSelectMode('VS_BOT');
+                setSelectedDifficulty((prev) =>
+                  prev === 'EASY' || prev === 'NORMAL' ? 'HARD' : prev
+                );
+                handleSelectLobbyTab('PLAY');
+              }}
+              onGoToPlay={() => handleSelectLobbyTab('PLAY')}
             />
           ) : (
             <LobbySectionDrawer
