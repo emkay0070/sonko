@@ -13,7 +13,6 @@ import {
   MapPin,
   Play,
   Sliders,
-  SlidersHorizontal,
   Sparkles,
   Sun,
   Swords,
@@ -78,8 +77,6 @@ interface WorldExperienceViewProps {
   muted: boolean;
   onToggleMute: () => void;
   progression: ProgressionData;
-  studioAvailable: boolean;
-  onOpenStudio: () => void;
   onOpenAdvancedTools: () => void;
   onExploreWorld: () => void;
   onPlayHere: () => void;
@@ -234,8 +231,6 @@ export function WorldExperienceView({
   muted,
   onToggleMute,
   progression,
-  studioAvailable,
-  onOpenStudio,
   onOpenAdvancedTools,
   onExploreWorld,
   onPlayHere,
@@ -592,23 +587,12 @@ export function WorldExperienceView({
                   <button
                     type="button"
                     onClick={onOpenAdvancedTools}
-                    title="Framing & Character Poses"
+                    title="Courtyard Camera Framing"
                     className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${UI_CONTROL.secondaryAction}`}
                   >
                     <Sliders className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
                     <span className="hidden lg:inline">Framing</span>
                   </button>
-
-                  {studioAvailable && (
-                    <button
-                      type="button"
-                      onClick={onOpenStudio}
-                      className={`min-h-[32px] px-2.5 py-1 rounded-lg border ${UI_BORDER.activeSoft} text-xs font-semibold text-[#EFB342] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${UI_CONTROL.secondaryAction}`}
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span className="hidden lg:inline">Studio</span>
-                    </button>
-                  )}
                 </div>
               </div>
             </section>

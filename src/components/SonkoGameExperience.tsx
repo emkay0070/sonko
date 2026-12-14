@@ -41,7 +41,6 @@ import {
   JustClaimedDailyInfo,
 } from './DailyStreakModal';
 import { LobbyHomeOverlay } from './lobby/LobbyHomeOverlay';
-import { LobbySectionDrawer } from './lobby/LobbySectionDrawer';
 import { LobbyTabId, LobbyTopBar } from './lobby/LobbyTopBar';
 import {
   CompeteExperienceView,
@@ -53,6 +52,11 @@ import {
   PlayExperienceId,
   PlayExperienceView,
 } from './lobby/PlayExperienceView';
+import {
+  SocialExperienceView,
+  SocialSubView,
+  triggerCompanionSocialReaction,
+} from './lobby/SocialExperienceView';
 import { WorldExperienceView, WorldSubView } from './lobby/WorldExperienceView';
 import { OfflineIndicator } from './OfflineIndicator';
 import { OnlineLobbyModal } from './OnlineLobbyModal';
@@ -258,7 +262,22 @@ const ALL_INSPECT_CAMERAS: Array<{ id: CompoundCameraPreset; label: string }> = 
   { id: 'overhead', label: 'Overhead' },
 ];
 
-function getCameraPresetForLobbyTab(tab: LobbyTabId): CompoundCameraPreset {
+function getCameraPresetForSocialSubView(subView: SocialSubView): CompoundCameraPreset {
+  switch (subView) {
+    case 'MY_IDENTITY':
+      return 'lobby_wardrobe';
+    case 'COURTYARD_LIFE':
+      return 'characters';
+    case 'PLAY_TOGETHER':
+    default:
+      return 'lobby_home';
+  }
+}
+
+function getCameraPresetForLobbyTab(
+  tab: LobbyTabId,
+  socialSubView: SocialSubView = 'MY_IDENTITY'
+): CompoundCameraPreset {
   switch (tab) {
     case 'PLAY':
       return 'lobby_play';
@@ -267,6 +286,7 @@ function getCameraPresetForLobbyTab(tab: LobbyTabId): CompoundCameraPreset {
     case 'WORLD':
       return 'lobby_world';
     case 'SOCIAL':
+      return getCameraPresetForSocialSubView(socialSubView);
     case 'HOME':
     default:
       return 'lobby_home';
@@ -348,10 +368,11 @@ export function SonkoGameExperience() {
   const lobbyTabRef = useRef<LobbyTabId>('HOME');
   lobbyTabRef.current = lobbyTab;
   const [worldSubView, setWorldSubView] = useState<WorldSubView>('COURTYARDS');
+  const [socialSubView, setSocialSubView] = useState<SocialSubView>('MY_IDENTITY');
+  const socialSubViewRef = useRef<SocialSubView>('MY_IDENTITY');
+  socialSubViewRef.current = socialSubView;
   const [competeViewState, setCompeteViewState] = useState<CompeteViewState>('HUB');
   const [competePillarId, setCompetePillarId] = useState<CompetePillarId>('ARENA');
-  const [characterPose, setCharacterPose] = useState<CharacterViewportPose>('idle');
-  const [characterSpeech, setCharacterSpeech] = useState<SpeechState>('silent');
   const [matchCamera, setMatchCamera] = useState<CompoundCameraPreset>('lobby_home');
   const matchCameraRef = useRef<CompoundCameraPreset>('lobby_home');
   matchCameraRef.current = matchCamera;
@@ -367,7 +388,6 @@ export function SonkoGameExperience() {
   const [justClaimedDaily, setJustClaimedDaily] = useState<JustClaimedDailyInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [advancedToolsOpen, setAdvancedToolsOpen] = useState(false);
-  const [studioAvailable, setStudioAvailable] = useState(false);
   const [arrivalPlaying, setArrivalPlaying] = useState(false);
   const [sceneLoading, setSceneLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState<SceneLoadProgress>({
@@ -1193,7 +1213,17 @@ export function SonkoGameExperience() {
   const handleSelectLobbyTab = useCallback((nextTab: LobbyTabId) => {
     setTitlePeekMode(false);
     setLobbyTab(nextTab);
-    const nextCam = getCameraPresetForLobbyTab(nextTab);
+    const nextCam = getCameraPresetForLobbyTab(nextTab, socialSubViewRef.current);
+    matchCameraRef.current = nextCam;
+    setMatchCamera(nextCam);
+    compoundRef.current?.setCameraPreset(nextCam);
+  }, []);
+
+  const handleSelectSocialSubView = useCallback((nextSub: SocialSubView) => {
+    socialSubViewRef.current = nextSub;
+    setSocialSubView(nextSub);
+    const nextCam = getCameraPresetForSocialSubView(nextSub);
+    matchCameraRef.current = nextCam;
     setMatchCamera(nextCam);
     compoundRef.current?.setCameraPreset(nextCam);
   }, []);
@@ -1257,7 +1287,7 @@ export function SonkoGameExperience() {
       compoundRef.current?.setCameraPreset('lobby_wardrobe');
     } else if (wasWardrobeInspectingRef.current) {
       wasWardrobeInspectingRef.current = false;
-      const returnCam = getCameraPresetForLobbyTab(lobbyTabRef.current);
+      const returnCam = getCameraPresetForLobbyTab(lobbyTabRef.current, socialSubViewRef.current);
       setMatchCamera(returnCam);
       compoundRef.current?.setCameraPreset(returnCam);
     }
@@ -1283,7 +1313,7 @@ export function SonkoGameExperience() {
         if (titlePeekMode) {
           e.preventDefault();
           setTitlePeekMode(false);
-          const returnCam = getCameraPresetForLobbyTab(lobbyTabRef.current);
+          const returnCam = getCameraPresetForLobbyTab(lobbyTabRef.current, socialSubViewRef.current);
           setMatchCamera(returnCam);
           compoundRef.current?.setCameraPreset(returnCam);
           return;
@@ -1436,7 +1466,7 @@ export function SonkoGameExperience() {
 
   const activeViewportPose: CharacterViewportPose =
     hud.screen === 'TITLE_MENU'
-      ? characterPose
+      ? 'idle'
       : hud.screen === 'GAME_OVER'
         ? hud.mode === 'SOLO' && hud.winnerTeamId !== 0
           ? 'idle'
@@ -1456,7 +1486,7 @@ export function SonkoGameExperience() {
   ];
   const activeViewportSpeech: SpeechState =
     hud.screen === 'TITLE_MENU'
-      ? characterSpeech
+      ? 'silent'
       : (hud.speechStates?.[activeSlotName] ?? 'silent');
 
   const todayDateKey = getLocalDateKey();
@@ -1501,9 +1531,7 @@ export function SonkoGameExperience() {
         ref={compoundRef}
         screen={hud.screen}
         pose={activeViewportPose}
-        onPoseChange={setCharacterPose}
         speechState={activeViewportSpeech}
-        onSpeechStateChange={setCharacterSpeech}
         cameraPreset={matchCamera}
         onCameraPresetChange={setMatchCamera}
         daylight={selectedPeriod}
@@ -1511,7 +1539,6 @@ export function SonkoGameExperience() {
         weatherMode={selectedWeatherMode}
         onWeatherModeChange={setSelectedWeatherMode}
         graphicsSettings={graphicsSettings}
-        onStudioAvailabilityChange={setStudioAvailable}
         onArrivalPlayingChange={setArrivalPlaying}
         equippedStone={progression.equippedStone}
         equippedOutfit={progression.equippedOutfit}
@@ -1552,7 +1579,7 @@ export function SonkoGameExperience() {
               titlePeekModeRef.current = next;
               setTitlePeekMode(next);
               if (!next) {
-                const returnCam = getCameraPresetForLobbyTab(lobbyTab);
+                const returnCam = getCameraPresetForLobbyTab(lobbyTab, socialSubViewRef.current);
                 matchCameraRef.current = returnCam;
                 setMatchCamera(returnCam);
                 compoundRef.current?.setCameraPreset(returnCam);
@@ -1564,7 +1591,6 @@ export function SonkoGameExperience() {
               setDailyStreakOpen(true);
             }}
             onOpenSettings={() => setSettingsOpen(true)}
-            onToggleViewControls={() => compoundRef.current?.toggleViewDock()}
             tiltEnabled={settings.tiltEnabled}
             tiltSupported={tilt.supported}
             onToggleTilt={handleToggleTilt}
@@ -1852,8 +1878,6 @@ export function SonkoGameExperience() {
               muted={muted}
               onToggleMute={toggleMute}
               progression={progression}
-              studioAvailable={studioAvailable}
-              onOpenStudio={() => compoundRef.current?.openCreatorStudio()}
               onOpenAdvancedTools={() => setAdvancedToolsOpen(true)}
               onExploreWorld={() => {
                 setTitlePeekMode(true);
@@ -1895,48 +1919,30 @@ export function SonkoGameExperience() {
               onGoToPlay={() => handleSelectLobbyTab('PLAY')}
             />
           ) : (
-            <LobbySectionDrawer
-              activeTab={lobbyTab}
-              onClose={() => handleSelectLobbyTab('HOME')}
-              selectedMode={selectedMode}
-              onSelectMode={handleSelectMode}
-              selectedDifficulty={selectedDifficulty}
-              onSelectDifficulty={setSelectedDifficulty}
-              selectedModifiers={selectedModifiers}
-              onToggleModifier={handleToggleModifier}
-              selectedCourtSize={selectedCourtSize}
-              onSelectCourtSize={setSelectedCourtSize}
-              selectedPlace={selectedPlace}
-              onSelectPlace={handleSelectPlace}
-              selectedPeriod={selectedPeriod}
-              onSelectPeriod={setSelectedPeriod}
-              selectedWeatherMode={selectedWeatherMode}
-              onSelectWeatherMode={setSelectedWeatherMode}
-              cameraPreset={matchCamera}
-              onSelectCamera={(cam) => {
-                setMatchCamera(cam);
-                compoundRef.current?.setCameraPreset(cam);
-              }}
-              characterPose={characterPose}
-              onSelectPose={(nextPose) => {
-                setCharacterPose(nextPose);
-                compoundRef.current?.setPose(nextPose);
-              }}
-              characterSpeech={characterSpeech}
-              onSelectSpeech={(nextSpeech) => {
-                setCharacterSpeech(nextSpeech);
-                compoundRef.current?.setSpeechState(nextSpeech);
-              }}
-              studioAvailable={studioAvailable}
-              onOpenStudio={() => compoundRef.current?.openCreatorStudio()}
-              onInspectFullYard={() => setTitlePeekMode(true)}
-              onOpenAdvancedTools={() => setAdvancedToolsOpen(true)}
-              progression={progression}
-              leaderboardPlayerId={leaderboardPlayerId}
+            <SocialExperienceView
+              subView={socialSubView}
+              onSubViewChange={handleSelectSocialSubView}
               playerName={onlineName}
               onPlayerNameChange={handlePlayerNameChange}
+              progression={progression}
+              selectedPlace={selectedPlace}
+              selectedCourtSize={selectedCourtSize}
+              selectedDifficulty={selectedDifficulty}
               isOnline={isOnline}
-              onStartMatch={handleStartQuickMatch}
+              wsConnected={wsConnected}
+              muted={muted}
+              onToggleMute={toggleMute}
+              onOpenWardrobe={() => setCustomizerOpen(true)}
+              onOpenStall={() => setStallOpen(true)}
+              onOpenOnlineLobby={handleOpenOnlineLobby}
+              onJoinOnlineInvite={(code) => {
+                handleSelectMode('ONLINE_1V1');
+                setInviteJoinCode(code);
+                if (isOnline) {
+                  sonkoOnline.connect();
+                }
+                setOnlineLobbyOpen(true);
+              }}
               onStartQuickMode={(mode) => {
                 handleSelectMode(mode);
                 setTitlePeekMode(false);
@@ -1951,24 +1957,11 @@ export function SonkoGameExperience() {
                 );
                 compoundRef.current?.setCameraPreset(cam);
               }}
-              onOpenQuickMatchSetup={() => setQuickMatchOpen(true)}
-              onOpenTour={() => setTourOpen(true)}
-              onOpenOnlineLobby={handleOpenOnlineLobby}
-              onJoinOnlineInvite={(code) => {
-                handleSelectMode('ONLINE_1V1');
-                setInviteJoinCode(code);
-                if (isOnline) {
-                  sonkoOnline.connect();
-                }
-                setOnlineLobbyOpen(true);
+              onGoToPlay={() => handleSelectLobbyTab('PLAY')}
+              onCompanionInteract={(slot, reaction) => {
+                const { emotion, emoteMode } = triggerCompanionSocialReaction(slot, reaction);
+                compoundRef.current?.interactCompanion(slot, emotion, 2.4, emoteMode);
               }}
-              onOpenAchievements={() => setAchievementsOpen(true)}
-              onOpenWardrobe={() => setCustomizerOpen(true)}
-              onOpenStall={() => setStallOpen(true)}
-              missionRerollAvailable={missionRerollAvailable}
-              rerollLoading={rerollLoading}
-              rerollMessage={rerollMessage}
-              onRerollDailyMission={handleRerollDailyMission}
             />
           )}
         </section>
@@ -3032,7 +3025,7 @@ export function SonkoGameExperience() {
         />
       )}
 
-      {/* ADVANCED 3D & STUDIO TOOLS MODAL */}
+      {/* COURTYARD CAMERA FRAMING MODAL */}
       <AdvancedToolsModal
         open={advancedToolsOpen}
         onClose={() => setAdvancedToolsOpen(false)}
@@ -3040,16 +3033,6 @@ export function SonkoGameExperience() {
         onSelectCamera={(cam) => {
           setMatchCamera(cam);
           compoundRef.current?.setCameraPreset(cam);
-        }}
-        characterPose={characterPose}
-        onSelectPose={(nextPose) => {
-          setCharacterPose(nextPose);
-          compoundRef.current?.setPose(nextPose);
-        }}
-        characterSpeech={characterSpeech}
-        onSelectSpeech={(nextSpeech) => {
-          setCharacterSpeech(nextSpeech);
-          compoundRef.current?.setSpeechState(nextSpeech);
         }}
         onInspectFullYard={() => {
           setTitlePeekMode(true);

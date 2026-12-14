@@ -55,8 +55,8 @@ function resolveInitialLocation(): { route: AppRoute; pathname: string } {
   const params = new URLSearchParams(window.location.search);
   const currentRoute = normalizePathname(window.location.pathname);
 
-  // Preserve deep invite links like /?room=CODE or /?studio=1 by routing directly to /play
-  if (currentRoute === '/' && (params.has('room') || params.get('studio') === '1')) {
+  // Preserve deep invite links like /?room=CODE by routing directly to /play
+  if (currentRoute === '/' && params.has('room')) {
     const nextUrl = `/play${window.location.search}`;
     window.history.replaceState(null, '', nextUrl);
     return { route: '/play', pathname: '/play' };

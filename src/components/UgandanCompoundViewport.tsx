@@ -25,6 +25,7 @@ import { OnlineRoomState } from '../game/onlineClient';
 import { AvatarCustomization, WorldPlaceId } from '../game/progression';
 import { sonkoVoice } from '../game/voiceEngine';
 import { ChildStyle } from '../scene3d/characters';
+import { CharacterEmotion } from '../scene3d/glbAppearance';
 import {
   ChallengeModifiers,
   CourtSize,
@@ -105,6 +106,12 @@ export interface UgandanCompoundHandle {
   setOpenWorldRoam: (enabled: boolean) => void;
   setRoamMode: (mode: RoamNavMode) => void;
   setRoamPadVector: (fwd: number, right: number, vert?: number) => void;
+  interactCompanion: (
+    slot: ChildStyle,
+    emotion: CharacterEmotion,
+    durationSec?: number,
+    emoteMode?: 'EMOTE_LAUGH' | 'EMOTE_ANNOYED' | 'SIDELINE_CHEER'
+  ) => void;
 }
 
 interface UgandanCompoundViewportProps {
@@ -120,6 +127,7 @@ interface UgandanCompoundViewportProps {
   weatherMode?: WeatherMode;
   onWeatherModeChange?: (mode: WeatherMode) => void;
   graphicsSettings?: GraphicsSettingsPayload;
+  allowCreatorTools?: boolean;
   onStudioAvailabilityChange?: (available: boolean) => void;
   onArrivalPlayingChange?: (playing: boolean) => void;
   equippedStone: StoneId;
@@ -239,6 +247,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       weatherMode: weatherModeProp,
       onWeatherModeChange,
       graphicsSettings,
+      allowCreatorTools = false,
       onStudioAvailabilityChange,
       onArrivalPlayingChange,
       equippedStone,
@@ -286,11 +295,8 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
     const [dockCollapsed, setDockCollapsed] = useState(true);
     const [arrivalPlaying, setArrivalPlaying] = useState(false);
 
-    // Creator Studio & Asset Manager mode (also openable via ?studio=1, Shift+U, or View bar button)
-    const [studioOpen, setStudioOpen] = useState<boolean>(() => {
-      if (typeof window === 'undefined') return false;
-      return new URLSearchParams(window.location.search).get('studio') === '1';
-    });
+    // Creator Studio & Asset Manager state (explicitly gated behind allowCreatorTools + server auth)
+    const [studioOpen, setStudioOpen] = useState(false);
     const [studioAvailable, setStudioAvailable] = useState(false);
     const [requiresKey, setRequiresKey] = useState(false);
     const [studioKey, setStudioKey] = useState('');
@@ -299,7 +305,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
     const [savedSlots, setSavedSlots] = useState<Partial<Record<ModelSlotId, StoredModelEntry>>>({});
     const [builtInAppearances, setBuiltInAppearances] = useState<
       Partial<Record<ChildStyle, CharacterAppearance>>
-    >(() => readBuiltInAppearances());
+    >(() => (allowCreatorTools ? readBuiltInAppearances() : {}));
     const [exporting, setExporting] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [studioNotice, setStudioNotice] = useState<string | null>(null);
@@ -325,6 +331,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
           weatherMode: weatherModeProp ?? 'auto',
         },
         initialGraphics: graphicsSettings,
+        allowLocalCreatorOverrides: allowCreatorTools,
         onHudChange: (snap) => onHudChangeRef.current(snap),
         onMatchComplete: (reward, won, stats, venue, meta) =>
           onMatchCompleteRef.current?.(reward, won, stats, venue, meta),
@@ -475,6 +482,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
         controllerRef.current?.engine.triggerAction();
       },
       toggleViewDock: () => {
+        if (!allowCreatorTools) return;
         setDockCollapsed((prev) => !prev);
       },
       setCameraPreset: (preset) => {
@@ -491,6 +499,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
         controllerRef.current?.setSpeechState(nextSpeech);
       },
       openCreatorStudio: () => {
+        if (!allowCreatorTools || !studioAvailable) return;
         setDockCollapsed(false);
         setStudioOpen(true);
       },
@@ -500,36 +509,58 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       setRoamMode: (mode) => controllerRef.current?.setRoamMode(mode),
       setRoamPadVector: (fwd, right, vert = 0) =>
         controllerRef.current?.setRoamPadVector(fwd, right, vert),
+      interactCompanion: (slot, emotion, durationSec, emoteMode) =>
+        controllerRef.current?.interactCompanion(slot, emotion, durationSec, emoteMode),
     }));
 
-    // Fetch studio availability, curated GLB slot metadata, IDB backup slots & organized /public/assets library
+    // Fetch creator tools & curated manifest ONLY when creator tools are explicitly enabled
     useEffect(() => {
+      if (!allowCreatorTools) {
+        setStudioAvailable(false);
+        onStudioAvailabilityChangeRef.current?.(false);
+        return;
+      }
+
       let active = true;
       void (async () => {
         let mergedSlots: Partial<Record<ModelSlotId, StoredModelEntry>> = {};
-        let isStudioReady = false;
+        let isStudioAuthorized = false;
         let needsKey = false;
 
         try {
-          const [modelsRes, assetsRes] = await Promise.all([
+          const authHeaders: Record<string, string> = {
+            'x-studio-intent': 'sonko-creator',
+          };
+          if (studioKey.trim()) {
+            authHeaders['x-studio-key'] = studioKey.trim();
+          }
+
+          const [modelsRes, assetsRes, authRes] = await Promise.all([
             fetch('/api/models'),
             fetch('/api/assets'),
+            fetch('/api/studio/auth', { headers: authHeaders }),
           ]);
+
+          if (authRes.ok && active) {
+            const authData = (await authRes.json()) as {
+              authorized?: boolean;
+              requiresKey?: boolean;
+            };
+            isStudioAuthorized = Boolean(authData.authorized);
+            needsKey = Boolean(authData.requiresKey);
+          } else if (active) {
+            const authErr = (await authRes.json().catch(() => ({}))) as { requiresKey?: boolean };
+            isStudioAuthorized = false;
+            needsKey = Boolean(authErr.requiresKey);
+          }
+
           if (modelsRes.ok && active) {
             const data = (await modelsRes.json()) as {
               slots?: Partial<Record<ModelSlotId, StoredModelEntry>>;
-              studioUploadAvailable?: boolean;
               requiresKey?: boolean;
             };
-            isStudioReady = Boolean(data.studioUploadAvailable);
-            needsKey = Boolean(data.requiresKey);
+            needsKey = needsKey || Boolean(data.requiresKey);
             mergedSlots = { ...(data.slots ?? {}) };
-            setStudioAvailable(isStudioReady);
-            onStudioAvailabilityChangeRef.current?.(isStudioReady);
-            setRequiresKey(needsKey);
-            if (new URLSearchParams(window.location.search).get('studio') === '1') {
-              setDockCollapsed(false);
-            }
           }
           if (assetsRes.ok && active) {
             const aData = (await assetsRes.json()) as {
@@ -541,8 +572,19 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
             if (aData.defaultFolders) setDefaultAssetFolders(aData.defaultFolders);
             if (aData.files) setAssetFiles(aData.files);
           }
+
+          if (active) {
+            setStudioAvailable(isStudioAuthorized);
+            onStudioAvailabilityChangeRef.current?.(isStudioAuthorized);
+            setRequiresKey(needsKey);
+          }
         } catch {
           // Ignore network fetch errors offline
+        }
+
+        if (!isStudioAuthorized) {
+          if (active) setSavedSlots(mergedSlots);
+          return;
         }
 
         try {
@@ -562,8 +604,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
                 appearance: rec.appearance,
               };
 
-              // Re-sync local IDB binary blob back to server disk if studio upload is unlocked
-              if (rec.sourceKind === 'upload-blob' && rec.blob && isStudioReady && !needsKey) {
+              if (rec.sourceKind === 'upload-blob' && rec.blob && !needsKey) {
                 void (async () => {
                   try {
                     const buf = await rec.blob!.arrayBuffer();
@@ -603,9 +644,10 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
         active = false;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [allowCreatorTools, studioKey]);
 
     useEffect(() => {
+      if (!allowCreatorTools) return;
       const onKey = (e: KeyboardEvent) => {
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
         if (e.key.toLowerCase() === 'h' && !e.shiftKey) {
@@ -617,7 +659,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       };
       window.addEventListener('keydown', onKey);
       return () => window.removeEventListener('keydown', onKey);
-    }, [studioAvailable]);
+    }, [allowCreatorTools, studioAvailable]);
 
     const handleSelectCamera = (preset: CompoundCameraPreset) => {
       setCameraPreset(preset);
@@ -736,12 +778,21 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
               updatedSlots[selectedSlot] = { ...updatedSlots[selectedSlot]!, fileExists: true };
             }
             setSavedSlots(updatedSlots);
-          } else if (res.status !== 403 && !/zip/i.test(lower)) {
-            setStudioNotice(payload.error ?? 'Upload failed.');
+          } else {
+            setStudioNotice(
+              res.status === 403
+                ? 'Creator authorization required (Studio Key) to replace models.'
+                : (payload.error ?? 'Upload failed.')
+            );
             return;
           }
         } catch {
-          // Offline / read-only fallback below
+          // Offline / read-only fallback only when authorized locally
+        }
+
+        if (!persistedOnServer && !studioAvailable) {
+          setStudioNotice('Creator authorization required to replace assets.');
+          return;
         }
 
         const isZipArchive = /\.zip$/i.test(lower);
@@ -1144,9 +1195,18 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
             if (payload.slots) {
               setSavedSlots(payload.slots);
             }
+          } else if (res.status === 403) {
+            throw new Error('Creator authorization required (Studio Key) to assign assets.');
           }
-        } catch {
-          // Fall back to IDB persistence below
+        } catch (err) {
+          if (err instanceof Error && err.message.includes('Creator authorization required')) {
+            throw err;
+          }
+          // Fall back to IDB persistence below when offline
+        }
+
+        if (persistedScope !== 'saved to /public/models/' && !studioAvailable) {
+          throw new Error('Creator authorization required to replace slot assets.');
         }
 
         await saveSlotToIDB({
@@ -1604,40 +1664,28 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
           </div>
         )}
 
-        {/* Fallback reset button if persisted custom assets exist when Studio is hidden */}
-        {!studioAvailable && persistedCustomEntries.length > 0 && (
-          <div className="pointer-events-auto fixed top-16 left-3 z-30">
-            <button
-              type="button"
-              onClick={() => void handleClearAllCustomSlots()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-950/90 hover:bg-rose-900 border border-rose-400/45 text-xs font-semibold text-rose-100 shadow-lg cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Reset Custom Assets ({persistedCustomEntries.length})</span>
-            </button>
-          </div>
+        {/* Creator Tools, AssetManager & View Bar (never rendered in ordinary player viewport) */}
+        {allowCreatorTools && studioAvailable && (
+          <AssetManager
+            isOpen={studioOpen}
+            onClose={() => setStudioOpen(false)}
+            folders={assetFolders}
+            files={assetFiles}
+            defaultFolders={defaultAssetFolders}
+            requiresKey={requiresKey}
+            studioKey={studioKey}
+            onStudioKeyChange={setStudioKey}
+            onLibraryUpdate={(nextFolders, nextFiles) => {
+              setAssetFolders(nextFolders);
+              setAssetFiles(nextFiles);
+            }}
+            onApplyToSlot={handleApplyAssetToSlot}
+            slotsPanel={slotsPanelContent}
+          />
         )}
 
-        {/* Classic 3-Pane AssetManager & Creator Studio Modal */}
-        <AssetManager
-          isOpen={studioOpen && studioAvailable}
-          onClose={() => setStudioOpen(false)}
-          folders={assetFolders}
-          files={assetFiles}
-          defaultFolders={defaultAssetFolders}
-          requiresKey={requiresKey}
-          studioKey={studioKey}
-          onStudioKeyChange={setStudioKey}
-          onLibraryUpdate={(nextFolders, nextFiles) => {
-            setAssetFolders(nextFolders);
-            setAssetFiles(nextFiles);
-          }}
-          onApplyToSlot={handleApplyAssetToSlot}
-          slotsPanel={slotsPanelContent}
-        />
-
-        {/* Collapsible Camera & Creator Studio Dock (toggled on TITLE_MENU via Controls button or 'H'; docked cleanly on PLAYING) */}
-        {(screen === 'PLAYING' || !dockCollapsed) && (
+        {/* Collapsible Camera & Creator Studio Dock (creator tools only) */}
+        {allowCreatorTools && (screen === 'PLAYING' || !dockCollapsed) && (
           <div
             className={`pointer-events-none fixed z-30 flex flex-col items-end ${
               screen === 'PLAYING'

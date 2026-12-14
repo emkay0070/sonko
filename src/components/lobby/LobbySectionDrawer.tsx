@@ -6,7 +6,6 @@ import {
   Globe,
   Play,
   Sliders,
-  SlidersHorizontal,
   Sun,
   Swords,
   Trophy,
@@ -93,8 +92,6 @@ interface LobbySectionDrawerProps {
   onSelectPose: (pose: CharacterViewportPose) => void;
   characterSpeech: SpeechState;
   onSelectSpeech: (speech: SpeechState) => void;
-  studioAvailable: boolean;
-  onOpenStudio: () => void;
   onInspectFullYard: () => void;
   onOpenAdvancedTools?: () => void;
   // Player & progression
@@ -183,8 +180,6 @@ export function LobbySectionDrawer({
   onSelectPose,
   characterSpeech,
   onSelectSpeech,
-  studioAvailable,
-  onOpenStudio,
   onInspectFullYard,
   onOpenAdvancedTools,
   progression,
@@ -584,7 +579,7 @@ export function LobbySectionDrawer({
                 </div>
               )}
 
-              {/* Full Yard Inspection & Studio */}
+              {/* Full Yard Inspection */}
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <button
                   type="button"
@@ -594,16 +589,6 @@ export function LobbySectionDrawer({
                   <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
                   <span>Explore Open World (WASD / Roam)</span>
                 </button>
-                {studioAvailable && (
-                  <button
-                    type="button"
-                    onClick={onOpenStudio}
-                    className={`inline-flex items-center gap-1.5 py-2.5 px-3.5 rounded-xl border-amber-400/35 text-xs font-semibold text-amber-200 whitespace-nowrap ${UI_CONTROL.subtleButton}`}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Creator Studio</span>
-                  </button>
-                )}
               </div>
             </>
           )}

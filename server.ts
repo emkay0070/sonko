@@ -1408,7 +1408,25 @@ async function startServer() {
       folders,
       files,
       defaultFolders: DEFAULT_ASSET_FOLDERS,
-      studioUploadAvailable: !isProd || hasProdKey,
+      requiresKey: isProd || hasProdKey,
+    });
+  });
+
+  // Verify creator authorization without exposing SONKO_STUDIO_KEY
+  app.get('/api/studio/auth', (req: Request, res: Response) => {
+    const isProd = process.env.NODE_ENV === 'production';
+    const hasProdKey = Boolean(process.env.SONKO_STUDIO_KEY?.trim());
+    const authorized = isStudioUploadAuthorized(req);
+    if (!authorized) {
+      res.status(403).json({
+        authorized: false,
+        requiresKey: isProd || hasProdKey,
+        error: 'Creator Studio authorization required.',
+      });
+      return;
+    }
+    res.json({
+      authorized: true,
       requiresKey: isProd || hasProdKey,
     });
   });
@@ -1613,7 +1631,6 @@ async function startServer() {
     const hasProdKey = Boolean(process.env.SONKO_STUDIO_KEY?.trim());
     res.json({
       slots: enriched,
-      studioUploadAvailable: !isProd || hasProdKey,
       requiresKey: isProd || hasProdKey,
     });
   });

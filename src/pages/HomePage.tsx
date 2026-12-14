@@ -155,16 +155,8 @@ export function HomePage() {
                 </Link>
 
                 <Link
-                  to="/studio"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[#FAF3E8] hover:text-amber-200 font-display font-bold text-sm sm:text-base transition-colors whitespace-nowrap"
-                >
-                  <Sparkles className="w-4 h-4 text-amber-300" aria-hidden="true" />
-                  <span>Character Studio</span>
-                </Link>
-
-                <Link
                   to="/how-to-play"
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-4 text-xs sm:text-sm font-semibold text-[#E5D3BE]/85 hover:text-amber-300 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[#FAF3E8] hover:text-amber-200 font-display font-bold text-sm sm:text-base transition-colors whitespace-nowrap"
                 >
                   <span>How to Play</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -430,10 +422,10 @@ export function HomePage() {
               </div>
               <div className="pt-2">
                 <Link
-                  to="/studio"
+                  to="/play"
                   className="inline-flex items-center gap-2 text-sm font-semibold text-amber-300 hover:text-amber-200 transition-colors"
                 >
-                  <span>Open 3D Character Generator Studio</span>
+                  <span>Step Into the Courtyard &amp; Customize</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>

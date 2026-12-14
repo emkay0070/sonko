@@ -34,7 +34,7 @@ import {
   isSharedResource,
   load3DModelFromUrl,
 } from './modelLoader';
-import { CharacterAppearance, CustomGLBColors } from './glbAppearance';
+import { CharacterAppearance, CharacterEmotion, CustomGLBColors } from './glbAppearance';
 import {
   CharacterViewportPose,
   GLBCharacterController,
@@ -420,12 +420,19 @@ export interface UgandanCompoundController {
   setRoamMode: (mode: RoamNavMode) => void;
   getRoamMode: () => RoamNavMode;
   setRoamPadVector: (fwd: number, right: number, vert?: number) => void;
+  interactCompanion: (
+    slot: ChildStyle,
+    emotion: CharacterEmotion,
+    durationSec?: number,
+    emoteMode?: 'EMOTE_LAUGH' | 'EMOTE_ANNOYED' | 'SIDELINE_CHEER'
+  ) => void;
   dispose: () => void;
 }
 
 export interface MountCompoundOptions {
   initialCosmetics: EngineCosmetics;
   initialGraphics?: GraphicsSettingsPayload;
+  allowLocalCreatorOverrides?: boolean;
   onHudChange?: (snapshot: HudSnapshot) => void;
   onMatchComplete?: (
     reward: MatchRewardSummary,
@@ -815,10 +822,12 @@ export function mountUgandanCompoundScene(
 
   // Track saved Studio slot appearances & Player 0 customizer color state
   const slotSavedAppearances = new Map<ModelSlotId, CharacterAppearance>();
-  const builtInAppearances = readBuiltInAppearances();
-  for (const spec of CHARACTER_SLOTS) {
-    const app = builtInAppearances[spec.id];
-    if (app) slotSavedAppearances.set(spec.id, app);
+  if (options.allowLocalCreatorOverrides) {
+    const builtInAppearances = readBuiltInAppearances();
+    for (const spec of CHARACTER_SLOTS) {
+      const app = builtInAppearances[spec.id];
+      if (app) slotSavedAppearances.set(spec.id, app);
+    }
   }
 
   let player0CustomColors: CustomGLBColors | undefined =
@@ -2929,7 +2938,7 @@ export function mountUgandanCompoundScene(
       // Optional server hydration
     }
 
-    if (disposed) return;
+    if (disposed || !options.allowLocalCreatorOverrides) return;
 
     try {
       const idbSlots = await getAllPersistedSlotsFromIDB();
@@ -3103,6 +3112,8 @@ export function mountUgandanCompoundScene(
     setRoamMode,
     getRoamMode: () => roamMode,
     setRoamPadVector,
+    interactCompanion: (slot, emotion, durationSec, emoteMode) =>
+      engine.triggerCompanionReaction(slot, emotion, durationSec, emoteMode),
     dispose,
   };
 }

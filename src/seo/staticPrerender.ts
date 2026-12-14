@@ -19,14 +19,12 @@ function renderShell(options: {
   const navLinks: Array<{ href: string; label: string }> = [
     { href: '/', label: 'Home' },
     { href: '/play', label: 'Play Sonko' },
-    { href: '/studio', label: 'Character Studio' },
     { href: '/how-to-play', label: 'How to Play' },
     { href: '/about', label: 'About' },
   ];
 
   const footerLinks: Array<{ href: string; label: string }> = [
     { href: '/about', label: 'About Sonko' },
-    { href: '/studio', label: 'Character Studio' },
     { href: '/how-to-play', label: 'How to Play' },
     { href: '/contact', label: 'Contact Us' },
     { href: '/privacy', label: 'Privacy Policy' },

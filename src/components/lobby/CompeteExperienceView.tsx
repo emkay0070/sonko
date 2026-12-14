@@ -32,6 +32,7 @@ import {
   COURT_VENUES,
   getPlaceSpec,
   ProgressionData,
+  resolveEarnedTitle,
   WorldPlaceId,
 } from '../../game/progression';
 import { PlayMode } from '../../game/types';
@@ -105,17 +106,6 @@ interface CompeteExperienceViewProps {
   onOpenDailyStreakModal: () => void;
   onStartCompetitiveTrial: () => void;
   onGoToPlay: () => void;
-}
-
-function resolveEarnedTitle(progression: ProgressionData, venuesConquered: number): string {
-  if (venuesConquered >= COURT_VENUES.length) return 'Uganda Tour Champion';
-  if (progression.stats.masterWins > 0) return 'Courtyard Master';
-  if (progression.stats.hardWins > 0) return 'Neighborhood Legend';
-  if (progression.stats.onlineWins > 0) return 'Online Duelist';
-  if (progression.stats.cleanMatchesWon > 0) return 'Flawless Contender';
-  if (progression.stats.matchesWon >= 1) return 'Compound Champion';
-  if (progression.stats.matchesPlayed >= 1) return 'Courtyard Challenger';
-  return 'New Contender';
 }
 
 function findNextMilestone(
@@ -194,10 +184,7 @@ export function CompeteExperienceView({
     () => COURT_VENUES.filter((v) => (progression.tourWins[v.id] ?? 0) > 0).length,
     [progression.tourWins]
   );
-  const earnedTitle = useMemo(
-    () => resolveEarnedTitle(progression, venuesConquered),
-    [progression, venuesConquered]
-  );
+  const earnedTitle = useMemo(() => resolveEarnedTitle(progression), [progression]);
   const nextMilestone = useMemo(() => findNextMilestone(progression), [progression]);
 
   const dailyMission = progression.dailyMission;

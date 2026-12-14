@@ -779,18 +779,14 @@ export const AssetManager: React.FC<AssetManagerProps> = ({
       } catch (err) {
         const status = (err as { status?: number })?.status;
         if (status === 403) {
-          // Requires Studio Key for disk write — store cleanly in Local VFS session and surface notice
-          const localEntry = await saveToLocalVfsFallback(file, targetFolder);
-          savedLocallyCount++;
-          lastEntryKey = `${localEntry.folder}/${localEntry.name}`;
           setUploadQueue((prev) =>
             prev.map((it) =>
               it.id === itemId
                 ? {
                     ...it,
-                    status: 'local-vfs',
-                    progress: 100,
-                    error: 'Studio Key needed to write to server disk — staged in Local VFS.',
+                    status: 'error',
+                    progress: 0,
+                    error: 'Creator authorization required (Studio Key) to upload or replace assets.',
                   }
                 : it
             )
@@ -828,8 +824,10 @@ export const AssetManager: React.FC<AssetManagerProps> = ({
       setStatusNotice(
         savedInAppCount > 0
           ? `Saved ${savedInAppCount} in App + ${savedLocallyCount} in Local VFS.`
-          : `Staged ${savedLocallyCount} ${savedLocallyCount === 1 ? 'file' : 'files'} in Local VFS (enter Studio Key to persist to server disk).`
+          : `Staged ${savedLocallyCount} ${savedLocallyCount === 1 ? 'file' : 'files'} in Local VFS.`
       );
+    } else {
+      setStatusNotice('Creator authorization is required before uploading assets.');
     }
 
     setUploading(false);

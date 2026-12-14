@@ -600,6 +600,22 @@ export function getOutfitSpec(id: OutfitId): OutfitCatalogItem {
   return OUTFIT_CATALOG.find((o) => o.id === id) ?? OUTFIT_CATALOG[0];
 }
 
+export function getStencilSpec(id: StencilId): StencilCatalogItem {
+  return STENCIL_CATALOG.find((st) => st.id === id) ?? STENCIL_CATALOG[0];
+}
+
+export function resolveEarnedTitle(progression: ProgressionData): string {
+  const venuesConquered = COURT_VENUES.filter((v) => (progression.tourWins[v.id] ?? 0) > 0).length;
+  if (venuesConquered >= COURT_VENUES.length) return 'Uganda Tour Champion';
+  if (progression.stats.masterWins > 0) return 'Courtyard Master';
+  if (progression.stats.hardWins > 0) return 'Neighborhood Legend';
+  if (progression.stats.onlineWins > 0) return 'Online Duelist';
+  if (progression.stats.cleanMatchesWon > 0) return 'Flawless Contender';
+  if (progression.stats.matchesWon >= 1) return 'Compound Champion';
+  if (progression.stats.matchesPlayed >= 1) return 'Courtyard Challenger';
+  return 'New Contender';
+}
+
 export function computeMatchRewards(
   humanPlayer: PlayerState,
   won: boolean,

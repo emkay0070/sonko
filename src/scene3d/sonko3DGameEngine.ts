@@ -1278,6 +1278,16 @@ export class Sonko3DGameEngine {
     return { emotion: rec.emotion, emoteMode: rec.emoteMode };
   }
 
+  public triggerCompanionReaction(
+    slot: ChildStyle,
+    emotion: CharacterEmotion,
+    durationSec = 2.4,
+    emoteMode?: 'EMOTE_LAUGH' | 'EMOTE_ANNOYED' | 'SIDELINE_CHEER'
+  ) {
+    if (this.screen !== 'TITLE_MENU') return;
+    this.setSlotEmotion(slot, emotion, durationSec, emoteMode);
+  }
+
   public dispose() {
     sonkoVoice.stopSpeech();
     this.unsubOnline?.();

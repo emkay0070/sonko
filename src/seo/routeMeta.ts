@@ -23,7 +23,6 @@ export const SITE_NAME = 'Sonko';
 export const PUBLIC_INDEXABLE_ROUTES: ReadonlyArray<Exclude<AppRoute, '/404'>> = [
   '/',
   '/play',
-  '/studio',
   '/how-to-play',
   '/about',
   '/privacy',
@@ -49,12 +48,12 @@ export const ROUTE_META: Record<AppRoute, RouteMeta> = {
     robots: 'index, follow',
   },
   '/studio': {
-    title: 'Character Generator Studio — Sonko 3D Avatars',
+    title: 'Character Studio — Sonko Creator Workspace',
     description:
-      'Inspect and customize procedural 3D Sonko characters in real time with Kitenge outfits, hairstyles, skin tones, and live idle, walk, hop, and bend animations.',
-    canonicalPath: '/studio',
+      'Creator workspace for inspecting procedural 3D Sonko characters, Kitenge outfits, hairstyles, skin tones, and animations.',
+    canonicalPath: null,
     ogType: 'website',
-    robots: 'index, follow',
+    robots: 'noindex, nofollow',
   },
   '/how-to-play': {
     title: 'How to Play Sonko — Rules, Controls & Strategy',

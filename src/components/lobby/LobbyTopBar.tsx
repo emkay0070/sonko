@@ -48,7 +48,6 @@ interface LobbyTopBarProps {
   onOpenStreak: () => void;
   onOpenSettings: () => void;
   onOpenAchievements?: () => void;
-  onToggleViewControls?: () => void;
   tiltEnabled?: boolean;
   tiltSupported?: boolean;
   onToggleTilt?: () => void;
