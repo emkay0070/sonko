@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildStratifiedRockGeometry } from './environmentFoundation';
 import { markAsSharedResource } from './modelLoader';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { applyNaturalWindShader } from './treeWind';
@@ -1913,28 +1914,16 @@ export function buildUgandanEcosystemLayer(options: {
     specConfig.fallenTwig = [{ geo, mat, castShadow: false, receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('rock')) {
-    const geo = new THREE.IcosahedronGeometry(0.42, 2);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    const cols = new Float32Array(pos.count * 3);
-    const cBase = new THREE.Color('#664c3d');
-    const cMoss = new THREE.Color('#4c652c');
-    const cTmp = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const vz = pos.getZ(i);
-      const crag = 0.8 + 0.22 * Math.sin(vx * 5.2 + vz * 4.3) + 0.1 * Math.cos(vy * 7.1 - vx * 3.8);
-      const nx = vx * crag * 1.25;
-      const ny = (vy * 0.65 + 0.12) * crag;
-      const nz = vz * crag * 1.1;
-      pos.setXYZ(i, nx, ny, nz);
-      cTmp.copy(cBase).lerp(cMoss, THREE.MathUtils.clamp((ny - 0.12) * 2.4, 0, 0.55));
-      cols[i * 3] = cTmp.r;
-      cols[i * 3 + 1] = cTmp.g;
-      cols[i * 3 + 2] = cTmp.b;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    geo.computeVertexNormals();
+    const geo = buildStratifiedRockGeometry({
+      radius: 0.44,
+      detail: 2,
+      seed: 191,
+      baseHex: '#664c3d',
+      warmHex: '#8d715e',
+      mossHex: '#4c652c',
+      squashY: 0.65,
+      mossAmount: 0.52,
+    });
     regGeo(geo);
     const mat = regMat(
       new THREE.MeshStandardMaterial({
@@ -2009,7 +1998,10 @@ export function buildUgandanEcosystemLayer(options: {
       im.receiveShadow = sh && part.receiveShadow;
 
       items.forEach((it, i) => {
-        const gy = options.heightAt(it.x, it.z) - (it.sink ?? (sp === 'fallenLeaves' ? -0.012 : sp === 'rock' ? 0.14 : 0.025));
+        const sc = it.scale ?? 1.0;
+        const defaultSink =
+          sp === 'fallenLeaves' ? -0.012 : sp === 'rock' ? 0.17 * sc : 0.025;
+        const gy = options.heightAt(it.x, it.z) - (it.sink ?? defaultSink);
         dummy.position.set(it.x, gy, it.z);
         if (it.alignSlope && options.normalAt) {
           options.normalAt(it.x, it.z, nrm);
@@ -2018,7 +2010,6 @@ export function buildUgandanEcosystemLayer(options: {
         } else {
           dummy.rotation.set(0, it.rotY ?? hash(i * 19 + sp.length) * Math.PI * 2, 0);
         }
-        const sc = it.scale ?? 1.0;
         dummy.scale.set(sc, sc * (0.92 + hash(i * 13) * 0.16), sc);
         dummy.updateMatrix();
         im.setMatrixAt(i, dummy.matrix);

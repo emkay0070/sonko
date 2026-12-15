@@ -21,7 +21,7 @@ import {
   LocomotionClipName,
   stepCharacterAnimationRig,
 } from './characterAnimations';
-import { groundHeightAt } from './terrain';
+import { activeGroundHeightAt } from './terrain';
 import { readBuiltInAppearances } from '../game/modelPersistence';
 
 export type ModelSlotId = ChildStyle | 'prop' | 'stone' | 'surface';
@@ -66,6 +66,7 @@ export interface CharacterPoseCommand {
   stoneInHand: boolean;
   isClaimPose: boolean;
   activeColor?: string;
+  visible?: boolean;
 }
 
 interface MappedBones {
@@ -303,7 +304,7 @@ export class GLBCharacterController {
       arrow.position.set(0, 0.02, 0.26);
       marker.add(arrow);
 
-      const gy = groundHeightAt(spec.x, spec.z);
+      const gy = activeGroundHeightAt(spec.x, spec.z);
       marker.position.set(spec.x, gy + 0.015, spec.z);
       marker.rotation.y = Math.atan2(spec.lookTarget[0] - spec.x, spec.lookTarget[1] - spec.z);
       this.group.add(marker);
@@ -334,7 +335,7 @@ export class GLBCharacterController {
     wrapper.name = `BuiltInActor_${slot}`;
     wrapper.add(model);
 
-    const gy = groundHeightAt(slotSpec.x, slotSpec.z);
+    const gy = activeGroundHeightAt(slotSpec.x, slotSpec.z);
     const baseRotY = Math.atan2(slotSpec.lookTarget[0] - slotSpec.x, slotSpec.lookTarget[1] - slotSpec.z);
     wrapper.position.set(slotSpec.x, gy, slotSpec.z);
     wrapper.rotation.y = baseRotY;
@@ -563,7 +564,7 @@ export class GLBCharacterController {
       // Procedurally rig unrigged humanoid GLBs while wrapper is at origin
       autoRigHumanoidIfNeeded(model);
 
-      const gy = groundHeightAt(slotSpec.x, slotSpec.z);
+      const gy = activeGroundHeightAt(slotSpec.x, slotSpec.z);
       baseRotY = Math.atan2(slotSpec.lookTarget[0] - slotSpec.x, slotSpec.lookTarget[1] - slotSpec.z);
       wrapper.position.set(slotSpec.x, gy, slotSpec.z);
       wrapper.rotation.y = baseRotY;
@@ -593,7 +594,7 @@ export class GLBCharacterController {
       model.position.set(-centerX, -scaledBox.min.y, -centerZ);
       const gx = 2.45;
       const gz = 1.15;
-      wrapper.position.set(gx, groundHeightAt(gx, gz), gz);
+      wrapper.position.set(gx, activeGroundHeightAt(gx, gz), gz);
       wrapper.visible = this.activeWorldPlace === 'kampala_compound';
     }
 
@@ -807,21 +808,25 @@ export class GLBCharacterController {
         };
       }
 
-      if (cmd && marker && marker.visible) {
-        const gy = groundHeightAt(cmd.worldX, cmd.worldZ);
-        marker.position.set(cmd.worldX, gy + 0.015, cmd.worldZ);
-        marker.rotation.y = cmd.facingYaw;
+      const shouldShow = slotSpec.id !== this.firstPersonHiddenSlot && cmd?.visible !== false;
+      if (marker) {
+        marker.visible = !entry && shouldShow;
+        if (cmd && marker.visible) {
+          const gy = activeGroundHeightAt(cmd.worldX, cmd.worldZ);
+          marker.position.set(cmd.worldX, gy + 0.015, cmd.worldZ);
+          marker.rotation.y = cmd.facingYaw;
+        }
       }
 
       if (!entry) continue;
-      entry.wrapper.visible = slotSpec.id !== this.firstPersonHiddenSlot;
+      entry.wrapper.visible = shouldShow;
 
       if (!entry.wrapper.visible) {
-        // Hidden in first-person eye view: keep world root synced when cmd provided, skip morph/bone work
+        // Hidden in first-person eye view or solo showcase: keep world root synced when cmd provided, skip morph/bone work
         if (cmd) {
           entry.wrapper.position.x = cmd.worldX;
           entry.wrapper.position.z = cmd.worldZ;
-          entry.wrapper.position.y = groundHeightAt(cmd.worldX, cmd.worldZ) + cmd.zLift;
+          entry.wrapper.position.y = activeGroundHeightAt(cmd.worldX, cmd.worldZ) + cmd.zLift;
           entry.wrapper.rotation.y = cmd.facingYaw;
           entry.handStoneSocket.visible = false;
         }
@@ -943,7 +948,7 @@ export class GLBCharacterController {
         ? Math.abs(Math.sin(t * (isDirectWalk ? 8.6 : 7.2))) *
           (isDirectWalk ? 0.032 : 0.028 * Math.min(1, moveDist * 2.2))
         : 0;
-      const gy = groundHeightAt(entry.wrapper.position.x, entry.wrapper.position.z);
+      const gy = activeGroundHeightAt(entry.wrapper.position.x, entry.wrapper.position.z);
       entry.wrapper.position.y = gy + cmd.zLift + walkStepBounce;
 
       entry.walkBlend = THREE.MathUtils.damp(

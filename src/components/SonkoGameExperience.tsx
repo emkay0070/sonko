@@ -51,6 +51,7 @@ import {
   getExperienceIdForMode,
   PlayExperienceId,
   PlayExperienceView,
+  PlaySubView,
 } from './lobby/PlayExperienceView';
 import {
   SocialExperienceView,
@@ -71,6 +72,7 @@ import {
   CharacterViewportPose,
   CompoundCameraPreset,
   GraphicsSettingsPayload,
+  LobbyPreviewState,
   RoamNavMode,
   SpeechState,
   UgandanCompoundHandle,
@@ -265,7 +267,7 @@ const ALL_INSPECT_CAMERAS: Array<{ id: CompoundCameraPreset; label: string }> = 
 function getCameraPresetForSocialSubView(subView: SocialSubView): CompoundCameraPreset {
   switch (subView) {
     case 'MY_IDENTITY':
-      return 'lobby_wardrobe';
+      return 'lobby_identity';
     case 'COURTYARD_LIFE':
       return 'characters';
     case 'PLAY_TOGETHER':
@@ -371,6 +373,8 @@ export function SonkoGameExperience() {
   const [socialSubView, setSocialSubView] = useState<SocialSubView>('MY_IDENTITY');
   const socialSubViewRef = useRef<SocialSubView>('MY_IDENTITY');
   socialSubViewRef.current = socialSubView;
+  const [hoveredPlayExpId, setHoveredPlayExpId] = useState<PlayExperienceId | null>(null);
+  const [playSubView, setPlaySubView] = useState<PlaySubView>('EXPERIENCES');
   const [competeViewState, setCompeteViewState] = useState<CompeteViewState>('HUB');
   const [competePillarId, setCompetePillarId] = useState<CompetePillarId>('ARENA');
   const [matchCamera, setMatchCamera] = useState<CompoundCameraPreset>('lobby_home');
@@ -1172,10 +1176,19 @@ export function SonkoGameExperience() {
         },
         isPublic,
         selectedDifficulty,
-        selectedModifiers
+        selectedModifiers,
+        selectedPlace
       );
     },
-    [onlineName, selectedCourtSize, selectedVenue, progression, selectedDifficulty, selectedModifiers]
+    [
+      onlineName,
+      selectedCourtSize,
+      selectedVenue,
+      selectedPlace,
+      progression,
+      selectedDifficulty,
+      selectedModifiers,
+    ]
   );
 
   const handleJoinOnlineRoom = useCallback(
@@ -1212,6 +1225,8 @@ export function SonkoGameExperience() {
 
   const handleSelectLobbyTab = useCallback((nextTab: LobbyTabId) => {
     setTitlePeekMode(false);
+    setHoveredPlayExpId(null);
+    setPlaySubView('EXPERIENCES');
     setLobbyTab(nextTab);
     const nextCam = getCameraPresetForLobbyTab(nextTab, socialSubViewRef.current);
     matchCameraRef.current = nextCam;
@@ -1523,6 +1538,32 @@ export function SonkoGameExperience() {
     ]
   );
 
+  const lobbyPreview = useMemo<LobbyPreviewState>(
+    () => ({
+      lobbyTab,
+      playExperienceId:
+        lobbyTab === 'PLAY' ? (hoveredPlayExpId ?? selectedPlayExpId) : selectedPlayExpId,
+      playSubView,
+      competeViewState,
+      socialSubView,
+      difficulty: selectedDifficulty,
+      modifiers: selectedModifiers,
+      drawerInspecting: customizerOpen || stallOpen,
+    }),
+    [
+      lobbyTab,
+      hoveredPlayExpId,
+      selectedPlayExpId,
+      playSubView,
+      competeViewState,
+      socialSubView,
+      selectedDifficulty,
+      selectedModifiers,
+      customizerOpen,
+      stallOpen,
+    ]
+  );
+
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0B0908] text-[#FAF3E8]">
       <h1 className="sr-only">Play Sonko — 3D Ugandan Courtyard Hopscotch</h1>
@@ -1547,6 +1588,7 @@ export function SonkoGameExperience() {
         previewVenue={selectedVenue}
         previewPlace={selectedPlace}
         previewCourtSize={selectedCourtSize}
+        lobbyPreview={lobbyPreview}
         onHudChange={handleHudChange}
         onMatchComplete={handleMatchComplete}
         onLoadProgress={handleSceneLoadProgress}
@@ -1822,6 +1864,8 @@ export function SonkoGameExperience() {
             <PlayExperienceView
               selectedExperienceId={selectedPlayExpId}
               onSelectExperienceId={setSelectedPlayExpId}
+              onPreviewExperienceChange={setHoveredPlayExpId}
+              onSubViewChange={setPlaySubView}
               selectedMode={selectedMode}
               onSelectMode={handleSelectMode}
               selectedDifficulty={selectedDifficulty}
@@ -3076,6 +3120,7 @@ export function SonkoGameExperience() {
           onPlayerNameChange={setOnlineName}
           selectedCourtSize={selectedCourtSize}
           selectedVenue={selectedVenue}
+          selectedPlace={selectedPlace}
           selectedDifficulty={selectedDifficulty}
           onSelectDifficulty={setSelectedDifficulty}
           selectedModifiers={selectedModifiers}

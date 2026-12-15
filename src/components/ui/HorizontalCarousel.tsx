@@ -271,7 +271,7 @@ export function HorizontalCarousel({
           onPointerUp={endMouseDrag}
           onPointerCancel={endMouseDrag}
           onClickCapture={handleClickCapture}
-          className={`flex items-stretch gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar px-4 sm:px-8 lg:px-12 py-1.5 select-none ${
+          className={`flex items-stretch gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar px-4 sm:px-8 lg:px-12 py-3 select-none ${
             isDragging ? 'cursor-grabbing snap-none' : 'cursor-grab snap-x snap-mandatory'
           } ${trackClassName}`}
         >

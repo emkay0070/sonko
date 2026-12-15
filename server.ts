@@ -29,9 +29,45 @@ import { applyRouteSeoToHtml } from './src/seo/staticPrerender.ts';
 
 type CourtSize = 5 | 10;
 type CourtVenueId = 'kampala_murram' | 'entebbe_sand' | 'jinja_rain' | 'ndere_night';
+type WorldPlaceId =
+  | 'kampala_compound'
+  | 'primary_schoolyard'
+  | 'entebbe_lakeside'
+  | 'trading_centre'
+  | 'ndere_festival';
 type StoneId = 'river_pebble' | 'kisii_soapstone' | 'entebbe_basalt' | 'cowrie_inlaid' | 'royal_sunstone';
 type OutfitId = 'banana_emerald' | 'kampala_sunset' | 'lake_victoria' | 'barkcloth_royal' | 'crested_plumage';
 type StencilId = 'basket_weave' | 'sunburst' | 'royal_drums' | 'crested_crown';
+
+const PLACE_TO_VENUE: Record<WorldPlaceId, CourtVenueId> = {
+  kampala_compound: 'kampala_murram',
+  primary_schoolyard: 'kampala_murram',
+  entebbe_lakeside: 'entebbe_sand',
+  trading_centre: 'jinja_rain',
+  ndere_festival: 'ndere_night',
+};
+
+function defaultPlaceForVenue(venue: CourtVenueId): WorldPlaceId {
+  switch (venue) {
+    case 'entebbe_sand':
+      return 'entebbe_lakeside';
+    case 'jinja_rain':
+      return 'trading_centre';
+    case 'ndere_night':
+      return 'ndere_festival';
+    case 'kampala_murram':
+    default:
+      return 'kampala_compound';
+  }
+}
+
+function sanitizeRoomPlace(rawPlace: unknown, venue: CourtVenueId): WorldPlaceId {
+  const candidate = String(rawPlace ?? '') as WorldPlaceId;
+  if (candidate in PLACE_TO_VENUE && PLACE_TO_VENUE[candidate] === venue) {
+    return candidate;
+  }
+  return defaultPlaceForVenue(venue);
+}
 
 interface PlayerCosmetics {
   stoneId: StoneId;
@@ -66,6 +102,7 @@ interface RoomState {
   isPublic: boolean;
   courtSize: CourtSize;
   venue: CourtVenueId;
+  place: WorldPlaceId;
   difficulty: Difficulty;
   modifiers: ChallengeModifiers;
   status: 'WAITING' | 'PLAYING' | 'GAME_OVER';
@@ -202,6 +239,7 @@ function serializeRoom(room: RoomState) {
     isPublic: room.isPublic,
     courtSize: room.courtSize,
     venue: room.venue,
+    place: room.place,
     difficulty: room.difficulty,
     modifiers: room.modifiers,
     status: room.status,
@@ -2555,6 +2593,7 @@ async function startServer() {
         const venue: CourtVenueId = ['kampala_murram', 'entebbe_sand', 'jinja_rain', 'ndere_night'].includes(venueRaw)
           ? venueRaw
           : 'kampala_murram';
+        const place = sanitizeRoomPlace(msg.place, venue);
         const difficulty = sanitizeDifficulty(msg.difficulty);
         const modifiers = sanitizeChallengeModifiers(msg.modifiers);
         const modSig = JSON.stringify(modifiers);
@@ -2602,6 +2641,7 @@ async function startServer() {
           isPublic,
           courtSize,
           venue,
+          place,
           difficulty,
           modifiers,
           status: 'WAITING',

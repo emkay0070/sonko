@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import {
+  buildRegionalHorizonSkirt,
+  GROUND_FBM_GLSL,
+  regionalRollingHillsY,
+  registerPlaceHeightEvaluator,
+} from './environmentFoundation';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { buildGrassCoverField } from './proceduralBiomeCover';
 import { groundHeightAt } from './terrain';
@@ -320,7 +326,7 @@ function buildCrescentMoonTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
-function ndereGroundHeightAt(x: number, z: number): number {
+export function ndereGroundHeightAt(x: number, z: number): number {
   const r = Math.hypot(x, z);
   if (r <= 10.5) {
     return groundHeightAt(x, z);
@@ -328,8 +334,13 @@ function ndereGroundHeightAt(x: number, z: number): number {
   const edge = Math.min(1, (r - 10.5) / 14);
   const gentleRoll =
     (Math.sin(x * 0.08 + 0.5) * Math.cos(z * 0.07 - 0.3) * 0.45 + edge * 0.35) * edge;
-  return groundHeightAt(x, z) * (1 - edge * 0.65) + gentleRoll;
+  const localY = groundHeightAt(x, z) * (1 - edge * 0.65) + gentleRoll;
+  const outerRamp = THREE.MathUtils.smoothstep(r, 24, 46);
+  if (outerRamp <= 0.0001) return localY;
+  return THREE.MathUtils.lerp(localY, localY * 0.35 + regionalRollingHillsY(x, z, 30, 0.78), outerRamp);
 }
+
+registerPlaceHeightEvaluator('ndere_festival', ndereGroundHeightAt);
 
 export function buildNdereFestivalEnvironment(options: {
   textures: CompoundTextureLibrary;
@@ -430,14 +441,14 @@ export function buildNdereFestivalEnvironment(options: {
         varying vec3 vWorldDir;
         void main() {
           float h = clamp(vWorldDir.y, 0.0, 1.0);
-          vec3 horizon = vec3(0.11, 0.17, 0.30);
-          vec3 midSky = vec3(0.055, 0.095, 0.21);
-          vec3 zenith = vec3(0.02, 0.04, 0.11);
+          vec3 horizon = vec3(0.082, 0.094, 0.161);
+          vec3 midSky = vec3(0.045, 0.075, 0.175);
+          vec3 zenith = vec3(0.018, 0.032, 0.092);
           vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
           col = mix(col, zenith, smoothstep(0.24, 0.85, h));
           // Subtle warm horizon ember wash behind cultural pavilion
-          float warmWash = exp(-h * 9.5) * 0.08;
-          col += vec3(0.55, 0.28, 0.12) * warmWash;
+          float warmWash = exp(-h * 11.0) * 0.06;
+          col += vec3(0.45, 0.22, 0.09) * warmWash;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -590,14 +601,16 @@ export function buildNdereFestivalEnvironment(options: {
       uniform sampler2D uGrassAlbedo;
       uniform sampler2D uGrassNormal;
       uniform sampler2D uGrassRoughness;
-
+      ` +
+      GROUND_FBM_GLSL +
+      `
       float ndereGrassMaskAt(vec3 wp, float warp) {
         float radial = smoothstep(9.2, 13.6, length(wp.xz) + warp * 1.4);
         // Keep central pavilion, stage & thatched hut pads clean swept earth
-        float pavPad = 1.0 - smoothstep(2.6, 1.2, length(wp.xz - vec2(-5.8, -0.6)));
-        float stagePad = 1.0 - smoothstep(3.8, 2.2, length(wp.xz - vec2(0.25, -9.6)));
-        float hutLPad = 1.0 - smoothstep(3.1, 1.8, length(wp.xz - vec2(-6.5, -7.8)));
-        float hutRPad = 1.0 - smoothstep(3.1, 1.8, length(wp.xz - vec2(6.6, -7.4)));
+        float pavPad = 1.0 - smoothstep(1.2, 2.6, length(wp.xz - vec2(-5.8, -0.6)));
+        float stagePad = 1.0 - smoothstep(2.2, 3.8, length(wp.xz - vec2(0.25, -9.6)));
+        float hutLPad = 1.0 - smoothstep(1.8, 3.1, length(wp.xz - vec2(-6.5, -7.8)));
+        float hutRPad = 1.0 - smoothstep(1.8, 3.1, length(wp.xz - vec2(6.6, -7.4)));
         float keepClean = max(max(pavPad, stagePad), max(hutLPad, hutRPad));
         return clamp(radial * (1.0 - keepClean), 0.0, 1.0);
       }
@@ -607,11 +620,11 @@ export function buildNdereFestivalEnvironment(options: {
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          float n1 = sin(vNdereWorldPos.x * 0.48 + cos(vNdereWorldPos.z * 0.42)) * 0.5 + 0.5;
-          float n2 = cos(vNdereWorldPos.z * 0.78 - sin(vNdereWorldPos.x * 0.68)) * 0.5 + 0.5;
-          diffuseColor.rgb *= mix(vec3(0.88, 0.84, 0.82), vec3(1.06, 1.02, 0.97), n1 * 0.6 + n2 * 0.4);
+          float n1 = sFbm3(vNdereWorldPos.xz * 0.16 + vec2(2.6, -3.4));
+          float n2 = sNoise2D(vNdereWorldPos.xz * 0.62 - vec2(4.1, 1.5));
+          diffuseColor.rgb *= mix(vec3(0.88, 0.84, 0.82), vec3(1.06, 1.02, 0.97), n1 * 0.65 + n2 * 0.35);
 
-          float nGrassMask = ndereGrassMaskAt(vNdereWorldPos, (n1 - 0.5) * 1.8 + (n2 - 0.5) * 1.1);
+          float nGrassMask = ndereGrassMaskAt(vNdereWorldPos, (n1 - 0.5) * 2.1 + (n2 - 0.5) * 1.1);
           vec3 ngNear = texture2D(uGrassAlbedo, vNdereWorldPos.xz * 0.35).rgb;
           vec3 ngFar = texture2D(uGrassAlbedo, vNdereWorldPos.xz * 0.1 + vec2(0.19, 0.61)).rgb;
           vec3 ngTurf = mix(ngNear, ngFar, 0.42) * mix(vec3(0.78, 0.86, 0.74), vec3(1.04, 1.0, 0.88), n1);
@@ -629,7 +642,7 @@ export function buildNdereFestivalEnvironment(options: {
           diffuseColor.rgb += vec3(0.28, 0.14, 0.04) * warmPools;
 
           // Rain dampness darkening
-          float dampMask = smoothstep(0.25, 0.85, n1 * 0.5 + n2 * 0.5);
+          float dampMask = smoothstep(0.25, 0.85, n1 * 0.55 + n2 * 0.45);
           diffuseColor.rgb *= mix(1.0, 0.62, uWeatherWetness * mix(0.6, 1.0, dampMask));
           `
         )
@@ -637,9 +650,9 @@ export function buildNdereFestivalEnvironment(options: {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
-          float nn1 = sin(vNdereWorldPos.x * 0.48 + cos(vNdereWorldPos.z * 0.42)) * 0.5 + 0.5;
-          float nn2 = cos(vNdereWorldPos.z * 0.78 - sin(vNdereWorldPos.x * 0.68)) * 0.5 + 0.5;
-          float nMaskN = ndereGrassMaskAt(vNdereWorldPos, (nn1 - 0.5) * 1.8 + (nn2 - 0.5) * 1.1);
+          float nn1 = sFbm3(vNdereWorldPos.xz * 0.16 + vec2(2.6, -3.4));
+          float nn2 = sNoise2D(vNdereWorldPos.xz * 0.62 - vec2(4.1, 1.5));
+          float nMaskN = ndereGrassMaskAt(vNdereWorldPos, (nn1 - 0.5) * 2.1 + (nn2 - 0.5) * 1.1);
           vec3 ngN = texture2D(uGrassNormal, vNdereWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
           normal = normalize(mix(normal, normalize(normal + vec3(ngN.x, 0.0, ngN.y) * 0.55), nMaskN));
           `
@@ -648,22 +661,46 @@ export function buildNdereFestivalEnvironment(options: {
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float rW = sin(vNdereWorldPos.x * 0.52 + cos(vNdereWorldPos.z * 0.45)) * 0.5 + 0.5;
-          float rW2 = cos(vNdereWorldPos.z * 0.78 - sin(vNdereWorldPos.x * 0.68)) * 0.5 + 0.5;
-          float nMaskR = ndereGrassMaskAt(vNdereWorldPos, (rW - 0.5) * 1.8 + (rW2 - 0.5) * 1.1);
+          float rW = sFbm3(vNdereWorldPos.xz * 0.16 + vec2(2.6, -3.4));
+          float rW2 = sNoise2D(vNdereWorldPos.xz * 0.62 - vec2(4.1, 1.5));
+          float nMaskR = ndereGrassMaskAt(vNdereWorldPos, (rW - 0.5) * 2.1 + (rW2 - 0.5) * 1.1);
           float ngRough = texture2D(uGrassRoughness, vNdereWorldPos.xz * 0.35).g;
           roughnessFactor = mix(roughnessFactor, ngRough, nMaskR);
           roughnessFactor = mix(roughnessFactor, mix(0.45, 0.18, rW), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'ndere-festival-earth-grass-v2';
+  groundMat.customProgramCacheKey = () => 'ndere-festival-earth-grass-v3-fbm';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'NdereFestivalGround';
   groundMesh.receiveShadow = true;
   shadowReceivers.push(groundMesh);
   group.add(groundMesh);
+
+  // Seamless Nocturnal Countryside Skirt stitched cleanly to Ndere ±36m border out to 190m
+  const ndereSkirt = buildRegionalHorizonSkirt({
+    name: 'NdereNocturnalHillsSkirt',
+    bounds: { minX: -36, maxX: 36, minZ: -36, maxZ: 36, centerX: 0, centerZ: 0 },
+    outerRadius: 190,
+    angularSegments: 144,
+    radialRings: 26,
+    heightAt: ndereGroundHeightAt,
+    vegBlendAt: () => 0.94,
+    dryEarthColor: '#48342b',
+    slopeClayColor: '#3a2921',
+    grassTintColor: '#566945',
+    farHazeColor: '#364538',
+    murramAlbedo: options.textures.murramAlbedo,
+    murramNormal: options.textures.murramNormal,
+    grassAlbedo: options.textures.grassAlbedo,
+    grassNormal: options.textures.grassNormal,
+    wetnessUniform,
+    customCacheKey: 'sonko-ndere-skirt-v1',
+  });
+  trackGeo(ndereSkirt.geometry);
+  trackMat(ndereSkirt.material);
+  group.add(ndereSkirt.mesh);
 
   // Shared Architectural Materials
   const timberMat = trackMat(

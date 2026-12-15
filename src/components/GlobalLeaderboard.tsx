@@ -190,7 +190,7 @@ export function GlobalLeaderboard({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <Play className="w-3 h-3 fill-current" aria-hidden="true" />
-              <span>Play to Rank</span>
+              <span>Go to Play</span>
             </button>
           )}
         </div>

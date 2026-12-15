@@ -44,14 +44,14 @@ export function ModalShell({
       aria-label={ariaLabel}
       className={
         isDocked
-          ? `pointer-events-none fixed inset-0 ${zIndexClass} flex items-end md:items-stretch justify-end p-2.5 sm:p-4 md:pt-16 md:pb-12`
+          ? `pointer-events-none fixed inset-0 ${zIndexClass} flex items-end md:items-stretch justify-end p-2.5 pb-20 sm:p-4 sm:pb-20 md:pt-[4.25rem] md:pb-5 [@media(max-height:540px)]:pt-14 [@media(max-height:540px)]:pb-3`
           : `fixed inset-0 ${zIndexClass} flex items-center justify-center ${backdropClassName} p-4 sm:p-6`
       }
     >
       <div
         className={
           isDocked
-            ? `pointer-events-auto w-full ${dockedWidthClass} max-h-[70vh] md:max-h-full flex flex-col ${UI_SURFACE.drawer} border ${UI_BORDER.modal} rounded-2xl shadow-2xl overflow-hidden ${panelClassName}`
+            ? `pointer-events-auto w-full ${dockedWidthClass} max-h-[68vh] md:max-h-full flex flex-col ${UI_SURFACE.drawer} border ${UI_BORDER.modal} rounded-2xl shadow-2xl overflow-hidden ${panelClassName}`
             : `w-full ${maxWidthClass} max-h-[90vh] flex flex-col ${UI_SURFACE.modal} border ${UI_BORDER.modal} rounded-2xl shadow-2xl overflow-hidden ${panelClassName}`
         }
       >

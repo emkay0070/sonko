@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { terrainFbm2D } from './environmentFoundation';
 import {
   isInsideAnyCleanCompound,
   isOnMurramRoad,
@@ -524,17 +525,21 @@ export function buildUgandanVegetation(
     }
   });
 
-  // D. Ecological Hillside Vegetation Pockets, Boundary Hedges & Slope Bushes (r = 18.5m..58m)
-  const wildPocketCount = isSoftwareGl ? 75 : 165;
-  for (let i = 0; i < wildPocketCount; i++) {
-    // Cluster bushes along focal field zones rather than flat uniform grid
-    const pocketIdx = i % 11;
-    const pAng = (pocketIdx / 11) * Math.PI * 2 + 0.38;
-    const pRad = 22.0 + (pocketIdx % 4) * 8.5;
-    const px = Math.cos(pAng) * pRad + (rng() - 0.5) * 9.5;
-    const pz = Math.sin(pAng) * pRad + (rng() - 0.5) * 9.5;
+  // D. Ecological Hillside Vegetation Pockets, Boundary Hedges & Slope Bushes (organic FBM clumping r = 18.5m..68m)
+  const wildPocketCount = isSoftwareGl ? 85 : 185;
+  let placedWild = 0;
+  for (let attempt = 0; attempt < wildPocketCount * 4 && placedWild < wildPocketCount; attempt++) {
+    const u = rng();
+    const pRad = THREE.MathUtils.lerp(18.8, 66.0, Math.pow(u, 0.78));
+    const pAng = rng() * Math.PI * 2;
+    const px = Math.cos(pAng) * pRad;
+    const pz = Math.sin(pAng) * pRad;
     if (Math.hypot(px, pz) < 18.8) continue;
     if (isInsideAnyCleanCompound(px, pz, 1.8) || isOnMurramRoad(px, pz, 1.3)) continue;
+
+    // Clump naturally along hillside moisture & woodland margins via coherent multi-octave noise
+    const clumpDensity = terrainFbm2D(px * 0.065 + 2.4, pz * 0.065 - 1.9, 2, 641);
+    if (clumpDensity < 0.42 && rng() > 0.25) continue;
 
     const roll = rng();
     const sp = roll < 0.45 ? 'wildBush' : roll < 0.68 ? 'lantana' : roll < 0.85 ? 'fern' : 'broadleaf';
@@ -542,9 +547,10 @@ export function buildUgandanVegetation(
       species: sp,
       x: px,
       z: pz,
-      scale: 0.88 + rng() * 0.62,
+      scale: 0.82 + rng() * 0.65,
       alignSlope: true,
     });
+    placedWild++;
   }
 
   const ecoLayer = buildUgandanEcosystemLayer({

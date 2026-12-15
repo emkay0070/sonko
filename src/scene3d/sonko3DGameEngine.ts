@@ -87,6 +87,30 @@ export interface EngineCameraFocusState {
   cheerTimer: number;
 }
 
+export type LobbyPreviewTab = 'HOME' | 'PLAY' | 'COMPETE' | 'WORLD' | 'SOCIAL';
+export type LobbyPreviewPlaySubView = 'EXPERIENCES' | 'COURTYARDS' | 'PREP';
+export type LobbyPreviewCompeteView = 'HUB' | 'ARENA' | 'CHALLENGES' | 'LEADERBOARDS' | 'LEGACY';
+export type LobbyPreviewSocialSubView = 'MY_IDENTITY' | 'PLAY_TOGETHER' | 'COURTYARD_LIFE';
+export type LobbyPreviewExperienceId =
+  | 'quick_match'
+  | 'uganda_tour'
+  | 'solo_practice'
+  | 'local_multi'
+  | 'team_2v2'
+  | 'online_1v1'
+  | 'kisenda';
+
+export interface LobbyPreviewState {
+  lobbyTab: LobbyPreviewTab;
+  playExperienceId: LobbyPreviewExperienceId;
+  playSubView: LobbyPreviewPlaySubView;
+  competeViewState: LobbyPreviewCompeteView;
+  socialSubView: LobbyPreviewSocialSubView;
+  difficulty: Difficulty;
+  modifiers: ChallengeModifiers;
+  drawerInspecting: boolean;
+}
+
 export interface EngineCosmetics {
   equippedStone: StoneId;
   equippedOutfit: OutfitId;
@@ -97,6 +121,7 @@ export interface EngineCosmetics {
   previewPlace?: WorldPlaceId;
   previewPeriod?: PeriodPreset;
   weatherMode?: WeatherMode;
+  lobbyPreview?: LobbyPreviewState;
 }
 
 export interface Callout3D {
@@ -374,24 +399,46 @@ export class Sonko3DGameEngine {
 
   private applyPreviewWeatherState(rerollRandom = false) {
     const venue = this.getActiveVenue();
-    this.weatherCondition = this.resolveWeatherCondition(
-      venue,
-      this.periodPreset,
-      this.weatherMode,
-      rerollRandom
-    );
+    const lp = this.cosmetics.lobbyPreview;
+    const applyLobbyMods =
+      this.screen === 'TITLE_MENU' &&
+      Boolean(lp && (lp.lobbyTab === 'PLAY' || lp.lobbyTab === 'HOME'));
+    const lpMods = applyLobbyMods ? lp?.modifiers : undefined;
+
+    if (lpMods?.storm_night) {
+      this.weatherCondition = 'storm_shower';
+    } else {
+      this.weatherCondition = this.resolveWeatherCondition(
+        venue,
+        this.periodPreset,
+        this.weatherMode,
+        rerollRandom
+      );
+    }
+
     const spec = WEATHER_SPECS[this.weatherCondition];
+    const previewPuddleCount = lpMods?.storm_night
+      ? Math.max(spec.puddleCount, this.courtSize === 10 ? 3 : 2)
+      : spec.puddleCount;
     this.puddleSquares = pickWeatherPuddleSquares(
       this.courtSize,
-      spec.puddleCount,
+      previewPuddleCount,
       rerollRandom ? undefined : 1
     );
-    this.windX =
+
+    const previewWindScale =
+      lpMods && (lpMods.strong_winds || lpMods.storm_night)
+        ? resolveEffectiveGameplayRules(lp?.difficulty ?? this.difficulty, lpMods, venue).windScale
+        : 1;
+    const baseWindX =
       venue === 'entebbe_sand'
         ? 0.045 * Math.max(0.4, spec.windStrength)
         : spec.windStrength >= 0.35
           ? spec.windStrength * 0.055
-          : 0;
+          : lpMods?.strong_winds
+            ? 0.032
+            : 0;
+    this.windX = baseWindX * previewWindScale;
   }
 
   public setWeatherConfig(
@@ -434,6 +481,8 @@ export class Sonko3DGameEngine {
     const prevCourt = this.cosmetics.previewCourtSize;
     const prevPeriod = this.periodPreset;
     const prevWeatherMode = this.weatherMode;
+    const prevLp = this.cosmetics.lobbyPreview;
+    const nextLp = next.lobbyPreview;
     this.cosmetics = next;
     if (next.previewPeriod) {
       this.periodPreset = next.previewPeriod;
@@ -443,11 +492,20 @@ export class Sonko3DGameEngine {
     }
 
     if (this.screen === 'TITLE_MENU') {
+      const prevMods = prevLp?.modifiers;
+      const nextMods = nextLp?.modifiers;
+      const lobbyPreviewWeatherChanged =
+        prevLp?.lobbyTab !== nextLp?.lobbyTab ||
+        prevLp?.difficulty !== nextLp?.difficulty ||
+        Boolean(prevMods?.storm_night) !== Boolean(nextMods?.storm_night) ||
+        Boolean(prevMods?.strong_winds) !== Boolean(nextMods?.strong_winds);
+
       const layoutOrVenueChanged =
         next.previewCourtSize !== prevCourt ||
         next.previewVenue !== prevVenue ||
         this.periodPreset !== prevPeriod ||
-        this.weatherMode !== prevWeatherMode;
+        this.weatherMode !== prevWeatherMode ||
+        lobbyPreviewWeatherChanged;
 
       if (next.previewCourtSize !== prevCourt) {
         this.courtSize = next.previewCourtSize;
@@ -484,7 +542,13 @@ export class Sonko3DGameEngine {
   }
 
   public isNightForced(): boolean {
-    return this.screen !== 'TITLE_MENU' && this.rules.forceNight;
+    if (this.screen !== 'TITLE_MENU') {
+      return this.rules.forceNight;
+    }
+    const lp = this.cosmetics.lobbyPreview;
+    return Boolean(
+      lp?.modifiers?.storm_night && (lp.lobbyTab === 'PLAY' || lp.lobbyTab === 'HOME')
+    );
   }
 
   public getModifiers(): ChallengeModifiers {
@@ -1026,20 +1090,250 @@ export class Sonko3DGameEngine {
     const nowMs = performance.now();
 
     if (this.screen === 'TITLE_MENU') {
-      // Diorama standby around courtyard ready for match
+      const lp = this.cosmetics.lobbyPreview;
+      const lobbyTab = lp?.lobbyTab ?? 'HOME';
+      const socialSub = lp?.socialSubView ?? 'MY_IDENTITY';
+      const expId = lp?.playExperienceId ?? 'quick_match';
+      const soloIdentityMode =
+        Boolean(lp?.drawerInspecting) ||
+        (lobbyTab === 'SOCIAL' && socialSub === 'MY_IDENTITY');
+      const modeStagingActive = lobbyTab === 'PLAY' || lobbyTab === 'HOME';
+
       for (const spec of CHARACTER_SLOTS) {
-        const yaw = Math.atan2(spec.lookTarget[0] - spec.x, spec.lookTarget[1] - spec.z);
+        const defaultYaw = Math.atan2(spec.lookTarget[0] - spec.x, spec.lookTarget[1] - spec.z);
         const isLead = spec.id === 'kato';
+        let worldX = spec.x;
+        let worldZ = spec.z;
+        let yaw = defaultYaw;
+        let poseMode: CharacterPoseCommand['mode'] = 'SIDELINE_IDLE';
+        let defaultEmotion: CharacterEmotion = isLead ? 'happy' : 'neutral';
+        let stoneInHand = isLead;
+        let visible = true;
+
+        if (soloIdentityMode) {
+          if (spec.id === 'kato') {
+            worldX = 0.25;
+            worldZ = 3.38;
+            yaw = Math.atan2(0.45 - worldX, 5.15 - worldZ);
+            poseMode = 'IDLE_AIM';
+            defaultEmotion = 'happy';
+            stoneInHand = true;
+          } else {
+            visible = false;
+            stoneInHand = false;
+          }
+        } else if (lobbyTab === 'SOCIAL' && socialSub === 'PLAY_TOGETHER') {
+          if (spec.id === 'kato') {
+            worldX = -0.58;
+            worldZ = 3.24;
+            yaw = Math.PI - 0.14;
+            poseMode = 'IDLE_AIM';
+            stoneInHand = true;
+          } else if (spec.id === 'namukasa') {
+            worldX = 1.08;
+            worldZ = 3.24;
+            yaw = Math.PI + 0.14;
+            poseMode = 'IDLE_AIM';
+            defaultEmotion = 'happy';
+            stoneInHand = true;
+          } else if (spec.id === 'auma') {
+            worldX = -1.82;
+            worldZ = 0.35;
+            yaw = Math.atan2(0.25 - worldX, 2.8 - worldZ);
+          } else {
+            worldX = 2.15;
+            worldZ = 0.65;
+            yaw = Math.atan2(0.25 - worldX, 2.8 - worldZ);
+          }
+        } else if (lobbyTab === 'COMPETE') {
+          if (lp?.competeViewState === 'ARENA') {
+            if (spec.id === 'kato') {
+              worldX = -0.52;
+              worldZ = 3.18;
+              yaw = Math.PI - 0.12;
+              poseMode = 'IDLE_AIM';
+              defaultEmotion = 'focused';
+            } else if (spec.id === 'namukasa') {
+              worldX = 1.18;
+              worldZ = 2.68;
+              yaw = Math.atan2(-0.52 - worldX, 3.18 - worldZ);
+              poseMode = 'IDLE_AIM';
+              defaultEmotion = 'focused';
+              stoneInHand = true;
+            } else {
+              worldX = spec.id === 'auma' ? -1.85 : 2.18;
+              worldZ = spec.id === 'auma' ? -0.35 : 0.95;
+              yaw = Math.atan2(0.25 - worldX, 2.2 - worldZ);
+            }
+          } else {
+            if (spec.id === 'kato') {
+              worldX = 0.25;
+              worldZ = 3.22;
+              yaw = Math.atan2(0.95 - worldX, 5.2 - worldZ);
+              poseMode = 'IDLE_AIM';
+              defaultEmotion = 'happy';
+            } else {
+              defaultEmotion = 'happy';
+            }
+          }
+        } else if (modeStagingActive) {
+          switch (expId) {
+            case 'solo_practice': {
+              if (spec.id === 'kato') {
+                worldX = 0.25;
+                worldZ = 3.34;
+                yaw = Math.PI - 0.1;
+                poseMode = 'IDLE_AIM';
+                defaultEmotion = 'focused';
+                stoneInHand = true;
+              } else {
+                visible = false;
+                stoneInHand = false;
+              }
+              break;
+            }
+            case 'local_multi': {
+              if (spec.id === 'kato') {
+                worldX = -0.62;
+                worldZ = 3.22;
+                yaw = Math.PI - 0.16;
+                poseMode = 'IDLE_AIM';
+                stoneInHand = true;
+              } else if (spec.id === 'namukasa') {
+                worldX = 1.12;
+                worldZ = 3.22;
+                yaw = Math.PI + 0.16;
+                poseMode = 'IDLE_AIM';
+                defaultEmotion = 'happy';
+                stoneInHand = true;
+              } else {
+                visible = false;
+                stoneInHand = false;
+              }
+              break;
+            }
+            case 'team_2v2': {
+              if (spec.id === 'kato') {
+                worldX = -0.78;
+                worldZ = 3.24;
+                yaw = Math.PI - 0.16;
+                poseMode = 'IDLE_AIM';
+                stoneInHand = true;
+              } else if (spec.id === 'auma') {
+                worldX = -1.45;
+                worldZ = 2.05;
+                yaw = Math.atan2(0.25 - worldX, 0.2 - worldZ);
+                poseMode = 'SIDELINE_IDLE';
+                defaultEmotion = 'happy';
+              } else if (spec.id === 'namukasa') {
+                worldX = 1.28;
+                worldZ = 3.12;
+                yaw = Math.PI + 0.18;
+                poseMode = 'IDLE_AIM';
+                defaultEmotion = 'focused';
+                stoneInHand = true;
+              } else {
+                worldX = 1.85;
+                worldZ = 1.88;
+                yaw = Math.atan2(0.25 - worldX, 0.2 - worldZ);
+                poseMode = 'SIDELINE_IDLE';
+                defaultEmotion = 'happy';
+              }
+              break;
+            }
+            case 'online_1v1': {
+              if (spec.id === 'kato') {
+                worldX = -0.58;
+                worldZ = 3.26;
+                yaw = Math.PI - 0.14;
+                poseMode = 'IDLE_AIM';
+                defaultEmotion = 'focused';
+                stoneInHand = true;
+              } else {
+                visible = false;
+                stoneInHand = false;
+              }
+              break;
+            }
+            case 'uganda_tour': {
+              if (spec.id === 'kato') {
+                worldX = 0.08;
+                worldZ = 3.08;
+                yaw = Math.PI - 0.08;
+                poseMode = 'IDLE_AIM';
+                defaultEmotion = 'focused';
+                stoneInHand = true;
+              } else if (spec.id === 'namukasa') {
+                worldX = 1.32;
+                worldZ = -0.55;
+                yaw = Math.atan2(0.08 - worldX, 3.08 - worldZ);
+                poseMode = 'IDLE_AIM';
+                defaultEmotion = 'happy';
+                stoneInHand = true;
+              } else {
+                visible = false;
+                stoneInHand = false;
+              }
+              break;
+            }
+            case 'kisenda': {
+              if (spec.id === 'kato') {
+                worldX = -1.42;
+                worldZ = 2.45;
+                yaw = Math.atan2(0.25 - worldX, 0.35 - worldZ);
+                poseMode = 'SIDELINE_IDLE';
+                stoneInHand = false;
+              } else if (spec.id === 'namukasa') {
+                worldX = 1.75;
+                worldZ = 2.15;
+                yaw = Math.atan2(0.25 - worldX, 0.35 - worldZ);
+                poseMode = 'SIDELINE_IDLE';
+                defaultEmotion = 'happy';
+              } else {
+                visible = false;
+                stoneInHand = false;
+              }
+              break;
+            }
+            case 'quick_match':
+            default: {
+              if (spec.id === 'kato') {
+                worldX = -0.35;
+                worldZ = 3.26;
+                yaw = Math.atan2(0.75 - worldX, 5.25 - worldZ);
+                poseMode = 'IDLE_AIM';
+                stoneInHand = true;
+              } else if (spec.id === 'namukasa') {
+                worldX = 1.12;
+                worldZ = 2.68;
+                yaw = Math.atan2(-0.35 - worldX, 3.26 - worldZ);
+                poseMode = 'IDLE_AIM';
+                defaultEmotion = 'happy';
+                stoneInHand = true;
+              } else if (spec.id === 'auma') {
+                worldX = -1.72;
+                worldZ = -0.45;
+                yaw = Math.atan2(0.25 - worldX, 2.5 - worldZ);
+              } else {
+                worldX = 2.08;
+                worldZ = 1.75;
+                yaw = Math.atan2(0.25 - worldX, 2.5 - worldZ);
+              }
+              break;
+            }
+          }
+        }
+
         const emo = this.getSlotEmotion(spec.id);
         const speechIntensity = sonkoVoice.getLipSyncIntensity(spec.id, nowMs);
         const speechState: SpeechState = sonkoVoice.getSpeechState(spec.id, nowMs);
         poses[spec.id] = {
-          worldX: spec.x,
-          worldZ: spec.z,
+          worldX,
+          worldZ,
           zLift: 0,
           facingYaw: yaw,
-          mode: emo.emoteMode ?? 'SIDELINE_IDLE',
-          emotion: emo.emotion !== 'neutral' ? emo.emotion : isLead ? 'happy' : 'neutral',
+          mode: emo.emoteMode ?? poseMode,
+          emotion: emo.emotion !== 'neutral' ? emo.emotion : defaultEmotion,
           speechIntensity,
           speechState,
           hopProgress: 0,
@@ -1047,8 +1341,9 @@ export class Sonko3DGameEngine {
           aimAngleOffset: 0,
           balanceSway: 0,
           actionTimer: elapsed,
-          stoneInHand: isLead,
+          stoneInHand,
           isClaimPose: false,
+          visible,
         };
       }
       return poses;

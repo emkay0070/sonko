@@ -13,7 +13,7 @@ import {
   getDifficultyLabel,
 } from '../game/matchLabels';
 import { OnlineRoomState } from '../game/onlineClient';
-import { COURT_VENUES, getVenueSpec } from '../game/progression';
+import { COURT_VENUES, getPlaceSpec, getVenueSpec, WORLD_PLACES, WorldPlaceId } from '../game/progression';
 import {
   ChallengeModifierId,
   ChallengeModifiers,
@@ -37,6 +37,7 @@ interface OnlineLobbyModalProps {
   onPlayerNameChange: (name: string) => void;
   selectedCourtSize: CourtSize;
   selectedVenue: CourtVenueId;
+  selectedPlace?: WorldPlaceId;
   selectedDifficulty: Difficulty;
   onSelectDifficulty: (diff: Difficulty) => void;
   selectedModifiers: ChallengeModifiers;
@@ -57,6 +58,7 @@ export function OnlineLobbyModal({
   onPlayerNameChange,
   selectedCourtSize,
   selectedVenue,
+  selectedPlace,
   selectedDifficulty,
   onSelectDifficulty,
   selectedModifiers,
@@ -74,7 +76,16 @@ export function OnlineLobbyModal({
   const [joinCode, setJoinCode] = useState(initialJoinCode.toUpperCase());
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
 
-  const venueSpec = getVenueSpec(activeRoom?.venue ?? selectedVenue);
+  const activeVenueId = activeRoom?.venue ?? selectedVenue;
+  const venueSpec = getVenueSpec(activeVenueId);
+  const resolvedPlaceId: WorldPlaceId =
+    activeRoom?.place ??
+    (selectedPlace && getPlaceSpec(selectedPlace).venueId === activeVenueId ? selectedPlace : undefined) ??
+    WORLD_PLACES.find((p) => p.venueId === activeVenueId)?.id ??
+    'kampala_compound';
+  const placeSpec = getPlaceSpec(resolvedPlaceId);
+  const courtyardVenueLabel =
+    placeSpec.name !== venueSpec.name ? `${placeSpec.name} · ${venueSpec.name}` : placeSpec.name;
   const selectedModCount = countActiveModifiers(selectedModifiers);
   const roomMods = activeRoom?.modifiers ?? createDefaultModifiers();
   const roomModCount = countActiveModifiers(roomMods);
@@ -149,7 +160,7 @@ export function OnlineLobbyModal({
                   </div>
                 </div>
                 <div className="text-right text-xs text-[#E5D3BE]/80">
-                  <div className="font-semibold text-[#FAF3E8]">{venueSpec.name}</div>
+                  <div className="font-semibold text-[#FAF3E8]">{courtyardVenueLabel}</div>
                   <div className={UI_TEXT.monoNum}>
                     {getCourtSizeLabel(activeRoom.courtSize, 'full')} · {roomDiffLabel}
                     {roomModCount > 0 ? ` · ${roomModCount} Mods` : ''}
@@ -269,7 +280,7 @@ export function OnlineLobbyModal({
               {/* Match Settings Preview */}
               <div className={`flex items-center justify-between text-xs text-[#E5D3BE]/80 px-3 py-2 rounded-lg ${UI_SURFACE.recessedSoft} border ${UI_BORDER.subtle}`}>
                 <span>
-                  Hosting on <strong className="text-[#FAF3E8]">{getVenueSpec(selectedVenue).name}</strong>{' '}
+                  Hosting on <strong className="text-[#FAF3E8]">{courtyardVenueLabel}</strong>{' '}
                   ({getCourtSizeLabel(selectedCourtSize, 'full')} · {getDifficultyLabel(selectedDifficulty)}
                   {selectedModCount > 0 ? ` · ${selectedModCount} Mods` : ''})
                 </span>

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getProceduralOakTreePrototypes } from './distantWorld';
+import { buildGroundedBoulderMatrix } from './environmentFoundation';
 import { isSharedResource } from './modelLoader';
 import {
   isInsideAnyCleanCompound,
@@ -404,20 +405,26 @@ export function buildPineForestSurroundings(options: {
   );
   const boulderGeo = trackGeo(buildMossyLateriteBoulderGeometry());
   const rocksBySector = new Map<string, Array<{ mat: THREE.Matrix4; col: THREE.Color }>>();
-  FAR_WORLD_BIOME.rockyHills.forEach((sp, idx) => {
-    const gy = groundHeightAt(sp.x, sp.z) - (sp.sink ?? 0.24);
-    dummy.position.set(sp.x, gy, sp.z);
-    dummy.rotation.set(hash(idx * 3) * 0.22, sp.rotY, hash(idx * 7) * 0.22);
-    dummy.scale.set(
-      sp.scale * (0.95 + (sp.variant % 3) * 0.16),
-      sp.scale * (0.64 + (sp.variant % 2) * 0.14),
-      sp.scale * (0.92 + ((sp.variant + 1) % 3) * 0.18)
-    );
-    dummy.updateMatrix();
+  FAR_WORLD_BIOME.rockyHills.forEach((sp) => {
+    const sx = sp.scale * (0.95 + (sp.variant % 3) * 0.16);
+    const sy = sp.scale * (0.64 + (sp.variant % 2) * 0.14);
+    const sz = sp.scale * (0.92 + ((sp.variant + 1) % 3) * 0.18);
+    const rockMat4 = buildGroundedBoulderMatrix({
+      x: sp.x,
+      z: sp.z,
+      scaleX: sx,
+      scaleY: sy,
+      scaleZ: sz,
+      rotY: sp.rotY,
+      heightAt: groundHeightAt,
+      normalAt: groundNormalAt,
+      baseRadius: 0.45,
+      extraSink: (sp.sink ?? 0.24) * 0.45,
+    });
     cTmp.set('#e8dfd6').lerp(new THREE.Color('#c2b19d'), (sp.variant % 4) * 0.25);
     const sec = cardinalWedge(sp.x, sp.z);
     const bucket = rocksBySector.get(sec) ?? [];
-    bucket.push({ mat: dummy.matrix.clone(), col: cTmp.clone() });
+    bucket.push({ mat: rockMat4, col: cTmp.clone() });
     rocksBySector.set(sec, bucket);
   });
 

@@ -65,12 +65,14 @@ import {
   SurfaceTextureSet,
   UgandanCompoundController,
 } from '../scene3d/ugandanCompoundScene';
+import type { LobbyPreviewState } from '../scene3d/sonko3DGameEngine';
 
 export type {
   CharacterViewportPose,
   CompoundCameraPreset,
   DaylightPreset,
   GraphicsSettingsPayload,
+  LobbyPreviewState,
   RoamNavMode,
   SpeechState,
 };
@@ -137,6 +139,7 @@ interface UgandanCompoundViewportProps {
   previewVenue: CourtVenueId;
   previewPlace?: WorldPlaceId;
   previewCourtSize: CourtSize;
+  lobbyPreview?: LobbyPreviewState;
   onHudChange: (snapshot: HudSnapshot) => void;
   onMatchComplete?: (
     reward: MatchRewardSummary,
@@ -162,6 +165,7 @@ interface StoredModelEntry {
 
 const CAMERA_OPTIONS: Array<{ id: CompoundCameraPreset; label: string }> = [
   { id: 'lobby_home', label: 'Lobby Hero' },
+  { id: 'lobby_identity', label: 'Identity Stage' },
   { id: 'play', label: 'Dynamic' },
   { id: 'eye_view', label: 'Eye View' },
   { id: 'aim_target', label: 'Aim Focus' },
@@ -257,6 +261,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       previewVenue,
       previewPlace = 'kampala_compound',
       previewCourtSize,
+      lobbyPreview,
       onHudChange,
       onMatchComplete,
       onLoadProgress,
@@ -329,6 +334,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
           previewCourtSize,
           previewPeriod: daylightProp ?? 'auto',
           weatherMode: weatherModeProp ?? 'auto',
+          lobbyPreview,
         },
         initialGraphics: graphicsSettings,
         allowLocalCreatorOverrides: allowCreatorTools,
@@ -356,7 +362,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Live sync progression cosmetics & preview court/venue/place to the 3D world
+    // Live sync progression cosmetics & preview court/venue/place/mode to the 3D world
     useEffect(() => {
       controllerRef.current?.updateCosmetics({
         equippedStone,
@@ -368,6 +374,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
         previewCourtSize,
         previewPeriod: daylightProp ?? 'auto',
         weatherMode: weatherModeProp ?? 'auto',
+        lobbyPreview,
       });
     }, [
       equippedStone,
@@ -379,6 +386,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       previewCourtSize,
       daylightProp,
       weatherModeProp,
+      lobbyPreview,
     ]);
 
     // Collapse dock automatically when entering active match so HUD stays unobstructed

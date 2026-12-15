@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  buildRegionalHorizonSkirt,
+  GROUND_FBM_GLSL,
+  regionalRollingHillsY,
+  registerPlaceHeightEvaluator,
+} from './environmentFoundation';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { buildGrassCoverField } from './proceduralBiomeCover';
 import { groundHeightAt } from './terrain';
@@ -299,16 +305,30 @@ function buildShopSignTexture(
   return tex;
 }
 
-function tradingGroundHeightAt(x: number, z: number): number {
-  if (z < -7.6) {
-    // Smoothly level along roadside sidewalk & avenue
-    return groundHeightAt(x, -7.6) * 0.2;
-  }
+export function tradingGroundHeightAt(x: number, z: number): number {
   const r = Math.hypot(x, z);
-  if (r <= 11.5) return groundHeightAt(x, z);
-  const edge = Math.min(1, (r - 11.5) / 14);
-  return groundHeightAt(x, z) * (1 - edge * 0.72);
+  const roadZone = Math.abs(z + 10.9) < 5.5
+    ? 1 - THREE.MathUtils.smoothstep(Math.abs(z + 10.9), 2.8, 5.5)
+    : 0;
+
+  let localY: number;
+  if (z < -7.6) {
+    localY = groundHeightAt(x, -7.6) * 0.2;
+  } else if (r <= 11.5) {
+    return groundHeightAt(x, z);
+  } else {
+    const edge = Math.min(1, (r - 11.5) / 14);
+    localY = groundHeightAt(x, z) * (1 - edge * 0.72);
+  }
+
+  // Smoothly blend outer peri-urban edges (beyond r > 22m) into gentle surrounding Kampala valley hills
+  const outerRamp = THREE.MathUtils.smoothstep(r, 22, 42);
+  if (outerRamp <= 0.0001) return localY;
+  const valleyHill = regionalRollingHillsY(x, z, 28, 0.74) * (1 - roadZone * 0.85);
+  return THREE.MathUtils.lerp(localY, localY * 0.25 + valleyHill, outerRamp);
 }
+
+registerPlaceHeightEvaluator('trading_centre', tradingGroundHeightAt);
 
 export function buildTradingCentreEnvironment(options: {
   textures: CompoundTextureLibrary;
@@ -469,13 +489,16 @@ export function buildTradingCentreEnvironment(options: {
       uniform sampler2D uGrassNormal;
       uniform sampler2D uGrassRoughness;
 
+      ` +
+      GROUND_FBM_GLSL +
+      `
       float tradingGrassMaskAt(vec3 wp, float warp) {
         float outSide = smoothstep(10.6, 14.2, abs(wp.x) + warp * 0.85);
         float outSouth = smoothstep(7.4, 10.8, wp.z + warp * 0.85);
-        float outNorth = smoothstep(-13.2, -16.2, wp.z - warp * 0.75);
+        float outNorth = smoothstep(13.2, 16.2, -wp.z + warp * 0.75);
         float rawMask = clamp(max(outSide, max(outSouth, outNorth)), 0.0, 1.0);
         // Keep the East-West tarmac avenue (-13.3 .. -9.2) clear
-        float roadClear = 1.0 - smoothstep(2.4, 1.5, abs(wp.z + 11.1));
+        float roadClear = 1.0 - smoothstep(1.5, 2.4, abs(wp.z + 11.1));
         return rawMask * (1.0 - roadClear);
       }
       ` +
@@ -484,15 +507,15 @@ export function buildTradingCentreEnvironment(options: {
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          float t1 = sin(vTradeWorldPos.x * 0.52 + cos(vTradeWorldPos.z * 0.48)) * 0.5 + 0.5;
-          float t2 = cos(vTradeWorldPos.z * 0.9 - sin(vTradeWorldPos.x * 0.72)) * 0.5 + 0.5;
-          diffuseColor.rgb *= mix(vec3(0.90, 0.86, 0.83), vec3(1.08, 1.04, 0.99), t1 * 0.55 + t2 * 0.45);
-          float tGrassMask = tradingGrassMaskAt(vTradeWorldPos, (t1 - 0.5) * 1.9 + (t2 - 0.5) * 1.1);
+          float t1 = sFbm3(vTradeWorldPos.xz * 0.16 + vec2(3.4, -2.1));
+          float t2 = sNoise2D(vTradeWorldPos.xz * 0.65 - vec2(1.8, 4.7));
+          diffuseColor.rgb *= mix(vec3(0.90, 0.86, 0.83), vec3(1.08, 1.04, 0.99), t1 * 0.62 + t2 * 0.38);
+          float tGrassMask = tradingGrassMaskAt(vTradeWorldPos, (t1 - 0.5) * 2.1 + (t2 - 0.5) * 1.1);
           vec3 tgNear = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.35).rgb;
           vec3 tgFar = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.1 + vec2(0.31, 0.57)).rgb;
           vec3 tgTurf = mix(tgNear, tgFar, 0.42) * mix(vec3(0.86, 0.91, 0.78), vec3(1.12, 1.07, 0.92), t1);
           diffuseColor.rgb = mix(diffuseColor.rgb, tgTurf, tGrassMask * 0.94);
-          float dampMask = smoothstep(0.26, 0.84, t1 * 0.5 + t2 * 0.5);
+          float dampMask = smoothstep(0.26, 0.84, t1 * 0.55 + t2 * 0.45);
           diffuseColor.rgb *= mix(1.0, 0.66, uWeatherWetness * mix(0.55, 1.0, dampMask));
           `
         )
@@ -500,9 +523,9 @@ export function buildTradingCentreEnvironment(options: {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
-          float tn1 = sin(vTradeWorldPos.x * 0.52 + cos(vTradeWorldPos.z * 0.48)) * 0.5 + 0.5;
-          float tn2 = cos(vTradeWorldPos.z * 0.9 - sin(vTradeWorldPos.x * 0.72)) * 0.5 + 0.5;
-          float tMaskN = tradingGrassMaskAt(vTradeWorldPos, (tn1 - 0.5) * 1.9 + (tn2 - 0.5) * 1.1);
+          float tn1 = sFbm3(vTradeWorldPos.xz * 0.16 + vec2(3.4, -2.1));
+          float tn2 = sNoise2D(vTradeWorldPos.xz * 0.65 - vec2(1.8, 4.7));
+          float tMaskN = tradingGrassMaskAt(vTradeWorldPos, (tn1 - 0.5) * 2.1 + (tn2 - 0.5) * 1.1);
           vec3 tgN = texture2D(uGrassNormal, vTradeWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
           normal = normalize(mix(normal, normalize(normal + vec3(tgN.x, 0.0, tgN.y) * 0.55), tMaskN));
           `
@@ -511,16 +534,16 @@ export function buildTradingCentreEnvironment(options: {
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float tr = sin(vTradeWorldPos.x * 0.6 + cos(vTradeWorldPos.z * 0.5)) * 0.5 + 0.5;
-          float tr2 = cos(vTradeWorldPos.z * 0.9 - sin(vTradeWorldPos.x * 0.72)) * 0.5 + 0.5;
-          float tMaskR = tradingGrassMaskAt(vTradeWorldPos, (tr - 0.5) * 1.9 + (tr2 - 0.5) * 1.1);
+          float tr = sFbm3(vTradeWorldPos.xz * 0.16 + vec2(3.4, -2.1));
+          float tr2 = sNoise2D(vTradeWorldPos.xz * 0.65 - vec2(1.8, 4.7));
+          float tMaskR = tradingGrassMaskAt(vTradeWorldPos, (tr - 0.5) * 2.1 + (tr2 - 0.5) * 1.1);
           float tgRough = texture2D(uGrassRoughness, vTradeWorldPos.xz * 0.35).g;
           roughnessFactor = mix(roughnessFactor, tgRough, tMaskR);
           roughnessFactor = mix(roughnessFactor, mix(0.42, 0.16, tr), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'trading-centre-plaza-grass-v2';
+  groundMat.customProgramCacheKey = () => 'trading-centre-plaza-grass-v3-fbm';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'TradingCentreGround';
@@ -528,15 +551,47 @@ export function buildTradingCentreEnvironment(options: {
   shadowReceivers.push(groundMesh);
   group.add(groundMesh);
 
-  // Weathered Asphalt Avenue along rear (z ~ -10.8)
+  // Seamless Peri-Urban Valley Horizon Skirt stitched cleanly to Trading Centre's ±36m border out to 190m
+  const tradingSkirt = buildRegionalHorizonSkirt({
+    name: 'TradingCentreValleySkirt',
+    bounds: { minX: -36, maxX: 36, minZ: -36, maxZ: 36, centerX: 0, centerZ: 0 },
+    outerRadius: 190,
+    angularSegments: 144,
+    radialRings: 28,
+    heightAt: tradingGroundHeightAt,
+    vegBlendAt: (x, z) => {
+      // Keep the East-West avenue shoulder earth warm murram transitioning out along z = -10.9
+      const dRoad = Math.abs(z + 10.9);
+      return dRoad < 3.6 ? THREE.MathUtils.smoothstep(dRoad, 1.8, 3.6) : 0.94;
+    },
+    roadSuppressAt: (x, z) => {
+      const dRoad = Math.abs(z + 10.9);
+      return dRoad < 3.2 ? (1 - THREE.MathUtils.smoothstep(dRoad, 1.6, 3.2)) * 0.85 : 0;
+    },
+    dryEarthColor: '#b98365',
+    slopeClayColor: '#a76e52',
+    grassTintColor: '#f5f7e2',
+    farHazeColor: '#9fb484',
+    murramAlbedo: options.textures.murramAlbedo,
+    murramNormal: options.textures.murramNormal,
+    grassAlbedo: options.textures.grassAlbedo,
+    grassNormal: options.textures.grassNormal,
+    wetnessUniform,
+    customCacheKey: 'sonko-trading-skirt-v1',
+  });
+  trackGeo(tradingSkirt.geometry);
+  trackMat(tradingSkirt.material);
+  group.add(tradingSkirt.mesh);
+
+  // Weathered Asphalt Avenue along rear (z ~ -10.9), extending across corridor & tapering smoothly into murram shoulders
   const roadAlbedo = trackTex(asphaltTex.albedoMap.clone());
-  roadAlbedo.repeat.set(9.0, 1.0);
+  roadAlbedo.repeat.set(16.0, 1.0);
   roadAlbedo.needsUpdate = true;
   const roadNorm = trackTex(asphaltTex.normalMap.clone());
-  roadNorm.repeat.set(9.0, 1.0);
+  roadNorm.repeat.set(16.0, 1.0);
   roadNorm.needsUpdate = true;
   const roadRough = trackTex(asphaltTex.roughnessMap.clone());
-  roadRough.repeat.set(9.0, 1.0);
+  roadRough.repeat.set(16.0, 1.0);
   roadRough.needsUpdate = true;
 
   const roadMat = trackMat(
@@ -547,17 +602,33 @@ export function buildTradingCentreEnvironment(options: {
       roughnessMap: roadRough,
       roughness: 0.85,
       metalness: 0.04,
+      transparent: true,
     })
   );
   roadMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWeatherWetness = wetnessUniform;
+    shader.vertexShader =
+      `varying vec3 vRoadWorldPos;\n` +
+      shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `
+        #include <worldpos_vertex>
+        vRoadWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        `
+      );
     shader.fragmentShader =
-      `uniform float uWeatherWetness;\n` +
+      `varying vec3 vRoadWorldPos;\nuniform float uWeatherWetness;\n` +
+      GROUND_FBM_GLSL +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
           `
           #include <color_fragment>
+          float roadEdgeN = sNoise2D(vRoadWorldPos.xz * 0.45);
+          // Feathered murram shoulder transition at road ends (|x| > 36m) & roadside dust lip
+          float endFade = 1.0 - smoothstep(38.0, 62.0, abs(vRoadWorldPos.x) + (roadEdgeN - 0.5) * 4.0);
+          float sideFade = 1.0 - smoothstep(2.15, 2.7, abs(vRoadWorldPos.z + 10.9) + (roadEdgeN - 0.5) * 0.35);
+          diffuseColor.a *= clamp(endFade * sideFade, 0.0, 1.0);
           diffuseColor.rgb *= mix(1.0, 0.62, uWeatherWetness);
           `
         )
@@ -569,12 +640,18 @@ export function buildTradingCentreEnvironment(options: {
           `
         );
   };
-  roadMat.customProgramCacheKey = () => 'trading-asphalt-wet-v1';
+  roadMat.customProgramCacheKey = () => 'trading-asphalt-wet-feather-v2';
 
-  const roadGeo = trackGeo(new THREE.PlaneGeometry(54, 5.4));
+  const roadGeo = trackGeo(new THREE.PlaneGeometry(128, 5.5, 64, 4));
   roadGeo.rotateX(-Math.PI / 2);
+  const rPos = roadGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < rPos.count; i++) {
+    const rx = rPos.getX(i);
+    const rz = rPos.getZ(i) - 10.9;
+    rPos.setXYZ(i, rx, tradingGroundHeightAt(rx, rz) + 0.025, rz);
+  }
+  roadGeo.computeVertexNormals();
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
-  roadMesh.position.set(0, 0.025, -10.9);
   roadMesh.receiveShadow = true;
   shadowReceivers.push(roadMesh);
   group.add(roadMesh);
@@ -601,7 +678,7 @@ export function buildTradingCentreEnvironment(options: {
     group.add(block);
   }
 
-  // Roadside Utility Pole + Overhead Cables
+  // Roadside Utility Pole + Overhead Cables grounded to local elevation
   const timberMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: options.textures.timberAlbedo,
@@ -612,14 +689,15 @@ export function buildTradingCentreEnvironment(options: {
   );
   const wireMat = trackMat(new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.55 }));
   for (const px of [-9.4, 9.6]) {
+    const pyBase = tradingGroundHeightAt(px, -8.3);
     const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 6.4, 10)), timberMat);
-    pole.position.set(px, 3.15, -8.3);
+    pole.position.set(px, pyBase + 3.12, -8.3);
     pole.castShadow = shadowsActive();
     shadowCasters.push(pole);
     group.add(pole);
 
     const xArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.1, 1.35)), timberMat);
-    xArm.position.set(px, 5.95, -8.3);
+    xArm.position.set(px, pyBase + 5.92, -8.3);
     group.add(xArm);
   }
   for (const dz of [-0.45, 0.45]) {
@@ -1621,7 +1699,7 @@ export function buildTradingCentreEnvironment(options: {
   const buildMatatuTaxi = () => {
     const taxi = new THREE.Group();
     taxi.name = 'TradingCentreMatatuTaxi';
-    taxi.position.set(-5.2, 0.03, -10.5);
+    taxi.position.set(-5.2, tradingGroundHeightAt(-5.2, -10.5) + 0.025, -10.5);
     taxi.rotation.y = Math.PI * 0.5;
 
     const shadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(4.7, 2.0)), shadowPatchMat);
@@ -1693,7 +1771,7 @@ export function buildTradingCentreEnvironment(options: {
   ) => {
     const car = new THREE.Group();
     car.name = isWagon ? 'TradingCentreMPV' : 'TradingCentreCoupe';
-    car.position.set(cx, 0.03, cz);
+    car.position.set(cx, tradingGroundHeightAt(cx, cz) + 0.025, cz);
     car.rotation.y = rotY;
 
     const shadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(4.5, 1.95)), shadowPatchMat);

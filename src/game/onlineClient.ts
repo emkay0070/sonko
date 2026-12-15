@@ -8,6 +8,7 @@ import {
   StencilId,
   StoneId,
 } from './types';
+import { WorldPlaceId } from './progression';
 
 export interface OnlinePlayerCosmetics {
   stoneId: StoneId;
@@ -40,6 +41,7 @@ export interface OnlineRoomState {
   isPublic: boolean;
   courtSize: CourtSize;
   venue: CourtVenueId;
+  place?: WorldPlaceId;
   difficulty: Difficulty;
   modifiers: ChallengeModifiers;
   status: 'WAITING' | 'PLAYING' | 'GAME_OVER';
@@ -195,7 +197,8 @@ export class SonkoOnlineClient {
     cosmetics: OnlinePlayerCosmetics,
     isPublic = false,
     difficulty: Difficulty = 'NORMAL',
-    modifiers?: Partial<ChallengeModifiers>
+    modifiers?: Partial<ChallengeModifiers>,
+    place?: WorldPlaceId
   ) {
     this.activeName = playerName;
     this.activeCosmetics = cosmetics;
@@ -206,6 +209,7 @@ export class SonkoOnlineClient {
       playerName,
       courtSize,
       venue,
+      place,
       difficulty,
       modifiers,
       cosmetics,

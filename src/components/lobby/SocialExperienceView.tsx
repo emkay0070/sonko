@@ -386,26 +386,6 @@ export function SocialExperienceView({
                   </div>
                 </div>
               </div>
-
-              {/* Direct Player Customization Actions */}
-              <div className="flex flex-wrap items-center gap-2 [@media(max-height:540px)]:hidden">
-                <button
-                  type="button"
-                  onClick={onOpenWardrobe}
-                  className={`flex-1 min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${UI_CONTROL.primaryCta}`}
-                >
-                  <Palette className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Customize Appearance</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenStall}
-                  className={`min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${UI_CONTROL.secondaryAction}`}
-                >
-                  <ShoppingBag className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
-                  <span>Courtyard Stall</span>
-                </button>
-              </div>
             </div>
           </section>
         )}
@@ -481,23 +461,15 @@ export function SocialExperienceView({
                   </div>
                   <button
                     type="submit"
-                    className={`min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryAction}`}
+                    className={`min-h-[36px] px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${UI_CONTROL.secondaryAction}`}
                   >
-                    {roomCodeDraft.trim().length >= 4 ? 'Join Code' : 'Browse / Host'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenOnlineLobby}
-                    className={`min-h-[36px] px-4 py-2 rounded-xl text-xs whitespace-nowrap inline-flex items-center gap-1.5 ${UI_CONTROL.primaryCta}`}
-                  >
-                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Open 1v1 Lobby</span>
+                    {roomCodeDraft.trim().length >= 4 ? 'Join Code' : 'Browse & Host'}
                   </button>
                 </form>
 
-                <p className="text-[11px] text-[#F5ECDD]/60">
-                  Match settings: {activePlaceSpec.shortName} · {getCourtSizeLabel(selectedCourtSize)} ·{' '}
-                  {getDifficultyLabel(selectedDifficulty)}. Friend lists and lobby chat are not enabled in this version.
+                <p className="text-[11px] text-[#F5ECDD]/68">
+                  Match rules: {activePlaceSpec.shortName} · {getCourtSizeLabel(selectedCourtSize)} ·{' '}
+                  {getDifficultyLabel(selectedDifficulty)}
                 </p>
               </div>
 
@@ -673,7 +645,7 @@ export function SocialExperienceView({
                     <span className="text-[#EFB342] truncate">{activeCompanionSpec.name}</span>
                   </div>
                   <div className="text-[11px] text-[#F5ECDD]/78 truncate">
-                    4 Courtyard Companions · {muted ? 'Voice Muted' : 'Voice Ready'} · Match rivals Amina &amp; Mugisha join in Play
+                    4 Courtyard Companions · {muted ? 'Voice Off' : 'Voice Ready'} · Interactive Compound Cast
                   </div>
                 </>
               )}

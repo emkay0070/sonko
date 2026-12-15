@@ -391,10 +391,10 @@ export function CompeteExperienceView({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 h-[58vh] -z-10"
+        className="pointer-events-none fixed inset-x-0 bottom-0 h-[50vh] -z-10"
         style={{
           background:
-            'linear-gradient(0deg, rgba(13,21,17,0.95) 0%, rgba(18,29,24,0.72) 56%, rgba(18,29,24,0) 100%)',
+            'linear-gradient(0deg, rgba(13,21,17,0.94) 0%, rgba(18,29,24,0.66) 54%, rgba(18,29,24,0) 100%)',
         }}
       />
 
@@ -523,7 +523,7 @@ export function CompeteExperienceView({
                         }
                       }
                     }}
-                    className={`group relative snap-center shrink-0 w-[276px] sm:w-[332px] lg:w-[372px] h-[226px] sm:h-[276px] lg:h-[304px] [@media(max-height:540px)]:w-[252px] [@media(max-height:540px)]:h-[168px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
+                    className={`group relative snap-center shrink-0 w-[264px] sm:w-[316px] lg:w-[352px] h-[212px] sm:h-[252px] lg:h-[272px] [@media(max-height:540px)]:w-[248px] [@media(max-height:540px)]:h-[158px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
                       isSelected
                         ? 'border-[#EFB342] ring-1 ring-[#EFB342]/75 shadow-[0_22px_44px_-12px_rgba(239,179,66,0.5)] -translate-y-1.5 scale-[1.03]'
                         : 'border-[#F5ECDD]/16 opacity-75 scale-[0.96] hover:opacity-95 hover:border-[#F5ECDD]/35'
@@ -642,7 +642,7 @@ export function CompeteExperienceView({
                         }
                       }
                     }}
-                    className={`group relative snap-center shrink-0 w-[276px] sm:w-[332px] lg:w-[368px] h-[226px] sm:h-[272px] lg:h-[298px] [@media(max-height:540px)]:w-[252px] [@media(max-height:540px)]:h-[168px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
+                    className={`group relative snap-center shrink-0 w-[264px] sm:w-[316px] lg:w-[350px] h-[212px] sm:h-[250px] lg:h-[270px] [@media(max-height:540px)]:w-[248px] [@media(max-height:540px)]:h-[158px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
                       isSelected
                         ? 'border-[#EFB342] ring-1 ring-[#EFB342]/70 shadow-[0_20px_40px_-12px_rgba(239,179,66,0.45)] -translate-y-1.5 scale-[1.02]'
                         : 'border-[#F5ECDD]/16 opacity-78 scale-[0.97] hover:opacity-100 hover:border-[#F5ECDD]/35'
@@ -1048,7 +1048,7 @@ export function CompeteExperienceView({
                         setLegacyIndex(idx);
                       }
                     }}
-                    className={`relative snap-center shrink-0 w-[258px] sm:w-[300px] lg:w-[330px] h-[214px] sm:h-[252px] [@media(max-height:540px)]:w-[244px] [@media(max-height:540px)]:h-[160px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between p-4 sm:p-5 [@media(max-height:540px)]:p-3 ${UI_CONTROL.focusRing} ${
+                    className={`relative snap-center shrink-0 w-[254px] sm:w-[296px] lg:w-[324px] h-[204px] sm:h-[238px] [@media(max-height:540px)]:w-[240px] [@media(max-height:540px)]:h-[154px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between p-4 sm:p-5 [@media(max-height:540px)]:p-3 ${UI_CONTROL.focusRing} ${
                       isEarned
                         ? isSelected
                           ? 'bg-gradient-to-br from-[#23362C] via-[#17251E] to-[#111A15] border-[#EFB342] ring-1 ring-[#EFB342]/75 shadow-[0_20px_40px_-12px_rgba(239,179,66,0.45)] -translate-y-1.5 scale-[1.02]'

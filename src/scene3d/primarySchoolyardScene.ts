@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  buildRegionalHorizonSkirt,
+  GROUND_FBM_GLSL,
+  regionalRollingHillsY,
+  registerPlaceHeightEvaluator,
+} from './environmentFoundation';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { buildGrassCoverField } from './proceduralBiomeCover';
-import { groundHeightAt, groundNormalAt } from './terrain';
+import { groundHeightAt } from './terrain';
 import { applyNaturalWindShader, SHARED_TREE_WIND_STATE } from './treeWind';
 import {
   buildInstancedPawpawTrees,
@@ -520,7 +526,7 @@ function buildTaperedBranch(
  * - Across rear sports field (z in [-14, -52]): smooth level playing field with gentle 0.12m undulation
  * - Outer perimeter (r > 52m): gentle rolling green Wakiso/Kampala hills
  */
-function schoolyardHeightAt(x: number, z: number): number {
+export function schoolyardHeightAt(x: number, z: number): number {
   const distCourtyard = Math.max(Math.abs(x) / 11.5, Math.abs(z) / 13.5);
   if (distCourtyard <= 1.0) {
     return groundHeightAt(x, z);
@@ -532,16 +538,30 @@ function schoolyardHeightAt(x: number, z: number): number {
     Math.sin(x * 0.35 - z * 0.25) * 0.04;
 
   const rOuter = Math.hypot(x, z + 12);
-  const hillMask = THREE.MathUtils.clamp((rOuter - 48) / 28, 0, 1);
+  const hillRamp = THREE.MathUtils.smoothstep(rOuter, 46, 86);
   const gentleHills =
-    (Math.sin(x * 0.045 + 0.6) * Math.cos(z * 0.04 - 0.3) * 4.4 +
-      Math.cos(x * 0.022 - z * 0.026) * 5.8 +
-      Math.max(0, rOuter - 52) * 0.16) *
-    hillMask *
-    hillMask;
+    (Math.sin(x * 0.042 + 0.6) * Math.cos(z * 0.038 - 0.3) * 3.8 +
+      Math.cos(x * 0.022 - z * 0.026) * 4.6) *
+      hillRamp +
+    regionalRollingHillsY(x, z + 12, 48, 0.72);
 
   return THREE.MathUtils.lerp(baseY, fieldFlat, pitchBlend) + gentleHills;
 }
+
+export function schoolyardNormalAt(
+  x: number,
+  z: number,
+  out = new THREE.Vector3(),
+  eps = 0.08
+): THREE.Vector3 {
+  const hL = schoolyardHeightAt(x - eps, z);
+  const hR = schoolyardHeightAt(x + eps, z);
+  const hD = schoolyardHeightAt(x, z - eps);
+  const hU = schoolyardHeightAt(x, z + eps);
+  return out.set(hL - hR, 2 * eps, hD - hU).normalize();
+}
+
+registerPlaceHeightEvaluator('primary_schoolyard', schoolyardHeightAt);
 
 export function buildPrimarySchoolyardEnvironment(options: {
   textures: CompoundTextureLibrary;
@@ -695,23 +715,24 @@ export function buildPrimarySchoolyardEnvironment(options: {
       uniform sampler2D uPitchAlbedo;
       uniform sampler2D uPitchNormal;
       uniform sampler2D uPitchRough;\n` +
+      GROUND_FBM_GLSL +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          // World-space macro breakup to eliminate repetition across large courtyard
-          float n1 = sin(vSchoolWorldPos.x * 0.44 + cos(vSchoolWorldPos.z * 0.38)) * 0.5 + 0.5;
-          float n2 = cos(vSchoolWorldPos.z * 0.72 - sin(vSchoolWorldPos.x * 0.61)) * 0.5 + 0.5;
-          float n3 = sin((vSchoolWorldPos.x + vSchoolWorldPos.z) * 1.15) * 0.5 + 0.5;
+          // World-space multi-octave FBM breakup eliminates periodic diagonal striping
+          float n1 = sFbm3(vSchoolWorldPos.xz * 0.14 + vec2(1.9, -3.2));
+          float n2 = sNoise2D(vSchoolWorldPos.xz * 0.56 - vec2(2.7, 4.1));
+          float n3 = sNoise2D(vSchoolWorldPos.xz * 1.15 + vec2(5.1, 1.3));
 
           // Sunlit warm dusty ochre-laterite school murram palette
           vec3 dustySchoolOchre = vec3(1.16, 1.12, 1.06);
           vec3 dampIronClay = vec3(0.88, 0.82, 0.78);
-          diffuseColor.rgb *= mix(dustySchoolOchre, dampIronClay, (n1 * 0.55 + n2 * 0.45) * 0.52);
+          diffuseColor.rgb *= mix(dustySchoolOchre, dampIronClay, (n1 * 0.64 + n2 * 0.36) * 0.52);
 
           // Organic transition from red-murram assembly square into savannah football pitch (z < -13.5) and outer grounds (|x| > 9.5)
-          float warp = (n1 - 0.5) * 2.4 + (n2 - 0.5) * 1.3 + (n3 - 0.5) * 0.6;
+          float warp = (n1 - 0.5) * 2.6 + (n2 - 0.5) * 1.3 + (n3 - 0.5) * 0.6;
           float pitchRear = smoothstep(-13.4, -17.2, vSchoolWorldPos.z + warp * 0.9);
           float outerSide = smoothstep(9.2, 13.4, abs(vSchoolWorldPos.x) + warp * 0.75);
           float outerFront = smoothstep(8.2, 12.6, vSchoolWorldPos.z + warp * 0.8);
@@ -727,7 +748,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
           vec3 grassTexFar = texture2D(uPitchAlbedo, vSchoolWorldPos.xz * 0.095 + vec2(0.41, 0.23)).rgb;
           vec3 grassTex = mix(grassTexNear, grassTexFar, 0.44);
           // Mild sun-bleached dry grass variation
-          grassTex *= mix(vec3(0.86, 0.91, 0.80), vec3(1.12, 1.06, 0.92), n2 * 0.65 + n1 * 0.35);
+          grassTex *= mix(vec3(0.86, 0.91, 0.80), vec3(1.12, 1.06, 0.92), n2 * 0.55 + n1 * 0.45);
           diffuseColor.rgb = mix(diffuseColor.rgb, grassTex, grassMask * 0.94);
 
           // Distant Wakiso hillside greenery beyond radius 42m
@@ -736,7 +757,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
           diffuseColor.rgb = mix(diffuseColor.rgb, hillSage, hillDist * 0.48);
 
           // Dynamic rain/dew surface darkening
-          float wetPatch = smoothstep(0.28, 0.82, n2 * 0.6 + n1 * 0.4);
+          float wetPatch = smoothstep(0.28, 0.82, n2 * 0.52 + n1 * 0.48);
           diffuseColor.rgb *= mix(1.0, 0.64, uWeatherWetness * mix(0.5, 1.0, wetPatch));
           `
         )
@@ -744,9 +765,9 @@ export function buildPrimarySchoolyardEnvironment(options: {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
-          float n1N = sin(vSchoolWorldPos.x * 0.44 + cos(vSchoolWorldPos.z * 0.38)) * 0.5 + 0.5;
-          float n2N = cos(vSchoolWorldPos.z * 0.72 - sin(vSchoolWorldPos.x * 0.61)) * 0.5 + 0.5;
-          float warpN = (n1N - 0.5) * 2.4 + (n2N - 0.5) * 1.3;
+          float n1N = sFbm3(vSchoolWorldPos.xz * 0.14 + vec2(1.9, -3.2));
+          float n2N = sNoise2D(vSchoolWorldPos.xz * 0.56 - vec2(2.7, 4.1));
+          float warpN = (n1N - 0.5) * 2.6 + (n2N - 0.5) * 1.3;
           float pitchMaskN = clamp(max(smoothstep(-13.4, -17.2, vSchoolWorldPos.z + warpN * 0.9),
                                        max(smoothstep(9.2, 13.4, abs(vSchoolWorldPos.x) + warpN * 0.75),
                                            smoothstep(8.2, 12.6, vSchoolWorldPos.z + warpN * 0.8))), 0.0, 1.0);
@@ -758,23 +779,48 @@ export function buildPrimarySchoolyardEnvironment(options: {
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float n1R = sin(vSchoolWorldPos.x * 0.44 + cos(vSchoolWorldPos.z * 0.38)) * 0.5 + 0.5;
-          float n2R = cos(vSchoolWorldPos.z * 0.72 - sin(vSchoolWorldPos.x * 0.61)) * 0.5 + 0.5;
+          float n1R = sFbm3(vSchoolWorldPos.xz * 0.14 + vec2(1.9, -3.2));
+          float n2R = sNoise2D(vSchoolWorldPos.xz * 0.56 - vec2(2.7, 4.1));
           float pRough = texture2D(uPitchRough, vSchoolWorldPos.xz * 0.28).g;
-          float pMaskR = smoothstep(-13.4, -17.2, vSchoolWorldPos.z + (n1R - 0.5) * 2.2);
+          float pMaskR = smoothstep(-13.4, -17.2, vSchoolWorldPos.z + (n1R - 0.5) * 2.4);
           roughnessFactor = mix(roughnessFactor, pRough, pMaskR);
-          float wetSpot = smoothstep(0.35, 0.85, n1R * 0.45 + n2R * 0.55);
+          float wetSpot = smoothstep(0.35, 0.85, n1R * 0.5 + n2R * 0.5);
           roughnessFactor = mix(roughnessFactor, min(roughnessFactor, mix(0.46, 0.16, wetSpot)), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'sonko-ug-schoolyard-terrain-v1';
+  groundMat.customProgramCacheKey = () => 'sonko-ug-schoolyard-terrain-v2-fbm';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'SchoolyardMurramAndPitchGround';
   groundMesh.receiveShadow = true;
   shadowReceivers.push(groundMesh);
   group.add(groundMesh);
+
+  // Seamless Wakiso Valley Horizon Skirt stitched cleanly to the 96x96m schoolyard border out to 192m
+  const schoolOuterSkirt = buildRegionalHorizonSkirt({
+    name: 'SchoolyardWakisoHillsSkirt',
+    bounds: { minX: -48, maxX: 48, minZ: -64, maxZ: 32, centerX: 0, centerZ: -16 },
+    outerRadius: 192,
+    angularSegments: 144,
+    radialRings: 26,
+    heightAt: schoolyardHeightAt,
+    normalAt: schoolyardNormalAt,
+    vegBlendAt: () => 0.95,
+    dryEarthColor: '#9c785f',
+    slopeClayColor: '#8e6b54',
+    grassTintColor: '#cad8a6',
+    farHazeColor: '#8ca87e',
+    murramAlbedo: textures.murramAlbedo,
+    murramNormal: textures.murramNormal,
+    grassAlbedo: pitchAlbedo,
+    grassNormal: pitchNormal,
+    wetnessUniform: weatherWetnessUniform,
+    customCacheKey: 'sonko-schoolyard-skirt-v1',
+  });
+  trackGeo(schoolOuterSkirt.geometry);
+  trackMat(schoolOuterSkirt.material);
+  group.add(schoolOuterSkirt.mesh);
 
   // Embedded 3D laterite gravel pebbles across courtyard (clear of chalk court and veranda concrete pads)
   const pebbleGeo = trackGeo(new THREE.DodecahedronGeometry(0.034, 1));
@@ -809,7 +855,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     if (px < -4.2 || px > 5.8) continue;
 
     const py = schoolyardHeightAt(px, pz);
-    groundNormalAt(px, pz, nrmVec);
+    schoolyardNormalAt(px, pz, nrmVec);
     const sc = inCourt ? 0.32 + hash(i * 7 + 3) * 0.36 : 0.45 + hash(i * 7 + 3) * 1.15;
 
     dummy.position.set(px, py + 0.004 * sc, pz);
@@ -2092,7 +2138,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     name: 'SchoolyardUgandanFlora',
     placements: schoolFloraPlacements,
     heightAt: schoolyardHeightAt,
-    normalAt: groundNormalAt,
+    normalAt: schoolyardNormalAt,
     maxAnisotropy: options.maxAnisotropy,
     isSoftwareGl: options.isSoftwareGl,
     shadowsEnabled: options.shadowsEnabled(),

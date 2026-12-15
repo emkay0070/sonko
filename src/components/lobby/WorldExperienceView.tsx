@@ -409,7 +409,7 @@ export function WorldExperienceView({
                 <button
                   type="button"
                   onClick={onToggleMute}
-                  title="Toggles game sound effects (ambient nature loops are not yet added)"
+                  title="Toggle game sound effects"
                   className={`min-h-[36px] px-3 py-1.5 rounded-xl bg-[#121D18]/85 border border-[#F5ECDD]/14 text-xs font-semibold text-[#F5ECDD]/88 hover:text-[#F5ECDD] hover:border-[#F5ECDD]/30 inline-flex items-center gap-1.5 transition-colors cursor-pointer ${UI_CONTROL.focusRing}`}
                 >
                   {muted ? (
@@ -417,7 +417,7 @@ export function WorldExperienceView({
                   ) : (
                     <Volume2 className="w-3.5 h-3.5 text-[#A7C29B]" aria-hidden="true" />
                   )}
-                  <span>{muted ? 'Audio Muted' : 'SFX On · No Ambient Loop'}</span>
+                  <span>{muted ? 'Sound Off' : 'Sound On'}</span>
                 </button>
               </div>
             </div>

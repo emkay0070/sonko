@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+import {
+  buildGroundedBoulderMatrix,
+  buildRegionalHorizonSkirt,
+  buildStratifiedRockGeometry,
+  GROUND_FBM_GLSL,
+  regionalRollingHillsY,
+  registerPlaceHeightEvaluator,
+} from './environmentFoundation';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { buildGrassCoverField, GrassFieldRig } from './proceduralBiomeCover';
 import { groundHeightAt } from './terrain';
@@ -713,7 +721,7 @@ function buildTaperedPalmTrunkGeo(
   return geo;
 }
 
-function beachSurfaceY(x: number, z: number): number {
+export function beachSurfaceY(x: number, z: number): number {
   const inCourtX = Math.abs(x - 0.25) < 4.2;
   const inCourtZ = z > -4.6 && z < 5.6;
   if (inCourtX && inCourtZ) {
@@ -724,14 +732,21 @@ function beachSurfaceY(x: number, z: number): number {
   if (distFromShore < 1.65) {
     const tSubmerge = THREE.MathUtils.clamp((1.65 - distFromShore) / 1.5, 0, 1);
     const smoothT = tSubmerge * tSubmerge * (3 - 2 * tSubmerge);
-    const extraDepth = distFromShore < 0.15 ? Math.min(1.6, (0.15 - distFromShore) * 0.22) : 0;
+    const extraDepth = distFromShore < 0.15 ? Math.min(2.4, (0.15 - distFromShore) * 0.22) : 0;
     return THREE.MathUtils.lerp(0.015, -0.26, smoothT) - extraDepth;
   }
-  const gentleSlope = Math.min(0.24, Math.max(0, (distFromShore - 1.65) * 0.022));
+  const gentleSlope = Math.min(0.28, Math.max(0, (distFromShore - 1.65) * 0.022));
   const ripple = Math.sin(x * 0.16 + 0.5) * Math.cos(z * 0.14 - 0.3) * 0.045;
-  const backRise = z > 10 ? Math.min(0.85, (z - 10) * 0.03) : 0;
-  return 0.015 + gentleSlope + ripple + backRise;
+  const backRise = z > 10 ? Math.min(1.6, (z - 10) * 0.032) : 0;
+  // Rise smoothly into coastal green Entebbe headland ridges well behind/flanking the cove
+  const landwardMask =
+    THREE.MathUtils.smoothstep(distFromShore, 18, 62) *
+    THREE.MathUtils.smoothstep(Math.hypot(x, Math.max(0, z)), 46, 92);
+  const headlandRise = regionalRollingHillsY(x, z, 52, 0.72) * landwardMask;
+  return 0.015 + gentleSlope + ripple + backRise + headlandRise;
 }
+
+registerPlaceHeightEvaluator('entebbe_lakeside', beachSurfaceY);
 
 export function buildEntebbeLakesideEnvironment(options: {
   textures?: CompoundTextureLibrary;
@@ -875,6 +890,9 @@ export function buildEntebbeLakesideEnvironment(options: {
           ? 'uniform sampler2D uGrassAlbedo;\nuniform sampler2D uGrassNormal;\nuniform sampler2D uGrassRoughness;\n'
           : ''
       }
+      ` +
+      GROUND_FBM_GLSL +
+      `
       float sandShoreZAt(float x) {
         float dxLeft = max(0.0, -1.6 - x);
         float leftPen = x < -1.6 ? -24.5 * sin(min(2.89, dxLeft * 0.088)) : 0.0;
@@ -897,16 +915,16 @@ export function buildEntebbeLakesideEnvironment(options: {
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          float sb1 = sin(vSandWorldPos.x * 0.36 + cos(vSandWorldPos.z * 0.31)) * 0.5 + 0.5;
-          float sb2 = cos(vSandWorldPos.z * 0.72 - sin(vSandWorldPos.x * 0.64)) * 0.5 + 0.5;
-          diffuseColor.rgb *= mix(0.91, 1.06, sb1 * 0.62 + sb2 * 0.38);
+          float sb1 = sFbm3(vSandWorldPos.xz * 0.14 + vec2(1.7, -2.9));
+          float sb2 = sNoise2D(vSandWorldPos.xz * 0.55 - vec2(3.1, 4.4));
+          diffuseColor.rgb *= mix(0.91, 1.06, sb1 * 0.65 + sb2 * 0.35);
 
           float shoreDistS = vSandWorldPos.z - sandShoreZAt(vSandWorldPos.x);
           float shoreWet = 1.0 - smoothstep(-0.08, 1.75, shoreDistS);
           ${
             hasCoastalGrass
               ? `
-          float cMask = coastalGrassMaskAt(vSandWorldPos, (sb1 - 0.5) * 2.0 + (sb2 - 0.5) * 1.1);
+          float cMask = coastalGrassMaskAt(vSandWorldPos, (sb1 - 0.5) * 2.2 + (sb2 - 0.5) * 1.1);
           vec3 cgNear = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.35).rgb;
           vec3 cgFar = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.1 + vec2(0.21, 0.47)).rgb;
           vec3 coastalTurf = mix(cgNear, cgFar, 0.42) * mix(vec3(0.86, 0.92, 0.78), vec3(1.12, 1.08, 0.92), sb1);
@@ -925,9 +943,9 @@ export function buildEntebbeLakesideEnvironment(options: {
           ${
             hasCoastalGrass
               ? `
-          float sbN1 = sin(vSandWorldPos.x * 0.36 + cos(vSandWorldPos.z * 0.31)) * 0.5 + 0.5;
-          float sbN2 = cos(vSandWorldPos.z * 0.72 - sin(vSandWorldPos.x * 0.64)) * 0.5 + 0.5;
-          float cMaskN = coastalGrassMaskAt(vSandWorldPos, (sbN1 - 0.5) * 2.0 + (sbN2 - 0.5) * 1.1);
+          float sbN1 = sFbm3(vSandWorldPos.xz * 0.14 + vec2(1.7, -2.9));
+          float sbN2 = sNoise2D(vSandWorldPos.xz * 0.55 - vec2(3.1, 4.4));
+          float cMaskN = coastalGrassMaskAt(vSandWorldPos, (sbN1 - 0.5) * 2.2 + (sbN2 - 0.5) * 1.1);
           vec3 cgN = texture2D(uGrassNormal, vSandWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
           normal = normalize(mix(normal, normalize(normal + vec3(cgN.x, 0.0, cgN.y) * 0.55), cMaskN));
           `
@@ -944,9 +962,9 @@ export function buildEntebbeLakesideEnvironment(options: {
           ${
             hasCoastalGrass
               ? `
-          float sbR1 = sin(vSandWorldPos.x * 0.36 + cos(vSandWorldPos.z * 0.31)) * 0.5 + 0.5;
-          float sbR2 = cos(vSandWorldPos.z * 0.72 - sin(vSandWorldPos.x * 0.64)) * 0.5 + 0.5;
-          float cMaskR = coastalGrassMaskAt(vSandWorldPos, (sbR1 - 0.5) * 2.0 + (sbR2 - 0.5) * 1.1);
+          float sbR1 = sFbm3(vSandWorldPos.xz * 0.14 + vec2(1.7, -2.9));
+          float sbR2 = sNoise2D(vSandWorldPos.xz * 0.55 - vec2(3.1, 4.4));
+          float cMaskR = coastalGrassMaskAt(vSandWorldPos, (sbR1 - 0.5) * 2.2 + (sbR2 - 0.5) * 1.1);
           float cgRough = texture2D(uGrassRoughness, vSandWorldPos.xz * 0.35).g;
           roughnessFactor = mix(roughnessFactor, cgRough, cMaskR);
           `
@@ -957,7 +975,7 @@ export function buildEntebbeLakesideEnvironment(options: {
         );
   };
   sandMat.customProgramCacheKey = () =>
-    hasCoastalGrass ? 'entebbe-pbr-beach-grass-v5' : 'entebbe-pbr-beach-sand-v4';
+    hasCoastalGrass ? 'entebbe-pbr-beach-grass-v6-fbm' : 'entebbe-pbr-beach-sand-v5-fbm';
   trackedMats.add(sandMat);
 
   const beachMesh = new THREE.Mesh(beachGeo, sandMat);
@@ -967,12 +985,44 @@ export function buildEntebbeLakesideEnvironment(options: {
   beachMesh.receiveShadow = shadowsActive();
   group.add(beachMesh);
 
+  // Seamless Coastal Hinterland Skirt behind & flanking Entebbe Cove (stitches cleanly to ±100m x [-78..66] perimeter)
+  const coastalSkirt = buildRegionalHorizonSkirt({
+    name: 'EntebbeCoastalHinterlandSkirt',
+    bounds: { minX: -100, maxX: 100, minZ: -78, maxZ: 66, centerX: 0, centerZ: -6 },
+    outerRadius: 215,
+    angularSegments: 144,
+    radialRings: 20,
+    heightAt: (x, z) => {
+      // Keep northern open-water edge safely submerged beneath lake plane while lifting landward shores cleanly
+      const dShore = z - entebbeShoreZ(x);
+      if (dShore < -0.5) return Math.min(-2.2, beachSurfaceY(x, z));
+      return beachSurfaceY(x, z);
+    },
+    vegBlendAt: (x, z) => {
+      const dShore = z - entebbeShoreZ(x);
+      return THREE.MathUtils.smoothstep(dShore, 4.5, 16.0);
+    },
+    dryEarthColor: '#e2c997',
+    slopeClayColor: '#a28761',
+    grassTintColor: '#cfe0b0',
+    farHazeColor: '#7ea86e',
+    murramAlbedo: sandTex.albedoMap,
+    murramNormal: sandTex.normalMap,
+    grassAlbedo: options.textures?.grassAlbedo,
+    grassNormal: options.textures?.grassNormal,
+    wetnessUniform: weatherWetnessUniform,
+    customCacheKey: 'sonko-entebbe-coastal-skirt-v1',
+  });
+  trackedGeos.add(coastalSkirt.geometry);
+  trackedMats.add(coastalSkirt.material);
+  group.add(coastalSkirt.mesh);
+
   // =========================================================================
-  // 2. PHOTOREALISTIC LAKE VICTORIA WATER (Fresnel Sky + Sun Glitter + Lacy Surf)
+  // 2. PHOTOREALISTIC LAKE VICTORIA WATER (Wide Horizon + Fresnel Sky + Sun Glitter + Lacy Surf)
   // =========================================================================
-  const waterGeo = new THREE.PlaneGeometry(340, 230, 96, 64);
+  const waterGeo = new THREE.PlaneGeometry(760, 480, 120, 84);
   waterGeo.rotateX(-Math.PI / 2);
-  waterGeo.translate(0, WATER_Y, -112);
+  waterGeo.translate(0, WATER_Y, -230);
   trackedGeos.add(waterGeo);
 
   const waterMat = new THREE.MeshStandardMaterial({
@@ -1079,7 +1129,7 @@ export function buildEntebbeLakesideEnvironment(options: {
 
           // Boat waterline wake ring around (3.1, -11.8)
           float boatDist = length((vWaterWorldPos.xz - vec2(3.1, -11.8)) * vec2(0.55, 1.0));
-          float boatWake = smoothstep(1.9, 1.35, boatDist) * smoothstep(0.75, 1.3, boatDist)
+          float boatWake = (1.0 - smoothstep(1.35, 1.9, boatDist)) * smoothstep(0.75, 1.3, boatDist)
             * (0.45 + 0.35 * sin(boatDist * 9.0 - uWaterTime * 2.4));
 
           // Domain-warped organic frothy surf foam along the beach curve
@@ -1087,10 +1137,15 @@ export function buildEntebbeLakesideEnvironment(options: {
                           + cos(vWaterWorldPos.x * 11.2 - vWaterWorldPos.z * 9.8) * 0.32;
           float wavePhase = sin(shoreDist * 4.0 - uWaterTime * 2.0 + sin(vWaterWorldPos.x * 0.45) * 1.1 + laceNoise * 0.55);
           float foamPrimary = (1.0 - smoothstep(0.02, 0.46 + laceNoise * 0.12, shoreDist)) * (0.68 + 0.32 * wavePhase);
-          float foamCrest = smoothstep(0.64, 0.95, wavePhase + laceNoise * 0.14) * smoothstep(2.4, 0.18, shoreDist) * 0.7;
+          float foamCrest = smoothstep(0.64, 0.95, wavePhase + laceNoise * 0.14) * (1.0 - smoothstep(0.18, 2.4, shoreDist)) * 0.7;
           float foamTotal = clamp(foamPrimary + foamCrest + boatWake * 0.52, 0.0, 1.0);
 
-          diffuseColor.rgb = mix(lakeBase, vec3(0.95, 0.97, 0.98), foamTotal * 0.88);
+          vec3 waterRgb = mix(lakeBase, vec3(0.95, 0.97, 0.98), foamTotal * 0.88);
+          // Smooth horizon melt past 175m into lakeside haze while keeping water opaque out past fog limit
+          float radialDistW = length(vWaterWorldPos.xz - vec2(0.0, -30.0));
+          float horizonFade = smoothstep(175.0, 340.0, radialDistW);
+          waterRgb = mix(waterRgb, vec3(0.765, 0.894, 0.965), horizonFade * 0.72);
+          diffuseColor.rgb = waterRgb;
           float shoreAlpha = smoothstep(0.0, 0.42, shoreDist);
           diffuseColor.a = mix(0.64, 0.96, smoothstep(0.0, 2.2, shoreDist)) * shoreAlpha;
           `
@@ -1107,7 +1162,7 @@ export function buildEntebbeLakesideEnvironment(options: {
           `
         );
   };
-  waterMat.customProgramCacheKey = () => 'entebbe-pbr-lake-victoria-v4';
+  waterMat.customProgramCacheKey = () => 'entebbe-pbr-lake-victoria-v5';
   trackedMats.add(waterMat);
 
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
@@ -1435,20 +1490,16 @@ export function buildEntebbeLakesideEnvironment(options: {
   // =========================================================================
   // 5. PBR WEATHERED COASTAL BOULDERS + DELICATE SEASHELLS
   // =========================================================================
-  const boulderGeo = new THREE.IcosahedronGeometry(0.42, 3);
-  const rPos = boulderGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < rPos.count; i++) {
-    const vx = rPos.getX(i);
-    const vy = rPos.getY(i);
-    const vz = rPos.getZ(i);
-    const crag =
-      0.88 +
-      Math.sin(vx * 5.2 + vz * 4.1) * 0.1 +
-      Math.cos(vy * 6.4 - vx * 3.2) * 0.07 +
-      Math.sin(vz * 11.0 + vy * 9.0) * 0.03;
-    rPos.setXYZ(i, vx * crag * 1.28, vy * crag * 0.72, vz * crag);
-  }
-  boulderGeo.computeVertexNormals();
+  const boulderGeo = buildStratifiedRockGeometry({
+    radius: 0.44,
+    detail: 3,
+    seed: 647,
+    baseHex: '#9c8f80',
+    warmHex: '#cabaa5',
+    mossHex: '#6f7e49',
+    squashY: 0.72,
+    mossAmount: 0.34,
+  });
   trackedGeos.add(boulderGeo);
 
   const boulderMat = new THREE.MeshStandardMaterial({
@@ -1456,22 +1507,35 @@ export function buildEntebbeLakesideEnvironment(options: {
     normalMap: rockTex.normalMap,
     normalScale: new THREE.Vector2(1.4, 1.4),
     roughnessMap: rockTex.roughnessMap,
-    roughness: 0.9,
+    roughness: 0.88,
     metalness: 0.04,
+    vertexColors: true,
   });
   trackedMats.add(boulderMat);
 
   const boulderSpots = [
     { x: -4.75, z: 1.95, sx: 0.95, sy: 0.68, sz: 0.82, ry: 0.4 },
+    { x: -5.3, z: 2.35, sx: 0.56, sy: 0.45, sz: 0.52, ry: 1.9 },
     { x: -10.5, z: -13.6, sx: 1.15, sy: 0.75, sz: 0.95, ry: 1.2 },
+    { x: -11.3, z: -14.2, sx: 0.68, sy: 0.52, sz: 0.64, ry: 2.6 },
     { x: 5.05, z: 1.65, sx: 0.85, sy: 0.62, sz: 0.78, ry: -0.5 },
+    { x: 5.65, z: 2.05, sx: 0.52, sy: 0.42, sz: 0.48, ry: 0.8 },
   ];
   boulderSpots.forEach((b, idx) => {
     const bm = new THREE.Mesh(boulderGeo, boulderMat);
     bm.name = `EntebbeShoreBoulder_${idx}`;
-    bm.position.set(b.x, beachSurfaceY(b.x, b.z) + 0.02, b.z);
-    bm.scale.set(b.sx, b.sy, b.sz);
-    bm.rotation.y = b.ry;
+    const mat4 = buildGroundedBoulderMatrix({
+      x: b.x,
+      z: b.z,
+      scaleX: b.sx,
+      scaleY: b.sy,
+      scaleZ: b.sz,
+      rotY: b.ry,
+      heightAt: beachSurfaceY,
+      baseRadius: 0.44,
+      extraSink: 0.05,
+    });
+    bm.applyMatrix4(mat4);
     bm.castShadow = shadowsActive();
     bm.receiveShadow = shadowsActive();
     group.add(bm);

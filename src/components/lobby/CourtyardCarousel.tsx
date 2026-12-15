@@ -102,7 +102,7 @@ export function CourtyardCarousel({
                   onSelectPlace(place.id);
                 }
               }}
-              className={`group relative snap-center shrink-0 w-[276px] sm:w-[332px] lg:w-[368px] h-[232px] sm:h-[278px] lg:h-[304px] [@media(max-height:540px)]:w-[258px] [@media(max-height:540px)]:h-[172px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
+              className={`group relative snap-center shrink-0 w-[266px] sm:w-[316px] lg:w-[352px] h-[214px] sm:h-[252px] lg:h-[272px] [@media(max-height:540px)]:w-[248px] [@media(max-height:540px)]:h-[160px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
                 isSelected
                   ? 'border-[#EFB342] ring-1 ring-[#EFB342]/70 shadow-[0_20px_40px_-12px_rgba(239,179,66,0.45)] -translate-y-1.5 scale-[1.02]'
                   : 'border-[#F5ECDD]/16 opacity-80 scale-[0.98] hover:opacity-100 hover:border-[#F5ECDD]/35'

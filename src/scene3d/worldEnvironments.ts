@@ -9,7 +9,7 @@ import {
   buildPrimarySchoolyardEnvironment,
   PrimarySchoolyardRig,
 } from './primarySchoolyardScene';
-import { groundHeightAt } from './terrain';
+import { groundHeightAt, heightAtForPlace } from './terrain';
 import { buildTradingCentreEnvironment, TradingCentreRig } from './tradingCentreScene';
 
 export interface ArrivalCameraTarget {
@@ -63,6 +63,7 @@ export function buildWorldEnvironments(options: {
   // Procedural East African broadleaf shade tree prototypes (built synchronously once & cached)
   const spawnOakTrees = (
     targetGroup: THREE.Group,
+    place: WorldPlaceId,
     spots: Array<{ x: number; z: number; height: number; rotY: number; variant: number }>
   ) => {
     const protos = getProceduralOakTreePrototypes(aniso);
@@ -73,7 +74,7 @@ export function buildWorldEnvironments(options: {
     const dummy = new THREE.Object3D();
     for (const s of spots) {
       const vIdx = s.variant % protos.length;
-      dummy.position.set(s.x, groundHeightAt(s.x, s.z) - 0.06, s.z);
+      dummy.position.set(s.x, heightAtForPlace(place, s.x, s.z) - 0.06, s.z);
       dummy.rotation.set(0, s.rotY, 0);
       dummy.scale.setScalar(s.height);
       dummy.updateMatrix();
@@ -280,7 +281,7 @@ export function buildWorldEnvironments(options: {
     });
     pg.add(tradingRig.group);
 
-    spawnOakTrees(pg, [
+    spawnOakTrees(pg, 'trading_centre', [
       { x: -12.4, z: -9.8, height: 7.4, rotY: 0.4, variant: 0 },
       { x: 12.6, z: -9.5, height: 7.8, rotY: 1.9, variant: 1 },
       { x: -12.2, z: 8.8, height: 6.9, rotY: 2.5, variant: 2 },
@@ -301,7 +302,7 @@ export function buildWorldEnvironments(options: {
     pg.add(schoolyardRig.group);
 
     // Mature procedural shade trees framing outer school compound & football pitch perimeter
-    spawnOakTrees(pg, [
+    spawnOakTrees(pg, 'primary_schoolyard', [
       { x: -12.6, z: -13.8, height: 8.0, rotY: 0.5, variant: 1 },
       { x: 12.8, z: -14.2, height: 7.6, rotY: 2.1, variant: 3 },
       { x: -12.5, z: 7.2, height: 7.2, rotY: 1.3, variant: 5 },
@@ -338,7 +339,7 @@ export function buildWorldEnvironments(options: {
     });
     pg.add(ndereRig.group);
 
-    spawnOakTrees(pg, [
+    spawnOakTrees(pg, 'ndere_festival', [
       { x: -11.4, z: -9.2, height: 7.2, rotY: 0.4, variant: 0 },
       { x: 11.6, z: -8.8, height: 7.6, rotY: 1.9, variant: 3 },
       { x: -11.8, z: 3.8, height: 6.8, rotY: 2.5, variant: 5 },
@@ -381,7 +382,7 @@ export function buildWorldEnvironments(options: {
       arrivalActive = false;
     }
     options.onKampalaToggle(place === 'kampala_compound');
-    options.onOuterHillsToggle(place !== 'entebbe_lakeside' && place !== 'primary_schoolyard');
+    options.onOuterHillsToggle(place === 'kampala_compound');
   };
 
   const startArrivalSequence = (_place: WorldPlaceId): boolean => {

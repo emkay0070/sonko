@@ -86,6 +86,8 @@ interface ExperienceItem {
 interface PlayExperienceViewProps {
   selectedExperienceId: PlayExperienceId;
   onSelectExperienceId: (id: PlayExperienceId) => void;
+  onPreviewExperienceChange?: (id: PlayExperienceId | null) => void;
+  onSubViewChange?: (subView: PlaySubView) => void;
   selectedMode: PlayMode;
   onSelectMode: (mode: PlayMode) => void;
   selectedDifficulty: Difficulty;
@@ -121,7 +123,7 @@ const PERIOD_OPTIONS: Array<{ id: PeriodPreset; label: string }> = [
 const PREP_STAGES: Array<{ id: PrepStage; step: string; label: string; optional?: boolean }> = [
   { id: 0, step: '01', label: 'Mode, Court & AI' },
   { id: 1, step: '02', label: 'Atmosphere', optional: true },
-  { id: 2, step: '03', label: 'Summary & Launch' },
+  { id: 2, step: '03', label: 'Match Summary' },
 ];
 
 function formatPeriodLabel(period: PeriodPreset): string {
@@ -149,6 +151,8 @@ export function getExperienceIdForMode(mode: PlayMode): PlayExperienceId {
 export function PlayExperienceView({
   selectedExperienceId,
   onSelectExperienceId,
+  onPreviewExperienceChange,
+  onSubViewChange,
   selectedMode,
   onSelectMode,
   selectedDifficulty,
@@ -178,6 +182,16 @@ export function PlayExperienceView({
   );
   const [prepStage, setPrepStage] = useState<PrepStage>(0);
   const stageTrackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    onSubViewChange?.(subView);
+  }, [subView, onSubViewChange]);
+
+  useEffect(() => {
+    return () => {
+      onPreviewExperienceChange?.(null);
+    };
+  }, [onPreviewExperienceChange]);
 
   const venuesConquered = useMemo(
     () => COURT_VENUES.filter((v) => (progression.tourWins[v.id] ?? 0) > 0).length,
@@ -445,10 +459,10 @@ export function PlayExperienceView({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 h-[58vh] -z-10"
+        className="pointer-events-none fixed inset-x-0 bottom-0 h-[50vh] -z-10"
         style={{
           background:
-            'linear-gradient(0deg, rgba(13,21,17,0.94) 0%, rgba(18,29,24,0.68) 55%, rgba(18,29,24,0) 100%)',
+            'linear-gradient(0deg, rgba(13,21,17,0.93) 0%, rgba(18,29,24,0.62) 54%, rgba(18,29,24,0) 100%)',
         }}
       />
 
@@ -538,6 +552,10 @@ export function PlayExperienceView({
                     tabIndex={0}
                     aria-pressed={isSelected}
                     onClick={() => handleSelectExperience(exp)}
+                    onMouseEnter={() => onPreviewExperienceChange?.(exp.id)}
+                    onMouseLeave={() => onPreviewExperienceChange?.(null)}
+                    onFocus={() => onPreviewExperienceChange?.(exp.id)}
+                    onBlur={() => onPreviewExperienceChange?.(null)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
@@ -549,7 +567,7 @@ export function PlayExperienceView({
                         }
                       }
                     }}
-                    className={`group relative snap-center shrink-0 w-[268px] sm:w-[324px] lg:w-[364px] h-[226px] sm:h-[278px] lg:h-[308px] [@media(max-height:540px)]:w-[248px] [@media(max-height:540px)]:h-[168px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
+                    className={`group relative snap-center shrink-0 w-[260px] sm:w-[312px] lg:w-[348px] h-[212px] sm:h-[252px] lg:h-[272px] [@media(max-height:540px)]:w-[244px] [@media(max-height:540px)]:h-[158px] rounded-2xl overflow-hidden border text-left transition-all duration-200 cursor-pointer flex flex-col justify-end ${UI_CONTROL.focusRing} ${
                       isSelected
                         ? 'border-[#EFB342] ring-1 ring-[#EFB342]/75 shadow-[0_22px_44px_-12px_rgba(239,179,66,0.5)] -translate-y-1.5 scale-[1.03]'
                         : 'border-[#F5ECDD]/16 opacity-75 scale-[0.96] hover:opacity-95 hover:border-[#F5ECDD]/35'
@@ -1156,19 +1174,14 @@ export function PlayExperienceView({
                     </button>
                   </div>
 
-                  <div className="shrink-0 flex md:flex-col justify-center gap-2 md:w-52">
-                    <button
-                      type="button"
-                      onClick={handleLaunchActiveExperience}
-                      className={`flex-1 min-h-[48px] px-5 py-3 rounded-xl inline-flex items-center justify-center gap-2 text-sm font-extrabold whitespace-nowrap ${UI_CONTROL.primaryPlay}`}
-                    >
-                      <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                      <span>{activeExp.launchLabel}</span>
-                    </button>
-                    <div className="hidden md:flex items-center justify-center gap-1.5 text-[11px] text-[#A7C29B]">
-                      <Sparkles className="w-3 h-3" aria-hidden="true" />
-                      <span>Preferences auto-saved</span>
+                  <div className="shrink-0 flex flex-col justify-center gap-1.5 md:w-52 rounded-xl bg-white/[0.04] border border-[#EFB342]/28 px-4 py-3">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342]">
+                      <Check className="w-3.5 h-3.5 stroke-[2.75]" aria-hidden="true" />
+                      <span>Courtyard Ready</span>
                     </div>
+                    <p className="text-xs text-[#F5ECDD]/82 leading-snug">
+                      Use <span className="font-semibold text-[#F5ECDD]">{activeExp.launchLabel}</span> below when you&apos;re ready to play.
+                    </p>
                   </div>
                 </div>
               </div>

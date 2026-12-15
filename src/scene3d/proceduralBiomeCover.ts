@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildStratifiedRockGeometry } from './environmentFoundation';
 import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader, SHARED_TREE_WIND_UNIFORMS } from './treeWind';
 
@@ -686,9 +687,10 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
       const minS = zone.minScale ?? 0.8;
       const maxS = zone.maxScale ?? 1.3;
       const dry = zone.drynessBias ?? 0.32;
+      const featherBand = Math.min(8.5, Math.max(2.2, (zone.outerRadius - innerR) * 0.24));
       let attempts = 0;
       let placedHere = 0;
-      while (placedHere < target && attempts < target * 4) {
+      while (placedHere < target && attempts < target * 5) {
         attempts++;
         const u = rng();
         const r = Math.sqrt(THREE.MathUtils.lerp(innerR * innerR, zone.outerRadius * zone.outerRadius, u));
@@ -696,6 +698,14 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
         const x = zone.cx + Math.cos(a) * r;
         const z = zone.cz + Math.sin(a) * r;
         if (isExcluded(x, z)) continue;
+
+        // Organic noise-warped edge taper so grass carpets never end on a hard ring circumference
+        const edgeJitter = (valueNoise2D(x * 0.19 + 4.3, z * 0.19 - 2.1) - 0.5) * 2.4;
+        const distFromEdge = zone.outerRadius - (r + edgeJitter);
+        if (distFromEdge < featherBand && rng() > THREE.MathUtils.clamp(distFromEdge / featherBand, 0.08, 1)) {
+          continue;
+        }
+
         pushSample(x, z, zone.variantWeights, minS, maxS, dry);
         placedHere++;
       }
@@ -708,13 +718,24 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
       const minS = box.minScale ?? 0.85;
       const maxS = box.maxScale ?? 1.35;
       const dry = box.drynessBias ?? 0.34;
+      const spanX = Math.max(1, box.maxX - box.minX);
+      const spanZ = Math.max(1, box.maxZ - box.minZ);
+      const featherMargin = Math.min(3.8, Math.min(spanX, spanZ) * 0.22);
       let attempts = 0;
       let placedHere = 0;
-      while (placedHere < target && attempts < target * 4) {
+      while (placedHere < target && attempts < target * 5) {
         attempts++;
         const x = THREE.MathUtils.lerp(box.minX, box.maxX, rng());
         const z = THREE.MathUtils.lerp(box.minZ, box.maxZ, rng());
         if (isExcluded(x, z)) continue;
+
+        // Organic noise-modulated box perimeter fade to eliminate harsh rectangular grass cutoffs
+        const warp = (valueNoise2D(x * 0.23 - 6.1, z * 0.23 + 3.4) - 0.5) * 1.9;
+        const clearance = Math.min(x - box.minX, box.maxX - x, z - box.minZ, box.maxZ - z) + warp;
+        if (clearance < featherMargin && rng() > THREE.MathUtils.clamp(clearance / featherMargin, 0.06, 1)) {
+          continue;
+        }
+
         pushSample(x, z, box.variantWeights, minS, maxS, dry);
         placedHere++;
       }
@@ -1370,40 +1391,16 @@ export function createWoodlandShrubMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function buildMossyLateriteBoulderGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(0.45, 2);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const cols = new Float32Array(pos.count * 3);
-  const cRockDark = new THREE.Color('#5a4337');
-  const cRockWarm = new THREE.Color('#7f6454');
-  const cMoss = new THREE.Color('#526932');
-  const cTmp = new THREE.Color();
-
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-    const crag =
-      0.78 +
-      0.22 * valueNoise2D(vx * 3.8 + 4.1, vz * 3.8 - 2.7) +
-      0.14 * Math.sin(vx * 6.5 + vy * 5.2 + vz * 4.9);
-    const nx = vx * crag * 1.24;
-    const ny = (vy * 0.68 + 0.14) * crag;
-    const nz = vz * crag * 1.1;
-    pos.setXYZ(i, nx, ny, nz);
-
-    const rockVar = valueNoise2D(nx * 5.0 + 1.2, nz * 5.0 - 3.4);
-    cTmp.copy(cRockDark).lerp(cRockWarm, rockVar);
-    // Moss clings organically to upper sunlit rock faces
-    const mossMask = THREE.MathUtils.clamp((ny - 0.16) * 2.8 + (rockVar - 0.45) * 0.6, 0, 0.72);
-    cTmp.lerp(cMoss, mossMask);
-    cols[i * 3] = cTmp.r;
-    cols[i * 3 + 1] = cTmp.g;
-    cols[i * 3 + 2] = cTmp.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-  return geo;
+  return buildStratifiedRockGeometry({
+    radius: 0.45,
+    detail: 2,
+    seed: 523,
+    baseHex: '#5a4337',
+    warmHex: '#846958',
+    mossHex: '#526932',
+    squashY: 0.68,
+    mossAmount: 0.64,
+  });
 }
 
 export function buildFloweringBougainvilleaGeometry(flowerColorHex = '#c42875'): THREE.BufferGeometry {

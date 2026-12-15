@@ -41,9 +41,10 @@ import {
   ModelSlotId,
 } from './glbCharacterController';
 import { createCompoundTextures } from './pbrTextures';
-import { EngineCosmetics, Sonko3DGameEngine } from './sonko3DGameEngine';
+import { EngineCosmetics, LobbyPreviewState, Sonko3DGameEngine } from './sonko3DGameEngine';
 import { courtNormalizedToWorld, SonkoCourt3D, worldToCourtNormalized } from './sonkoCourt3D';
 import {
+  activeGroundHeightAt,
   applyCompoundTerrainSurface,
   applyTerrainWeatherWetness,
   applyWorldTerrainTheme,
@@ -51,6 +52,7 @@ import {
   CustomTerrainMaps,
   getTerrainWetnessCounters,
   groundHeightAt,
+  setActiveTerrainPlace,
 } from './terrain';
 import { buildCompoundProps } from './compoundProps';
 import { buildDistantWorldSurroundings } from './distantWorld';
@@ -64,6 +66,7 @@ export type RoamNavMode = 'walk' | 'drone';
 
 export type CompoundCameraPreset =
   | 'lobby_home'
+  | 'lobby_identity'
   | 'lobby_wardrobe'
   | 'lobby_world'
   | 'lobby_play'
@@ -113,17 +116,21 @@ const CAMERA_PRESETS: Record<CompoundCameraPreset, CameraWaypoint> = {
     pos: [1.85, 1.32, 5.6],
     lookAt: [-0.08, 0.88, 2.2],
   },
+  lobby_identity: {
+    pos: [-0.45, 1.24, 5.18],
+    lookAt: [-0.32, 0.88, 3.38],
+  },
   lobby_wardrobe: {
-    pos: [1.12, 1.18, 4.92],
-    lookAt: [0.68, 0.86, 3.38],
+    pos: [1.22, 1.18, 5.02],
+    lookAt: [0.85, 0.86, 3.38],
   },
   lobby_world: {
-    pos: [4.85, 2.65, 7.25],
-    lookAt: [0.55, 0.85, -0.35],
+    pos: [3.65, 2.55, 7.45],
+    lookAt: [0.35, 0.82, -0.25],
   },
   lobby_play: {
     pos: [2.45, 1.72, 5.95],
-    lookAt: [0.65, 0.68, 1.45],
+    lookAt: [0.55, 0.68, 1.45],
   },
   lobby_compete: {
     pos: [2.6, 1.55, 5.75],
@@ -328,8 +335,8 @@ const ATMOSPHERE_CONFIGS: Record<AtmosphereKey, AtmosphereConfig> = {
     hemiIntensity: 1.05,
     fillIntensity: 0.44,
     fillColor: '#add8f7',
-    fogColor: '#bfe4f8',
-    fogDensity: 0.002,
+    fogColor: '#c3e4f6',
+    fogDensity: 0.0042,
     exposure: 0.94,
     turbidity: 1.15,
     rayleigh: 0.85,
@@ -696,6 +703,7 @@ export function mountUgandanCompoundScene(
   worldGroup.add(glbChars.group);
 
   const syncPlaceVisuals = (place: WorldPlaceId) => {
+    setActiveTerrainPlace(place);
     worldEnvs.setPlace(place);
     distantWorld.setPlace(place);
     applyWorldTerrainTheme(terrainGroup, place, maxAniso);
@@ -1099,6 +1107,7 @@ export function mountUgandanCompoundScene(
 
   // Camera Preset, Interactive Gameplay Tracking & Dual Walk/Drone Open-World State
   let activePreset: CompoundCameraPreset = 'lobby_home';
+  let currentLobbyPreview: LobbyPreviewState | undefined = options.initialCosmetics.lobbyPreview;
   let transitioningCamera = false;
   let userManualOrbit = false;
   let openWorldRoam = false;
@@ -1233,7 +1242,7 @@ export function mountUgandanCompoundScene(
   };
 
   const placeThirdPersonCamOnWalkPos = (instant: boolean) => {
-    const gy = groundHeightAt(walkPos.x, walkPos.z);
+    const gy = activeGroundHeightAt(walkPos.x, walkPos.z);
     const backX = -Math.sin(walkYaw);
     const backZ = -Math.cos(walkYaw);
     _desiredTarget.set(walkPos.x, gy + 1.15, walkPos.z);
@@ -1245,6 +1254,60 @@ export function mountUgandanCompoundScene(
     } else {
       transitioningCamera = true;
     }
+  };
+
+  const _lobbyDynPos = new THREE.Vector3();
+  const _lobbyDynLook = new THREE.Vector3();
+  const computeLobbyDynamicCam = (preset: 'lobby_play' | 'lobby_compete'): number => {
+    const lp = currentLobbyPreview;
+    if (preset === 'lobby_play') {
+      if (lp?.playSubView === 'PREP') {
+        _lobbyDynPos.set(0.65, 2.52, 5.65);
+        _lobbyDynLook.set(0.25, 0.25, 0.45);
+        return 44;
+      }
+      switch (lp?.playExperienceId) {
+        case 'solo_practice':
+          _lobbyDynPos.set(1.45, 1.48, 5.35);
+          _lobbyDynLook.set(0.25, 0.72, 1.55);
+          return 43;
+        case 'team_2v2':
+          _lobbyDynPos.set(2.85, 1.88, 6.45);
+          _lobbyDynLook.set(0.35, 0.74, 1.45);
+          return 46;
+        case 'uganda_tour':
+        case 'kisenda':
+          _lobbyDynPos.set(3.15, 2.08, 6.65);
+          _lobbyDynLook.set(0.35, 0.78, 0.85);
+          return 46;
+        case 'online_1v1':
+          _lobbyDynPos.set(2.05, 1.62, 5.85);
+          _lobbyDynLook.set(0.45, 0.70, 1.45);
+          return 45;
+        case 'local_multi':
+          _lobbyDynPos.set(2.35, 1.72, 5.95);
+          _lobbyDynLook.set(0.35, 0.72, 1.55);
+          return 45;
+        case 'quick_match':
+        default:
+          _lobbyDynPos.set(...CAMERA_PRESETS.lobby_play.pos);
+          _lobbyDynLook.set(...CAMERA_PRESETS.lobby_play.lookAt);
+          return 45;
+      }
+    }
+    if (lp?.competeViewState === 'ARENA') {
+      _lobbyDynPos.set(2.45, 1.62, 5.65);
+      _lobbyDynLook.set(0.42, 0.75, 1.65);
+      return 45;
+    }
+    if (lp?.competeViewState === 'CHALLENGES' || lp?.competeViewState === 'LEADERBOARDS') {
+      _lobbyDynPos.set(2.85, 1.72, 6.15);
+      _lobbyDynLook.set(0.45, 0.72, 1.25);
+      return 45;
+    }
+    _lobbyDynPos.set(...CAMERA_PRESETS.lobby_compete.pos);
+    _lobbyDynLook.set(...CAMERA_PRESETS.lobby_compete.lookAt);
+    return 45;
   };
 
   const setCameraPreset = (preset: CompoundCameraPreset) => {
@@ -1282,6 +1345,14 @@ export function mountUgandanCompoundScene(
       }
     }
 
+    if (preset === 'lobby_play' || preset === 'lobby_compete') {
+      computeLobbyDynamicCam(preset);
+      _desiredCamPos.copy(_lobbyDynPos);
+      _desiredTarget.copy(_lobbyDynLook);
+      transitioningCamera = true;
+      return;
+    }
+
     const wp = CAMERA_PRESETS[preset];
     _desiredCamPos.set(...wp.pos);
     _desiredTarget.set(...wp.lookAt);
@@ -1304,7 +1375,7 @@ export function mountUgandanCompoundScene(
         placeThirdPersonCamOnWalkPos(false);
       } else {
         // Lift into smooth drone cruise elevation above current view target
-        const gy = groundHeightAt(controls.target.x, controls.target.z);
+        const gy = activeGroundHeightAt(controls.target.x, controls.target.z);
         _desiredTarget.set(controls.target.x, gy + 2.2, controls.target.z);
         _desiredCamPos.set(
           camera.position.x,
@@ -1943,7 +2014,7 @@ export function mountUgandanCompoundScene(
       if (!glbChars.getSlotEyeWorldPos(camFocus.activeSlotId, _eyeWorldPos)) {
         _eyeWorldPos.set(
           camFocus.playerWorldX,
-          groundHeightAt(camFocus.playerWorldX, camFocus.playerWorldZ) + 1.22 + camFocus.playerWorldY,
+          activeGroundHeightAt(camFocus.playerWorldX, camFocus.playerWorldZ) + 1.22 + camFocus.playerWorldY,
           camFocus.playerWorldZ
         );
       }
@@ -2165,6 +2236,21 @@ export function mountUgandanCompoundScene(
       controls.target.x = THREE.MathUtils.damp(controls.target.x, 0.08, 3.2, dt);
       controls.target.y = THREE.MathUtils.damp(controls.target.y, 0.78, 3.2, dt);
       controls.target.z = THREE.MathUtils.damp(controls.target.z, 1.72, 3.2, dt);
+    } else if (
+      !openWorldRoam &&
+      curScreen === 'TITLE_MENU' &&
+      !transitioningCamera &&
+      !userManualOrbit &&
+      (activePreset === 'lobby_play' || activePreset === 'lobby_compete')
+    ) {
+      desiredFov = computeLobbyDynamicCam(activePreset);
+      fovLambda = 3.6;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, _lobbyDynPos.x, 4.2, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, _lobbyDynPos.y, 4.2, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, _lobbyDynPos.z, 4.2, dt);
+      controls.target.x = THREE.MathUtils.damp(controls.target.x, _lobbyDynLook.x, 4.8, dt);
+      controls.target.y = THREE.MathUtils.damp(controls.target.y, _lobbyDynLook.y, 4.8, dt);
+      controls.target.z = THREE.MathUtils.damp(controls.target.z, _lobbyDynLook.z, 4.8, dt);
     } else if (transitioningCamera) {
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredCamPos.x, 4.8, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredCamPos.y, 4.8, dt);
@@ -2236,7 +2322,7 @@ export function mountUgandanCompoundScene(
 
           const prevX = walkPos.x;
           const prevZ = walkPos.z;
-          const prevGroundY = groundHeightAt(prevX, prevZ);
+          const prevGroundY = activeGroundHeightAt(prevX, prevZ);
           const [nextX, nextZ] = resolveWalkCollisions(
             prevX + _navMove.x * speed * dt,
             prevZ + _navMove.z * speed * dt
@@ -2246,14 +2332,14 @@ export function mountUgandanCompoundScene(
 
           const dxMoved = nextX - prevX;
           const dzMoved = nextZ - prevZ;
-          const nextGroundY = groundHeightAt(nextX, nextZ);
+          const nextGroundY = activeGroundHeightAt(nextX, nextZ);
           const stepY = nextGroundY - prevGroundY;
 
           if (!transitioningCamera) {
             camera.position.x += dxMoved;
             camera.position.z += dzMoved;
             camera.position.y = Math.max(
-              groundHeightAt(camera.position.x, camera.position.z) + 0.55,
+              activeGroundHeightAt(camera.position.x, camera.position.z) + 0.55,
               camera.position.y + stepY
             );
           }
@@ -2261,7 +2347,7 @@ export function mountUgandanCompoundScene(
       }
 
       if (!transitioningCamera) {
-        const avatarY = groundHeightAt(walkPos.x, walkPos.z) + 1.15;
+        const avatarY = activeGroundHeightAt(walkPos.x, walkPos.z) + 1.15;
         controls.target.x = THREE.MathUtils.damp(controls.target.x, walkPos.x, 12, dt);
         controls.target.y = THREE.MathUtils.damp(controls.target.y, avatarY, 12, dt);
         controls.target.z = THREE.MathUtils.damp(controls.target.z, walkPos.z, 12, dt);
@@ -2286,7 +2372,7 @@ export function mountUgandanCompoundScene(
         _navMove.normalize().multiplyScalar(speed * dt);
       }
 
-      const prevGroundY = groundHeightAt(controls.target.x, controls.target.z);
+      const prevGroundY = activeGroundHeightAt(controls.target.x, controls.target.z);
       let nextTargetX = controls.target.x + _navMove.x;
       let nextTargetZ = controls.target.z + _navMove.z;
 
@@ -2300,7 +2386,7 @@ export function mountUgandanCompoundScene(
 
       const dxMoved = nextTargetX - controls.target.x;
       const dzMoved = nextTargetZ - controls.target.z;
-      const nextGroundY = groundHeightAt(nextTargetX, nextTargetZ);
+      const nextGroundY = activeGroundHeightAt(nextTargetX, nextTargetZ);
       const terrainStepY = nextGroundY - prevGroundY;
       const vertStep = u * 8.5 * sprint * dt;
 
@@ -2315,14 +2401,14 @@ export function mountUgandanCompoundScene(
       camera.position.x += dxMoved;
       camera.position.z += dzMoved;
       camera.position.y = Math.max(
-        groundHeightAt(camera.position.x, camera.position.z) + 0.55,
+        activeGroundHeightAt(camera.position.x, camera.position.z) + 0.55,
         camera.position.y + terrainStepY + vertStep
       );
     }
 
     controls.update();
 
-    const floorY = groundHeightAt(camera.position.x, camera.position.z) + 0.38;
+    const floorY = activeGroundHeightAt(camera.position.x, camera.position.z) + 0.38;
     if (camera.position.y < floorY) {
       camera.position.y = floorY;
     }
@@ -2854,6 +2940,7 @@ export function mountUgandanCompoundScene(
   };
 
   const updateCosmetics = (cosmetics: EngineCosmetics) => {
+    currentLobbyPreview = cosmetics.lobbyPreview;
     if (cosmetics.previewPeriod) {
       daylightOverride = cosmetics.previewPeriod;
     }

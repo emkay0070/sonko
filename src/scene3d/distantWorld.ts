@@ -1,13 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WorldPlaceId } from '../game/progression';
+import {
+  buildGroundedBoulderMatrix,
+  buildStratifiedRockGeometry,
+  terrainFbm2D,
+} from './environmentFoundation';
 import { isSharedResource, markAsSharedResource } from './modelLoader';
 import {
   isInsideAnyCleanCompound,
   isOnMurramRoad,
   NEIGHBORHOOD_COMPOUNDS,
 } from './murramRoads';
-import { groundHeightAt } from './terrain';
+import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader } from './treeWind';
 
 export interface DistantWorldRig {
@@ -596,38 +601,67 @@ export function buildDistantWorldSurroundings(options: {
   const trackedMats = new Set<THREE.Material>();
   const trackedTexs = new Set<THREE.Texture>();
 
-  // Subgroups so lakeside can hide north-sector land objects cleanly
-  const landPropsGroup = new THREE.Group();
-  const northSectorGroup = new THREE.Group();
+  // Subgroups separating Kampala-anchored hillside props from shared regional horizon rings
+  const kampalaPropsGroup = new THREE.Group();
+  const kampalaNorthGroup = new THREE.Group();
   const islandGroup = new THREE.Group();
-  const mountainRingGroup = new THREE.Group();
-  group.add(mountainRingGroup, landPropsGroup, northSectorGroup, islandGroup);
+  const coastalHeadlandGroup = new THREE.Group();
+  const southRidgeGroup = new THREE.Group();
+  const northRidgeGroup = new THREE.Group();
+  const outerMistRidgeGroup = new THREE.Group();
+  group.add(
+    outerMistRidgeGroup,
+    southRidgeGroup,
+    northRidgeGroup,
+    coastalHeadlandGroup,
+    islandGroup,
+    kampalaPropsGroup,
+    kampalaNorthGroup
+  );
 
-  // 1. Sculpted Smooth Rolling Kampala Green-and-Laterite Horizon Hills (radius 56m -> 166m)
-  const buildMountainRidges = (target: THREE.Group, startDeg: number, endDeg: number, radialShift = 0) => {
-    const segments = 128;
-    const radialRings = 5;
-    const radii = [56, 76, 102, 134, 166].map((r) => r + radialShift);
+  const ridgeMaterials: THREE.MeshStandardMaterial[] = [];
+
+  // 1. Multi-Layered Smooth Rolling Ugandan Horizon Hills (inner skirt edge -> 185m -> 315m highland mist)
+  const buildMountainRidges = (
+    target: THREE.Group,
+    startDeg: number,
+    endDeg: number,
+    opts: {
+      radii: number[];
+      segments?: number;
+      baseElevation?: number;
+      amplitudeScale?: number;
+      conformFloor?: boolean;
+      cFoothill?: string;
+      cLush?: string;
+      cRidge?: string;
+      cMist?: string;
+      seed?: number;
+    }
+  ) => {
+    const segments = opts.segments ?? 144;
+    const radii = opts.radii;
+    const radialRings = radii.length;
+    const seed = opts.seed ?? 501;
     const verts: number[] = [];
     const cols: number[] = [];
     const indices: number[] = [];
 
-    const cFoothill = new THREE.Color('#6b4733');
-    const cLush = new THREE.Color('#485f2e');
-    const cRidge = new THREE.Color('#5a7144');
-    const cMist = new THREE.Color('#788d8b');
+    const cFoothill = new THREE.Color(opts.cFoothill ?? '#6c4d39');
+    const cLush = new THREE.Color(opts.cLush ?? '#4a6232');
+    const cRidge = new THREE.Color(opts.cRidge ?? '#5c7548');
+    const cMist = new THREE.Color(opts.cMist ?? '#8ca2a8');
     const tmp = new THREE.Color();
 
-    const hillElevation = (ang: number, tRad: number): number => {
-      // Smooth equatorial dome envelope rising gradually to undulating central ridges then tapering into haze
+    const hillElevation = (wx: number, wz: number, ang: number, tRad: number): number => {
       const dome = Math.sin(tRad * Math.PI);
+      const fbmVal = terrainFbm2D(wx * 0.014 + 4.2, wz * 0.014 - 3.1, 3, seed);
       const ridgeWaves =
-        11.0 +
-        Math.sin(ang * 3.0 + 0.6) * 5.2 +
+        (opts.baseElevation ?? 12.0) +
+        Math.sin(ang * 3.0 + 0.6) * 5.0 +
         Math.cos(ang * 5.0 - 1.1) * 3.4 +
-        Math.sin(ang * 9.0 + 2.2) * 1.6 +
-        Math.cos(ang * 13.0 + 0.4) * 0.7;
-      return dome * ridgeWaves;
+        (fbmVal - 0.5) * 11.5;
+      return dome * ridgeWaves * (opts.amplitudeScale ?? 1.0);
     };
 
     const stride = segments + 1;
@@ -640,17 +674,22 @@ export function buildDistantWorldSurroundings(options: {
         const wx = Math.cos(ang) * rad;
         const wz = Math.sin(ang) * rad;
 
-        const baseFloorY = groundHeightAt(wx, wz) - 0.6;
-        const crestH = hillElevation(ang, tRad);
-        const wy = THREE.MathUtils.lerp(baseFloorY, Math.max(baseFloorY, crestH), Math.sin(tRad * Math.PI * 0.88));
+        const baseFloorY = opts.conformFloor
+          ? groundHeightAt(wx, wz) - 0.5
+          : -1.4;
+        const crestH = hillElevation(wx, wz, ang, tRad);
+        const crestBlend = Math.sin(tRad * Math.PI * 0.88);
+        const wy = THREE.MathUtils.lerp(baseFloorY, Math.max(baseFloorY, crestH), crestBlend);
         verts.push(wx, wy, wz);
 
-        // Organic hillside color transition: laterite foothill -> Wakiso highland green -> equatorial mist crest
         tmp.copy(cFoothill).lerp(cLush, Math.min(1, tRad * 2.1));
-        if (tRad > 0.35) {
-          tmp.lerp(cRidge, Math.min(1, (tRad - 0.35) * 1.4));
+        if (tRad > 0.32) {
+          tmp.lerp(cRidge, Math.min(1, (tRad - 0.32) * 1.45));
         }
-        const mistBlend = Math.min(0.82, Math.max(0, (tRad - 0.42) * 1.15) + Math.max(0, (wy - 9.0) * 0.032));
+        const mistBlend = Math.min(
+          0.88,
+          Math.max(0, (tRad - 0.35) * 1.15) + Math.max(0, (wy - 9.0) * 0.028)
+        );
         tmp.lerp(cMist, mistBlend);
         cols.push(tmp.r, tmp.g, tmp.b);
       }
@@ -676,184 +715,255 @@ export function buildDistantWorldSurroundings(options: {
 
     const ridgeMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.96,
+      roughness: 0.97,
       metalness: 0.0,
       flatShading: false,
     });
     trackedMats.add(ridgeMat);
+    ridgeMaterials.push(ridgeMat);
     const ridgeMesh = new THREE.Mesh(ridgeGeo, ridgeMat);
     ridgeMesh.castShadow = false;
     ridgeMesh.receiveShadow = false;
     target.add(ridgeMesh);
   };
 
-  buildMountainRidges(mountainRingGroup, -20, 200);
-  buildMountainRidges(northSectorGroup, 200, 340);
+  // Primary mid-to-far valley foothills ring (overlaps skirt gracefully below surface, rising smoothly)
+  buildMountainRidges(southRidgeGroup, -20, 200, {
+    radii: [72, 95, 122, 152, 184, 212],
+    segments: 144,
+    baseElevation: 11.5,
+    amplitudeScale: 1.0,
+    conformFloor: false,
+    seed: 511,
+  });
+  buildMountainRidges(northRidgeGroup, 200, 340, {
+    radii: [72, 95, 122, 152, 184, 212],
+    segments: 96,
+    baseElevation: 11.5,
+    amplitudeScale: 1.0,
+    conformFloor: false,
+    seed: 511,
+  });
 
-  // Soft distant green Lake Victoria islands & headlands (photorealistic aerial perspective across horizon)
+  // Far misty highland ridge backdrop (r = 175m -> 318m) giving deep horizon layering during aerial zoom
+  buildMountainRidges(outerMistRidgeGroup, 0, 360, {
+    radii: [174, 212, 255, 294, 326],
+    segments: 144,
+    baseElevation: 22.0,
+    amplitudeScale: 1.25,
+    conformFloor: false,
+    cFoothill: '#5a6f4b',
+    cLush: '#62795e',
+    cRidge: '#7c938c',
+    cMist: '#a9bcc2',
+    seed: 787,
+  });
+
+  // Curved tropical headland ridges embracing the landward flanks of Entebbe Cove (+Z & ±X)
+  buildMountainRidges(coastalHeadlandGroup, -14, 194, {
+    radii: [88, 118, 154, 194, 232],
+    segments: 112,
+    baseElevation: 10.5,
+    amplitudeScale: 0.92,
+    conformFloor: false,
+    cFoothill: '#7a7558',
+    cLush: '#496e3b',
+    cRidge: '#5d8356',
+    cMist: '#9dc6dc',
+    seed: 613,
+  });
+
+  // 1B. Smooth Multi-Ring Distant Green Lake Victoria Ssese Islands & Sandbar Shoals
   const buildLakeIslands = (target: THREE.Group) => {
-    const segs = 68;
-    const islGeo = new THREE.BufferGeometry();
+    const angSegs = 84;
+    const radSegs = 9;
+    const startDeg = 184;
+    const endDeg = 356;
+
     const verts: number[] = [];
     const cols: number[] = [];
-    const cShore = new THREE.Color('#c8be9e');
-    const cMid = new THREE.Color('#637a5b');
-    const cTop = new THREE.Color('#7d9589');
+    const indices: number[] = [];
+
+    const cShallowSand = new THREE.Color('#c8be9e');
+    const cShoreForest = new THREE.Color('#4d6b42');
+    const cMidForest = new THREE.Color('#5a7a5c');
+    const cHazeCrest = new THREE.Color('#8fb2be');
     const tmp = new THREE.Color();
 
-    const startDeg = 186;
-    const endDeg = 354;
-    const step = (endDeg - startDeg) / segs;
+    const radialOffsets = [-32, -20, -10, -3, 0, 6, 15, 28, 42];
+    const stride = angSegs + 1;
 
-    for (let i = 0; i < segs; i++) {
-      const a0 = THREE.MathUtils.degToRad(startDeg + i * step);
-      const a1 = THREE.MathUtils.degToRad(startDeg + (i + 1) * step);
-      const t0 = i / segs;
-      const t1 = (i + 1) / segs;
+    for (let rIdx = 0; rIdx < radSegs; rIdx++) {
+      const tCross = rIdx / (radSegs - 1); // 0 (near shore) -> 1 (far side)
+      // Smooth curved cross-section: flat submerged approach -> gentle coastal slope -> rounded wooded crown
+      const profileLift = Math.pow(Math.sin(tCross * Math.PI), 1.35);
 
-      const rIn = 132;
-      const rMid = 158;
-      const rOut = 195;
+      for (let i = 0; i <= angSegs; i++) {
+        const u = i / angSegs;
+        const deg = THREE.MathUtils.lerp(startDeg, endDeg, u);
+        const ang = THREE.MathUtils.degToRad(deg);
 
-      const wave0 =
-        Math.max(0, Math.sin(t0 * Math.PI * 1.9 + 0.35)) * 3.8 +
-        Math.max(0, Math.sin((t0 - 0.56) * Math.PI * 2.4)) * 2.9 +
-        Math.sin(t0 * 11.0) * 0.65;
-      const wave1 =
-        Math.max(0, Math.sin(t1 * Math.PI * 1.9 + 0.35)) * 3.8 +
-        Math.max(0, Math.sin((t1 - 0.56) * Math.PI * 2.4)) * 2.9 +
-        Math.sin(t1 * 11.0) * 0.65;
+        // Two distinct organic archipelago clusters across Lake Victoria horizon
+        const westIsland =
+          Math.exp(-Math.pow((u - 0.27) / 0.16, 2)) * 5.8 +
+          Math.exp(-Math.pow((u - 0.42) / 0.11, 2)) * 3.1;
+        const eastIsland =
+          Math.exp(-Math.pow((u - 0.72) / 0.18, 2)) * 5.2 +
+          Math.exp(-Math.pow((u - 0.58) / 0.09, 2)) * 2.2;
+        const fbm = terrainFbm2D(u * 9.5 + 1.4, tCross * 2.5 - 0.8, 3, 941);
+        const ridgeHeight = (westIsland + eastIsland) * (0.72 + fbm * 0.55);
 
-      const h0 = Math.max(-0.55, wave0 - 0.35);
-      const h1 = Math.max(-0.55, wave1 - 0.35);
+        const baseRadius = 158 + Math.sin(u * Math.PI * 2.2) * 14 + (fbm - 0.5) * 10;
+        const rad = baseRadius + radialOffsets[rIdx];
+        const wx = Math.cos(ang) * rad;
+        const wz = Math.sin(ang) * rad;
 
-      const x0i = Math.cos(a0) * rIn;
-      const z0i = Math.sin(a0) * rIn;
-      const x1i = Math.cos(a1) * rIn;
-      const z1i = Math.sin(a1) * rIn;
+        const wy = -1.65 + profileLift * (ridgeHeight * 1.45);
+        verts.push(wx, wy, wz);
 
-      const x0m = Math.cos(a0) * rMid;
-      const z0m = Math.sin(a0) * rMid;
-      const x1m = Math.cos(a1) * rMid;
-      const z1m = Math.sin(a1) * rMid;
-
-      const x0o = Math.cos(a0) * rOut;
-      const z0o = Math.sin(a0) * rOut;
-      const x1o = Math.cos(a1) * rOut;
-      const z1o = Math.sin(a1) * rOut;
-
-      const p0 = tmp.copy(cMid).lerp(cTop, Math.min(1, Math.max(0, h0) / 4.2)).clone();
-      const p1 = tmp.copy(cMid).lerp(cTop, Math.min(1, Math.max(0, h1) / 4.2)).clone();
-
-      const push = (
-        ax: number, ay: number, az: number, ca: THREE.Color,
-        bx: number, by: number, bz: number, cb: THREE.Color,
-        cx: number, cy: number, cz: number, cc: THREE.Color
-      ) => {
-        verts.push(ax, ay, az, bx, by, bz, cx, cy, cz);
-        cols.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
-      };
-
-      push(x0i, -0.55, z0i, cShore, x0m, h0, z0m, p0, x1m, h1, z1m, p1);
-      push(x0i, -0.55, z0i, cShore, x1m, h1, z1m, p1, x1i, -0.55, z1i, cShore);
-      push(x0m, h0, z0m, p0, x0o, -0.55, z0o, cTop, x1o, -0.55, z1o, cTop);
-      push(x0m, h0, z0m, p0, x1o, -0.55, z1o, cTop, x1m, h1, z1m, p1);
+        if (wy < 0.22) {
+          tmp.copy(cShallowSand).lerp(cShoreForest, THREE.MathUtils.clamp((wy + 0.4) / 0.65, 0, 1));
+        } else {
+          tmp
+            .copy(cShoreForest)
+            .lerp(cMidForest, THREE.MathUtils.clamp((wy - 0.2) / 2.6, 0, 1))
+            .lerp(cHazeCrest, THREE.MathUtils.clamp((wy - 1.2) / 4.8 + tCross * 0.32, 0, 0.78));
+        }
+        cols.push(tmp.r, tmp.g, tmp.b);
+      }
     }
 
+    for (let rIdx = 0; rIdx < radSegs - 1; rIdx++) {
+      for (let i = 0; i < angSegs; i++) {
+        const a = rIdx * stride + i;
+        const b = a + 1;
+        const c = (rIdx + 1) * stride + i;
+        const d = c + 1;
+        indices.push(a, c, b);
+        indices.push(b, c, d);
+      }
+    }
+
+    const islGeo = new THREE.BufferGeometry();
     islGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     islGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    islGeo.setIndex(indices);
     islGeo.computeVertexNormals();
     trackedGeos.add(islGeo);
 
     const islMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.96,
+      roughness: 0.95,
       metalness: 0.0,
+      flatShading: false,
     });
     trackedMats.add(islMat);
     const islMesh = new THREE.Mesh(islGeo, islMat);
+    islMesh.name = 'LakeVictoriaDistantIslands';
     islMesh.castShadow = false;
     islMesh.receiveShadow = false;
     target.add(islMesh);
   };
   buildLakeIslands(islandGroup);
 
-  // 2. Instanced Rock Outcrops along Foothills (zero shadow-cast cost, single draw call per sector)
-  const rockGeo = new THREE.DodecahedronGeometry(1.0, 1);
-  const rPos = rockGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < rPos.count; i++) {
-    const vx = rPos.getX(i);
-    const vy = rPos.getY(i);
-    const vz = rPos.getZ(i);
-    const n = 0.8 + 0.35 * hash(i * 17 + 3);
-    rPos.setXYZ(i, vx * n * 1.25, vy * n * 0.72, vz * n * 1.1);
-  }
-  rockGeo.computeVertexNormals();
+  // 2. Smooth Stratified Slope-Grounded Hillside Rock Outcrop Clusters (zero blocky polygons or floating corners)
+  const rockGeo = buildStratifiedRockGeometry({
+    radius: 0.85,
+    detail: 2,
+    seed: 317,
+    baseHex: '#736052',
+    warmHex: '#9c836f',
+    mossHex: '#4f6831',
+    squashY: 0.62,
+    mossAmount: 0.56,
+  });
   trackedGeos.add(rockGeo);
 
   const rockMat = new THREE.MeshStandardMaterial({
-    color: '#7d736a',
-    roughness: 0.92,
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.91,
     metalness: 0.03,
-    flatShading: true,
+    flatShading: false,
   });
   trackedMats.add(rockMat);
 
-  const rockCount = 46;
-  const landRocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
-  const northRocks = new THREE.InstancedMesh(rockGeo, rockMat, 28);
-  landRocks.castShadow = false;
-  landRocks.receiveShadow = false;
-  northRocks.castShadow = false;
-  northRocks.receiveShadow = false;
-
-  const dummy = new THREE.Object3D();
+  const rockMatricesSouth: THREE.Matrix4[] = [];
+  const rockColorsSouth: THREE.Color[] = [];
+  const rockMatricesNorth: THREE.Matrix4[] = [];
+  const rockColorsNorth: THREE.Color[] = [];
   const cRock = new THREE.Color();
 
-  let lrIdx = 0;
-  let nrIdx = 0;
-  for (let i = 0; i < 140 && (lrIdx < rockCount || nrIdx < 28); i++) {
-    const angle = (i / 140) * Math.PI * 2 + hash(i * 5) * 0.35;
-    const radius = 26 + hash(i * 9 + 1) * 62;
-    const rx = Math.cos(angle) * radius;
-    const rz = Math.sin(angle) * radius;
-    if (isInsideAnyCleanCompound(rx, rz, 2.5) || isOnMurramRoad(rx, rz, 1.8)) continue;
-    const ry = groundHeightAt(rx, rz);
+  // Place natural multi-boulder outcrop clusters along hillside spurs rather than isolated lone stones
+  for (let i = 0; i < 42; i++) {
+    const angle = (i / 42) * Math.PI * 2 + hash(i * 5) * 0.32;
+    const radius = 29 + hash(i * 9 + 1) * 66;
+    const cx = Math.cos(angle) * radius;
+    const cz = Math.sin(angle) * radius;
+    if (isInsideAnyCleanCompound(cx, cz, 3.2) || isOnMurramRoad(cx, cz, 2.4)) continue;
 
-    dummy.position.set(rx, ry - 0.18, rz);
-    dummy.rotation.set(hash(i * 3) * 0.35, hash(i * 7) * Math.PI * 2, hash(i * 11) * 0.35);
-    const sc = 1.25 + hash(i * 13) * 2.85;
-    dummy.scale.set(sc * (0.9 + hash(i) * 0.45), sc * (0.65 + hash(i + 2) * 0.5), sc);
-    dummy.updateMatrix();
+    const clusterSize = 1 + (i % 3);
+    for (let k = 0; k < clusterSize; k++) {
+      const subAng = hash(i * 19 + k * 7) * Math.PI * 2;
+      const subDist = k === 0 ? 0 : 1.1 + hash(i * 23 + k) * 1.9;
+      const rx = cx + Math.cos(subAng) * subDist;
+      const rz = cz + Math.sin(subAng) * subDist;
+      if (isInsideAnyCleanCompound(rx, rz, 2.6) || isOnMurramRoad(rx, rz, 1.8)) continue;
 
-    cRock.set('#6f645c').lerp(new THREE.Color('#928274'), hash(i * 19));
+      const baseSc = (k === 0 ? 1.15 : 0.72) + hash(i * 13 + k * 5) * 1.45;
+      const sx = baseSc * (0.95 + hash(i + k) * 0.42);
+      const sy = baseSc * (0.62 + hash(i + k + 2) * 0.38);
+      const sz = baseSc * (0.9 + hash(i + k + 4) * 0.38);
 
-    if (rz < -10) {
-      if (nrIdx < 28) {
-        northRocks.setMatrixAt(nrIdx, dummy.matrix);
-        northRocks.setColorAt(nrIdx, cRock);
-        nrIdx++;
+      const mat4 = buildGroundedBoulderMatrix({
+        x: rx,
+        z: rz,
+        scaleX: sx,
+        scaleY: sy,
+        scaleZ: sz,
+        rotY: hash(i * 7 + k * 11) * Math.PI * 2,
+        heightAt: groundHeightAt,
+        normalAt: groundNormalAt,
+        baseRadius: 0.85,
+        extraSink: 0.08,
+      });
+
+      cRock.set('#d8cdc4').lerp(new THREE.Color('#b6a594'), hash(i * 19 + k));
+      if (rz < -10) {
+        rockMatricesNorth.push(mat4);
+        rockColorsNorth.push(cRock.clone());
+      } else {
+        rockMatricesSouth.push(mat4);
+        rockColorsSouth.push(cRock.clone());
       }
-    } else if (lrIdx < rockCount) {
-      landRocks.setMatrixAt(lrIdx, dummy.matrix);
-      landRocks.setColorAt(lrIdx, cRock);
-      lrIdx++;
     }
   }
-  landRocks.count = lrIdx;
-  landRocks.instanceMatrix.needsUpdate = true;
-  if (landRocks.instanceColor) landRocks.instanceColor.needsUpdate = true;
-  landRocks.computeBoundingSphere();
 
-  northRocks.count = nrIdx;
-  northRocks.instanceMatrix.needsUpdate = true;
-  if (northRocks.instanceColor) northRocks.instanceColor.needsUpdate = true;
-  northRocks.computeBoundingSphere();
+  const buildRockInstancedMesh = (
+    name: string,
+    matrices: THREE.Matrix4[],
+    cols: THREE.Color[],
+    target: THREE.Group
+  ) => {
+    if (matrices.length === 0) return;
+    const im = new THREE.InstancedMesh(rockGeo, rockMat, matrices.length);
+    im.name = name;
+    im.castShadow = false;
+    im.receiveShadow = false;
+    matrices.forEach((m, idx) => {
+      im.setMatrixAt(idx, m);
+      im.setColorAt(idx, cols[idx]);
+    });
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    target.add(im);
+  };
 
-  landPropsGroup.add(landRocks);
-  northSectorGroup.add(northRocks);
+  buildRockInstancedMesh('HillsideOutcropRocks_S', rockMatricesSouth, rockColorsSouth, kampalaPropsGroup);
+  buildRockInstancedMesh('HillsideOutcropRocks_N', rockMatricesNorth, rockColorsNorth, kampalaNorthGroup);
 
-  // 3. Visited Neighboring Homestead Compounds (clean yards connected by murram road network)
+  // 3. Visited Neighboring Homestead Compounds (clean yards connected by Kampala murram road network)
   const housePlinthGeo = new THREE.BoxGeometry(4.8, 0.36, 3.8);
   const houseBodyGeo = new THREE.BoxGeometry(4.4, 2.35, 3.4);
   const houseRoofGeo = new THREE.ConeGeometry(3.5, 1.38, 4);
@@ -942,7 +1052,6 @@ export function buildDistantWorldSurroundings(options: {
       house.add(w);
     }
 
-    // Front veranda wooden bench & yellow jerrycan
     const bench = new THREE.Mesh(benchSeatGeo, doorMat);
     bench.position.set(-1.15, 0.4, 2.35);
     house.add(bench);
@@ -959,12 +1068,11 @@ export function buildDistantWorldSurroundings(options: {
     house.position.set(h.x, groundHeightAt(h.x, h.z) - 0.04, h.z);
     house.rotation.y = h.rotY;
     if (h.z < -10) {
-      northSectorGroup.add(house);
+      kampalaNorthGroup.add(house);
     } else {
-      landPropsGroup.add(house);
+      kampalaPropsGroup.add(house);
     }
 
-    // Plant 2 shade oaks safely OUTSIDE the clean compound perimeter & clear of murram roads
     for (let t = 0; t < 2; t++) {
       const ang = h.rotY + Math.PI * (0.72 + t * 0.56);
       const rad = h.cleanRadius + 2.8 + t * 1.4;
@@ -981,7 +1089,7 @@ export function buildDistantWorldSurroundings(options: {
     }
   }
 
-  // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (r = 55..138m)
+  // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (Kampala Hills r = 55..138m)
   const perimeterInstancedTrees: THREE.InstancedMesh[] = [];
   const treeProtos = getProceduralOakTreePrototypes(options.maxAnisotropy);
   const southByChunk = new Map<string, { varIdx: number; mats: THREE.Matrix4[] }>();
@@ -1037,7 +1145,7 @@ export function buildDistantWorldSurroundings(options: {
       im.computeBoundingSphere();
       im.castShadow = false;
       im.receiveShadow = false;
-      landPropsGroup.add(im);
+      kampalaPropsGroup.add(im);
       perimeterInstancedTrees.push(im);
     }
   }
@@ -1052,7 +1160,7 @@ export function buildDistantWorldSurroundings(options: {
       im.computeBoundingSphere();
       im.castShadow = false;
       im.receiveShadow = false;
-      northSectorGroup.add(im);
+      kampalaNorthGroup.add(im);
       perimeterInstancedTrees.push(im);
     }
   }
@@ -1061,12 +1169,42 @@ export function buildDistantWorldSurroundings(options: {
 
   const setPlace = (place: WorldPlaceId) => {
     activePlace = place;
+    const isKampala = place === 'kampala_compound';
     const isLake = place === 'entebbe_lakeside';
-    const isSchool = place === 'primary_schoolyard';
-    northSectorGroup.visible = !isLake && !isSchool;
+    const isNdere = place === 'ndere_festival';
+
+    // Kampala village houses, hillside rocks & murram-road perimeter trees only appear on Kampala's matching terrain
+    kampalaPropsGroup.visible = isKampala;
+    kampalaNorthGroup.visible = isKampala;
+
+    // Distant Lake Victoria islands & curved landward coastal headlands only appear at Entebbe Lakeside
     islandGroup.visible = isLake;
-    landPropsGroup.visible = !isLake && !isSchool;
-    mountainRingGroup.visible = !isLake && !isSchool;
+    coastalHeadlandGroup.visible = isLake;
+
+    // Layered Wakiso / Kampala valley & distant misty ridges surround all inland courtyards (Kampala, Schoolyard, Trading, Ndere)
+    southRidgeGroup.visible = !isLake;
+    northRidgeGroup.visible = !isLake;
+    outerMistRidgeGroup.visible = !isLake;
+
+    for (const mat of ridgeMaterials) {
+      if (isNdere) {
+        mat.color.set('#1e2944');
+        mat.emissive.set('#0e1529');
+        mat.emissiveIntensity = 0.52;
+      } else if (place === 'primary_schoolyard') {
+        mat.color.set('#edf4e6');
+        mat.emissive.set('#000000');
+        mat.emissiveIntensity = 0;
+      } else if (place === 'trading_centre') {
+        mat.color.set('#f5eadc');
+        mat.emissive.set('#000000');
+        mat.emissiveIntensity = 0;
+      } else {
+        mat.color.set('#ffffff');
+        mat.emissive.set('#000000');
+        mat.emissiveIntensity = 0;
+      }
+    }
   };
 
   setPlace(activePlace);
