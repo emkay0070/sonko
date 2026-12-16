@@ -36,7 +36,7 @@ export function AdvancedToolsModal({
       role="dialog"
       aria-modal="true"
       aria-label="Courtyard Camera Framing"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72"
     >
       <div className={`w-full max-w-lg ${UI_SURFACE.modal} border ${UI_BORDER.modal} rounded-2xl p-6 shadow-2xl flex flex-col gap-5 text-left`}>
         {/* Header */}

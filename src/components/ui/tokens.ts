@@ -23,10 +23,10 @@ export const SONKO_THEME = {
 } as const;
 
 export const UI_SURFACE = {
-  /** Lightweight, game-native floating header and navigation dock */
-  lobbyNav: 'bg-[#18251F]/80 backdrop-blur-md border border-[#F5ECDD]/12 shadow-lg shadow-black/25',
+  /** Lightweight, game-native floating header and navigation dock (no backdrop-blur over WebGL) */
+  lobbyNav: 'bg-[#18251F]/92 border border-[#F5ECDD]/14 shadow-lg shadow-black/30',
   /** Compact utility pill */
-  utilityPill: 'bg-[#18251F]/75 hover:bg-[#18251F]/95 border border-[#F5ECDD]/14 transition-all',
+  utilityPill: 'bg-[#18251F]/85 hover:bg-[#18251F]/95 border border-[#F5ECDD]/14 transition-all',
   /** Recessed wells, inputs, progress tracks, segmented control tracks */
   recessed: 'bg-black/45',
   /** Recessed subtle card */
@@ -39,7 +39,7 @@ export const UI_SURFACE = {
   selected:
     'bg-gradient-to-br from-[#EFB342]/18 via-[#EFB342]/8 to-white/[0.04] shadow-[0_0_24px_-8px_rgba(239,179,66,0.35)]',
   /** Top navigation bar & overlay header shell */
-  bar: 'bg-[#18251F]/90 border-b border-[#F5ECDD]/10 shadow-lg',
+  bar: 'bg-[#18251F]/92 border-b border-[#F5ECDD]/10 shadow-lg',
   /** Docked side drawer shell */
   drawer: 'bg-[#18251F]/96 border-l border-[#F5ECDD]/12 shadow-2xl',
   /** Modal dialog shell */
@@ -48,8 +48,8 @@ export const UI_SURFACE = {
   modalHeader: 'bg-black/35 border-b border-[#F5ECDD]/10',
   /** Completed emerald/sage card tint */
   completed: 'bg-emerald-950/55',
-  /** Active gameplay floating capsule */
-  hudGlass: 'bg-[#18251F]/85 border border-[#F5ECDD]/12 shadow-md backdrop-blur-md',
+  /** Active gameplay floating capsule (no backdrop-blur over WebGL) */
+  hudGlass: 'bg-[#18251F]/92 border border-[#F5ECDD]/14 shadow-md',
 } as const;
 
 export const UI_BORDER = {

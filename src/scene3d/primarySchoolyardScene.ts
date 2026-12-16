@@ -617,7 +617,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const pitchRough = pitchTex.roughnessMap;
 
   const yardSize = 96;
-  const yardSegs = 96;
+  const yardSegs = 76;
   const groundGeo = trackGeo(new THREE.PlaneGeometry(yardSize, yardSize, yardSegs, yardSegs));
   groundGeo.rotateX(-Math.PI / 2);
 
@@ -697,7 +697,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     shader.uniforms.uWeatherWetness = weatherWetnessUniform;
     shader.uniforms.uPitchAlbedo = { value: pitchAlbedo };
     shader.uniforms.uPitchNormal = { value: pitchNormal };
-    shader.uniforms.uPitchRough = { value: pitchRough };
 
     shader.vertexShader =
       `varying vec3 vSchoolWorldPos;\n` +
@@ -713,51 +712,47 @@ export function buildPrimarySchoolyardEnvironment(options: {
       `varying vec3 vSchoolWorldPos;
       uniform float uWeatherWetness;
       uniform sampler2D uPitchAlbedo;
-      uniform sampler2D uPitchNormal;
-      uniform sampler2D uPitchRough;\n` +
+      uniform sampler2D uPitchNormal;\n` +
       GROUND_FBM_GLSL +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          // World-space multi-octave FBM breakup eliminates periodic diagonal striping
-          float n1 = sFbm3(vSchoolWorldPos.xz * 0.14 + vec2(1.9, -3.2));
-          float n2 = sNoise2D(vSchoolWorldPos.xz * 0.56 - vec2(2.7, 4.1));
-          float n3 = sNoise2D(vSchoolWorldPos.xz * 1.15 + vec2(5.1, 1.3));
+          // World-space multi-octave FBM breakup computed once per fragment
+          float _sFbm = sFbm3(vSchoolWorldPos.xz * 0.14 + vec2(1.9, -3.2));
+          float _sDet = sNoise2D(vSchoolWorldPos.xz * 0.56 - vec2(2.7, 4.1));
 
           // Sunlit warm dusty ochre-laterite school murram palette
           vec3 dustySchoolOchre = vec3(1.16, 1.12, 1.06);
           vec3 dampIronClay = vec3(0.88, 0.82, 0.78);
-          diffuseColor.rgb *= mix(dustySchoolOchre, dampIronClay, (n1 * 0.64 + n2 * 0.36) * 0.52);
+          diffuseColor.rgb *= mix(dustySchoolOchre, dampIronClay, (_sFbm * 0.64 + _sDet * 0.36) * 0.52);
 
           // Organic transition from red-murram assembly square into savannah football pitch (z < -13.5) and outer grounds (|x| > 9.5)
-          float warp = (n1 - 0.5) * 2.6 + (n2 - 0.5) * 1.3 + (n3 - 0.5) * 0.6;
+          float warp = (_sFbm - 0.5) * 2.6 + (_sDet - 0.5) * 1.4;
           float pitchRear = smoothstep(-13.4, -17.2, vSchoolWorldPos.z + warp * 0.9);
           float outerSide = smoothstep(9.2, 13.4, abs(vSchoolWorldPos.x) + warp * 0.75);
           float outerFront = smoothstep(8.2, 12.6, vSchoolWorldPos.z + warp * 0.8);
-          float grassMask = clamp(max(pitchRear, max(outerSide, outerFront)), 0.0, 1.0);
+          float _sGrassMask = clamp(max(pitchRear, max(outerSide, outerFront)), 0.0, 1.0);
 
           // Worn dusty murram goal-mouth path cutting down center of football pitch toward goalposts
-          float goalPath = exp(-pow((vSchoolWorldPos.x - 0.35) / (2.2 + n2 * 1.1), 2.0)) *
+          float goalPath = exp(-pow((vSchoolWorldPos.x - 0.35) / (2.2 + _sDet * 1.1), 2.0)) *
                            smoothstep(-46.0, -14.0, vSchoolWorldPos.z);
-          grassMask *= (1.0 - goalPath * 0.52);
+          _sGrassMask *= (1.0 - goalPath * 0.52);
 
-          vec2 pUv = vSchoolWorldPos.xz * 0.28;
-          vec3 grassTexNear = texture2D(uPitchAlbedo, pUv).rgb;
-          vec3 grassTexFar = texture2D(uPitchAlbedo, vSchoolWorldPos.xz * 0.095 + vec2(0.41, 0.23)).rgb;
-          vec3 grassTex = mix(grassTexNear, grassTexFar, 0.44);
-          // Mild sun-bleached dry grass variation
-          grassTex *= mix(vec3(0.86, 0.91, 0.80), vec3(1.12, 1.06, 0.92), n2 * 0.55 + n1 * 0.45);
-          diffuseColor.rgb = mix(diffuseColor.rgb, grassTex, grassMask * 0.94);
+          if (_sGrassMask > 0.01) {
+            vec3 grassTex = texture2D(uPitchAlbedo, vSchoolWorldPos.xz * 0.28).rgb;
+            grassTex *= mix(vec3(0.86, 0.91, 0.80), vec3(1.12, 1.06, 0.92), _sDet * 0.55 + _sFbm * 0.45);
+            diffuseColor.rgb = mix(diffuseColor.rgb, grassTex, _sGrassMask * 0.94);
 
-          // Distant Wakiso hillside greenery beyond radius 42m
-          float hillDist = smoothstep(38.0, 62.0, length(vSchoolWorldPos.xz - vec2(0.0, -14.0)));
-          vec3 hillSage = grassTex * vec3(0.76, 0.88, 0.68);
-          diffuseColor.rgb = mix(diffuseColor.rgb, hillSage, hillDist * 0.48);
+            // Distant Wakiso hillside greenery beyond radius 42m
+            float hillDist = smoothstep(38.0, 62.0, length(vSchoolWorldPos.xz - vec2(0.0, -14.0)));
+            vec3 hillSage = grassTex * vec3(0.76, 0.88, 0.68);
+            diffuseColor.rgb = mix(diffuseColor.rgb, hillSage, hillDist * 0.48);
+          }
 
           // Dynamic rain/dew surface darkening
-          float wetPatch = smoothstep(0.28, 0.82, n2 * 0.52 + n1 * 0.48);
+          float wetPatch = smoothstep(0.28, 0.82, _sDet * 0.52 + _sFbm * 0.48);
           diffuseColor.rgb *= mix(1.0, 0.64, uWeatherWetness * mix(0.5, 1.0, wetPatch));
           `
         )
@@ -765,31 +760,23 @@ export function buildPrimarySchoolyardEnvironment(options: {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
-          float n1N = sFbm3(vSchoolWorldPos.xz * 0.14 + vec2(1.9, -3.2));
-          float n2N = sNoise2D(vSchoolWorldPos.xz * 0.56 - vec2(2.7, 4.1));
-          float warpN = (n1N - 0.5) * 2.6 + (n2N - 0.5) * 1.3;
-          float pitchMaskN = clamp(max(smoothstep(-13.4, -17.2, vSchoolWorldPos.z + warpN * 0.9),
-                                       max(smoothstep(9.2, 13.4, abs(vSchoolWorldPos.x) + warpN * 0.75),
-                                           smoothstep(8.2, 12.6, vSchoolWorldPos.z + warpN * 0.8))), 0.0, 1.0);
-          vec3 pN = texture2D(uPitchNormal, vSchoolWorldPos.xz * 0.28).xyz * 2.0 - 1.0;
-          normal = normalize(mix(normal, normalize(normal + vec3(pN.x, 0.0, pN.y) * 0.55), pitchMaskN));
+          if (_sGrassMask > 0.02) {
+            vec3 pN = texture2D(uPitchNormal, vSchoolWorldPos.xz * 0.28).xyz * 2.0 - 1.0;
+            normal = normalize(mix(normal, normalize(normal + vec3(pN.x, 0.0, pN.y) * 0.55), _sGrassMask));
+          }
           `
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float n1R = sFbm3(vSchoolWorldPos.xz * 0.14 + vec2(1.9, -3.2));
-          float n2R = sNoise2D(vSchoolWorldPos.xz * 0.56 - vec2(2.7, 4.1));
-          float pRough = texture2D(uPitchRough, vSchoolWorldPos.xz * 0.28).g;
-          float pMaskR = smoothstep(-13.4, -17.2, vSchoolWorldPos.z + (n1R - 0.5) * 2.4);
-          roughnessFactor = mix(roughnessFactor, pRough, pMaskR);
-          float wetSpot = smoothstep(0.35, 0.85, n1R * 0.5 + n2R * 0.5);
+          roughnessFactor = mix(roughnessFactor, 0.85, _sGrassMask);
+          float wetSpot = smoothstep(0.35, 0.85, _sFbm * 0.5 + _sDet * 0.5);
           roughnessFactor = mix(roughnessFactor, min(roughnessFactor, mix(0.46, 0.16, wetSpot)), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'sonko-ug-schoolyard-terrain-v2-fbm';
+  groundMat.customProgramCacheKey = () => 'sonko-ug-schoolyard-terrain-v3-opt';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'SchoolyardMurramAndPitchGround';
@@ -802,8 +789,8 @@ export function buildPrimarySchoolyardEnvironment(options: {
     name: 'SchoolyardWakisoHillsSkirt',
     bounds: { minX: -48, maxX: 48, minZ: -64, maxZ: 32, centerX: 0, centerZ: -16 },
     outerRadius: 192,
-    angularSegments: 144,
-    radialRings: 26,
+    angularSegments: 88,
+    radialRings: 16,
     heightAt: schoolyardHeightAt,
     normalAt: schoolyardNormalAt,
     vegBlendAt: () => 0.95,
@@ -2171,10 +2158,10 @@ export function buildPrimarySchoolyardEnvironment(options: {
         maxX: -9.8,
         minZ: -38,
         maxZ: 18,
-        count: 1500,
+        count: 1050,
         variantWeights: [0.16, 0.34, 0.28, 0.12, 0.04, 0.0, 0.06],
-        minScale: 0.92,
-        maxScale: 1.48,
+        minScale: 0.98,
+        maxScale: 1.56,
         drynessBias: 0.28,
       },
       {
@@ -2182,10 +2169,10 @@ export function buildPrimarySchoolyardEnvironment(options: {
         maxX: 28,
         minZ: -38,
         maxZ: 18,
-        count: 1500,
+        count: 1050,
         variantWeights: [0.16, 0.34, 0.28, 0.12, 0.04, 0.0, 0.06],
-        minScale: 0.92,
-        maxScale: 1.48,
+        minScale: 0.98,
+        maxScale: 1.56,
         drynessBias: 0.28,
       },
       {
@@ -2193,10 +2180,10 @@ export function buildPrimarySchoolyardEnvironment(options: {
         maxX: 14,
         minZ: -46,
         maxZ: -15.5,
-        count: 1200,
+        count: 850,
         variantWeights: [0.24, 0.42, 0.22, 0.06, 0.02, 0.0, 0.04],
-        minScale: 0.72,
-        maxScale: 1.18,
+        minScale: 0.78,
+        maxScale: 1.24,
         drynessBias: 0.24,
       },
     ],

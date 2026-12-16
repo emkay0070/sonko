@@ -2645,7 +2645,7 @@ export function SonkoGameExperience() {
           role="dialog"
           aria-modal="true"
           aria-label="Game Paused"
-          className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-black/72 p-4"
         >
           <div className={`w-full max-w-sm ${UI_SURFACE.modal} border ${UI_BORDER.modal} rounded-2xl p-6 flex flex-col gap-5`}>
             <div>

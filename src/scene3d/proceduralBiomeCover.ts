@@ -298,29 +298,20 @@ function buildGrassClumpGeometry(variant: GrassVariantKey, isFarLod = false): TH
   const cPlumeTip = new THREE.Color('#cbb66a');
 
   const bladeCount = isFarLod
-    ? 5
+    ? 4
     : variant === 'microCreep'
-      ? 8
+      ? 6
       : variant === 'shortLawn'
-        ? 8
-        : variant === 'meadow'
-          ? 7
-          : variant === 'woodland'
-            ? 7
-            : variant === 'elephantGrass'
-              ? 6
-              : variant === 'broadleafWeed'
-                ? 6
-                : 8;
-  const colsPerRow =
-    isFarLod ||
-    variant === 'microCreep' ||
-    variant === 'shortLawn' ||
-    variant === 'elephantGrass' ||
-    variant === 'broadleafWeed'
-      ? 2
-      : 3;
-  const bladeSegments = isFarLod ? 2 : variant === 'microCreep' || variant === 'shortLawn' ? 2 : 3;
+        ? 6
+        : variant === 'elephantGrass' || variant === 'broadleafWeed'
+          ? 5
+          : 5;
+  const colsPerRow = 2;
+  const bladeSegments = isFarLod
+    ? 1
+    : variant === 'microCreep' || variant === 'shortLawn'
+      ? 1
+      : 2;
 
   for (let i = 0; i < bladeCount; i++) {
     const yaw = (i / bladeCount) * Math.PI * 2 + (rng() - 0.5) * 0.48;
@@ -368,7 +359,7 @@ function buildGrassClumpGeometry(variant: GrassVariantKey, isFarLod = false): TH
                 ? 0.052 + rng() * 0.022
                 : variant === 'broadleafWeed'
                   ? 0.048 + rng() * 0.026
-                  : 0.034 + rng() * 0.02) * (isFarLod ? 1.36 : 1.15);
+                  : 0.034 + rng() * 0.02) * (isFarLod ? 1.52 : 1.24);
     const bend =
       variant === 'microCreep'
         ? height * (0.2 + rng() * 0.2)
@@ -397,19 +388,19 @@ function buildGrassClumpGeometry(variant: GrassVariantKey, isFarLod = false): TH
   }
 
   if (variant === 'tallSavanna') {
-    const plumeCount = isFarLod ? 2 : 3;
+    const plumeCount = isFarLod ? 1 : 2;
     for (let p = 0; p < plumeCount; p++) {
       const pyaw = rng() * Math.PI * 2;
       blades.push(
         buildSingleGrassBlade(
           0.84 + rng() * 0.38,
-          isFarLod ? 0.022 : 0.017,
+          isFarLod ? 0.026 : 0.02,
           0.26 + rng() * 0.14,
           pyaw,
           Math.cos(pyaw) * 0.028,
           Math.sin(pyaw) * 0.028,
           0.035,
-          isFarLod ? 2 : 4,
+          isFarLod ? 1 : 3,
           cRoot,
           cMid,
           cPlumeTip,
@@ -475,6 +466,9 @@ function createGrassFieldMaterial(
           transformed *= _gFade;
           vGrassWorldXZ = _gRootWorld.xz;
           #include <project_vertex>
+          if (_gFade <= 0.002) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          }
           `
         );
 
@@ -520,11 +514,11 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
   const rng = mulberry32(config.seed ?? 7391);
   const receiveShadow = config.receiveShadow ?? true;
   const fadeStartM = config.isSoftwareGl
-    ? Math.min(config.fadeStartM ?? 34, 30)
-    : (config.fadeStartM ?? 46);
+    ? Math.min(config.fadeStartM ?? 28, 28)
+    : (config.fadeStartM ?? 38);
   const fadeEndM = config.isSoftwareGl
-    ? Math.min(config.fadeEndM ?? 48, 46)
-    : (config.fadeEndM ?? 72);
+    ? Math.min(config.fadeEndM ?? 44, 44)
+    : (config.fadeEndM ?? 60);
   const sampleHeight = config.heightAt ?? groundHeightAt;
   const sampleNormal =
     config.normalAt ??
@@ -815,7 +809,7 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
       }
 
       const rSq = it.x * it.x + it.z * it.z;
-      const tier: GrassTier = rSq < 24 * 24 ? 'near' : rSq < 45 * 45 ? 'mid' : 'far';
+      const tier: GrassTier = rSq < 18 * 18 ? 'near' : rSq < 36 * 36 ? 'mid' : 'far';
       const nSectors = SECTOR_COUNT_BY_TIER[tier];
       const angNorm = (Math.atan2(it.z, it.x) + Math.PI) / (Math.PI * 2);
       const sector = Math.min(nSectors - 1, Math.max(0, Math.floor(angNorm * nSectors)));

@@ -253,7 +253,7 @@ export function SocialExperienceView({
             aria-label="My Courtyard Identity"
             className="px-4 sm:px-8 lg:px-12 flex items-end justify-start min-h-0"
           >
-            <div className="pointer-events-auto w-full max-w-[440px] rounded-2xl bg-[#121D18]/86 backdrop-blur-md border border-[#F5ECDD]/14 p-4 sm:p-5 [@media(max-height:540px)]:p-3 shadow-2xl flex flex-col gap-3.5 [@media(max-height:540px)]:gap-2.5">
+            <div className="pointer-events-auto w-full max-w-[440px] rounded-2xl bg-[#121D18]/94 border border-[#F5ECDD]/14 p-4 sm:p-5 [@media(max-height:540px)]:p-3 shadow-2xl flex flex-col gap-3.5 [@media(max-height:540px)]:gap-2.5">
               {/* Name & Title Header */}
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -407,7 +407,7 @@ export function SocialExperienceView({
 
             <div className="pointer-events-auto grid grid-cols-1 lg:grid-cols-12 gap-3 [@media(max-height:540px)]:gap-2">
               {/* Online 1v1 Courtyard Room Entry */}
-              <div className="lg:col-span-7 rounded-2xl bg-[#121D18]/88 backdrop-blur-md border border-[#F5ECDD]/14 p-4 sm:p-5 [@media(max-height:540px)]:p-3 shadow-2xl flex flex-col justify-between gap-3">
+              <div className="lg:col-span-7 rounded-2xl bg-[#121D18]/94 border border-[#F5ECDD]/14 p-4 sm:p-5 [@media(max-height:540px)]:p-3 shadow-2xl flex flex-col justify-between gap-3">
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-display font-bold text-[#F5ECDD]">
@@ -474,7 +474,7 @@ export function SocialExperienceView({
               </div>
 
               {/* Same-Device Local Multiplayer */}
-              <div className="lg:col-span-5 rounded-2xl bg-[#121D18]/88 backdrop-blur-md border border-[#F5ECDD]/14 p-4 sm:p-5 [@media(max-height:540px)]:p-3 shadow-2xl flex flex-col justify-between gap-3">
+              <div className="lg:col-span-5 rounded-2xl bg-[#121D18]/94 border border-[#F5ECDD]/14 p-4 sm:p-5 [@media(max-height:540px)]:p-3 shadow-2xl flex flex-col justify-between gap-3">
                 <div>
                   <span className="inline-flex items-center gap-1.5 text-xs font-display font-bold text-[#F5ECDD]">
                     <Users className="w-4 h-4 text-[#EFB342]" aria-hidden="true" />
@@ -531,7 +531,7 @@ export function SocialExperienceView({
           >
             {/* Live Companion Speech Banner (always legible even when 3D bubbles or audio are off) */}
             {selectedBubble && (
-              <div className="pointer-events-auto max-w-xl rounded-xl bg-[#121D18]/90 backdrop-blur-md border border-[#EFB342]/45 px-4 py-2.5 shadow-xl">
+              <div className="pointer-events-auto max-w-xl rounded-xl bg-[#121D18]/94 border border-[#EFB342]/45 px-4 py-2.5 shadow-xl">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#EFB342]">
                   {activeCompanionSpec.name}
                 </div>
@@ -542,7 +542,7 @@ export function SocialExperienceView({
             )}
 
             {/* Cast Selector + Companion Interaction Deck */}
-            <div className="pointer-events-auto w-full rounded-2xl bg-[#121D18]/86 backdrop-blur-md border border-[#F5ECDD]/14 p-3.5 sm:p-4 [@media(max-height:540px)]:p-2.5 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="pointer-events-auto w-full rounded-2xl bg-[#121D18]/94 border border-[#F5ECDD]/14 p-3.5 sm:p-4 [@media(max-height:540px)]:p-2.5 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               {/* Cast Selector */}
               <div className="flex flex-col gap-2 min-w-0">
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">

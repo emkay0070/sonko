@@ -115,7 +115,7 @@ export function LobbyTopBar({
         {/* Center: Main Destinations (Home, Play, Compete, World, Social) - Lightweight, Minimal */}
         <nav
           aria-label="Lobby Destinations"
-          className="hidden md:flex pointer-events-auto items-center gap-1 lg:gap-2 px-3 py-1 rounded-xl bg-[#18251F]/70 border border-[#F5ECDD]/10 backdrop-blur-md shadow-sm"
+          className="hidden md:flex pointer-events-auto items-center gap-1 lg:gap-2 px-3 py-1 rounded-xl bg-[#18251F]/92 border border-[#F5ECDD]/12 shadow-sm"
         >
           {LOBBY_TABS.map(({ id, label, Icon }) => {
             const active = !titlePeekMode && activeTab === id;

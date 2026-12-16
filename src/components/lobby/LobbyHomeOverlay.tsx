@@ -167,7 +167,7 @@ export function LobbyHomeOverlay({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 [@media(max-height:540px)]:gap-2 mt-auto">
           
           {/* Compact Mobile Portrait Quest + Tour Strip (< md, hidden in short landscape) */}
-          <div className="pointer-events-auto md:hidden [@media(max-height:540px)]:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#18251F]/75 border border-[#F5ECDD]/10 backdrop-blur-md">
+          <div className="pointer-events-auto md:hidden [@media(max-height:540px)]:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#18251F]/92 border border-[#F5ECDD]/12">
             <button
               type="button"
               onClick={() => onNavigateTab('PLAY')}
@@ -194,7 +194,7 @@ export function LobbyHomeOverlay({
           {/* Action Hub: Play Match as Single Dominant Primary Action */}
           <div className="pointer-events-auto w-full md:w-[360px] [@media(max-height:540px)]:w-[300px] flex flex-col gap-2.5 [@media(max-height:540px)]:gap-1.5">
             {/* Clean Segmented Mode Selector */}
-            <div className="p-1 rounded-xl bg-[#18251F]/80 border border-[#F5ECDD]/10 backdrop-blur-md grid grid-cols-4 gap-1">
+            <div className="p-1 rounded-xl bg-[#18251F]/92 border border-[#F5ECDD]/12 grid grid-cols-4 gap-1">
               {QUICK_MODE_CHOICES.map((m) => {
                 const active = effectiveMode === m.id;
                 return (
@@ -263,7 +263,7 @@ export function LobbyHomeOverlay({
           {/* Simplified Daily Mission & Uganda Tour Status (Quiet, non-intrusive; compact in landscape) */}
           <div className="pointer-events-auto hidden md:flex flex-col gap-2 w-[300px] [@media(max-height:540px)]:w-[240px]">
             {/* Daily Mission Strip */}
-            <div className="[@media(max-height:540px)]:hidden p-3 rounded-xl bg-[#18251F]/75 border border-[#F5ECDD]/10 backdrop-blur-md flex flex-col gap-1.5">
+            <div className="[@media(max-height:540px)]:hidden p-3 rounded-xl bg-[#18251F]/92 border border-[#F5ECDD]/12 flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-1.5 font-semibold text-[#F5ECDD]">
                   {dailyMission.completed ? (
@@ -315,7 +315,7 @@ export function LobbyHomeOverlay({
             <button
               type="button"
               onClick={onOpenTour}
-              className="px-3 py-2 rounded-xl bg-[#18251F]/75 hover:bg-[#18251F] border border-[#F5ECDD]/10 backdrop-blur-md flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+              className="px-3 py-2 rounded-xl bg-[#18251F]/92 hover:bg-[#18251F] border border-[#F5ECDD]/12 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <Compass className="w-3.5 h-3.5 text-[#B96D47] shrink-0" aria-hidden="true" />

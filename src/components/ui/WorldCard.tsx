@@ -143,11 +143,11 @@ export function WorldCard({
             <div className="absolute inset-0 bg-gradient-to-t from-[#0E0B0A] via-black/30 to-black/15" />
 
             <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-              <span className={`px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/15 text-[10px] ${UI_TEXT.monoNum} font-semibold text-[#FAF3E8]`}>
+              <span className={`px-2 py-0.5 rounded-md bg-black/80 border border-white/15 text-[10px] ${UI_TEXT.monoNum} font-semibold text-[#FAF3E8]`}>
                 {stopNumber !== undefined ? `STOP ${stopNumber}` : region}
               </span>
               {multiplier !== undefined && (
-                <span className={`px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-amber-400/35 ${UI_TEXT.monoNum} text-[11px] font-bold text-amber-300`}>
+                <span className={`px-2 py-0.5 rounded-md bg-black/80 border border-amber-400/35 ${UI_TEXT.monoNum} text-[11px] font-bold text-amber-300`}>
                   {multiplier.toFixed(2).replace(/\.00$/, '.0')}x Cowries
                 </span>
               )}
@@ -238,7 +238,7 @@ export function WorldCard({
         {/* Top Corner Status */}
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
           {wins > 0 && (
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-emerald-400/35 text-[10px] ${UI_TEXT.monoNum} font-semibold text-emerald-300`}>
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/80 border border-emerald-400/35 text-[10px] ${UI_TEXT.monoNum} font-semibold text-emerald-300`}>
               <Trophy className="w-2.5 h-2.5" aria-hidden="true" />
               <span>{wins}W</span>
             </span>

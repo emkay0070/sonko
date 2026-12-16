@@ -28,7 +28,7 @@ export function SonkoGameHeader({
 }: SonkoGameHeaderProps) {
   return (
     <header className="pointer-events-auto relative z-40 w-full px-3 sm:px-6 lg:px-10 pt-4">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#1E0E08]/95 via-[#2A140D]/95 to-[#1E0E08]/95 border border-amber-400/40 shadow-[0_10px_35px_-10px_rgba(245,158,11,0.35)] backdrop-blur-xl px-4 sm:px-6 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#1E0E08] via-[#2A140D] to-[#1E0E08] border border-amber-400/40 shadow-[0_10px_35px_-10px_rgba(245,158,11,0.35)] px-4 sm:px-6 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         
         {/* Subtle background glow motif */}
         <div 

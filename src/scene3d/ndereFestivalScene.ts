@@ -583,7 +583,6 @@ export function buildNdereFestivalEnvironment(options: {
     shader.uniforms.uEmberPulse = emberPulseUniform;
     shader.uniforms.uGrassAlbedo = { value: options.textures.grassAlbedo };
     shader.uniforms.uGrassNormal = { value: options.textures.grassNormal };
-    shader.uniforms.uGrassRoughness = { value: options.textures.grassRoughness };
     shader.vertexShader =
       `varying vec3 vNdereWorldPos;\n` +
       shader.vertexShader.replace(
@@ -600,7 +599,6 @@ export function buildNdereFestivalEnvironment(options: {
       uniform float uEmberPulse;
       uniform sampler2D uGrassAlbedo;
       uniform sampler2D uGrassNormal;
-      uniform sampler2D uGrassRoughness;
       ` +
       GROUND_FBM_GLSL +
       `
@@ -620,15 +618,16 @@ export function buildNdereFestivalEnvironment(options: {
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          float n1 = sFbm3(vNdereWorldPos.xz * 0.16 + vec2(2.6, -3.4));
-          float n2 = sNoise2D(vNdereWorldPos.xz * 0.62 - vec2(4.1, 1.5));
-          diffuseColor.rgb *= mix(vec3(0.88, 0.84, 0.82), vec3(1.06, 1.02, 0.97), n1 * 0.65 + n2 * 0.35);
+          float _nFbm = sFbm3(vNdereWorldPos.xz * 0.16 + vec2(2.6, -3.4));
+          float _nDet = sNoise2D(vNdereWorldPos.xz * 0.62 - vec2(4.1, 1.5));
+          diffuseColor.rgb *= mix(vec3(0.88, 0.84, 0.82), vec3(1.06, 1.02, 0.97), _nFbm * 0.65 + _nDet * 0.35);
 
-          float nGrassMask = ndereGrassMaskAt(vNdereWorldPos, (n1 - 0.5) * 2.1 + (n2 - 0.5) * 1.1);
-          vec3 ngNear = texture2D(uGrassAlbedo, vNdereWorldPos.xz * 0.35).rgb;
-          vec3 ngFar = texture2D(uGrassAlbedo, vNdereWorldPos.xz * 0.1 + vec2(0.19, 0.61)).rgb;
-          vec3 ngTurf = mix(ngNear, ngFar, 0.42) * mix(vec3(0.78, 0.86, 0.74), vec3(1.04, 1.0, 0.88), n1);
-          diffuseColor.rgb = mix(diffuseColor.rgb, ngTurf, nGrassMask * 0.94);
+          float _nGrassMask = ndereGrassMaskAt(vNdereWorldPos, (_nFbm - 0.5) * 2.1 + (_nDet - 0.5) * 1.1);
+          if (_nGrassMask > 0.01) {
+            vec3 ngTurf = texture2D(uGrassAlbedo, vNdereWorldPos.xz * 0.33).rgb *
+              mix(vec3(0.78, 0.86, 0.74), vec3(1.04, 1.0, 0.88), _nFbm);
+            diffuseColor.rgb = mix(diffuseColor.rgb, ngTurf, _nGrassMask * 0.94);
+          }
 
           // Warm amber lantern pools along court edges + rear campfire pool
           float lp1 = exp(-dot(vNdereWorldPos.xz - vec2(-3.25, -3.5), vNdereWorldPos.xz - vec2(-3.25, -3.5)) * 0.16);
@@ -642,7 +641,7 @@ export function buildNdereFestivalEnvironment(options: {
           diffuseColor.rgb += vec3(0.28, 0.14, 0.04) * warmPools;
 
           // Rain dampness darkening
-          float dampMask = smoothstep(0.25, 0.85, n1 * 0.55 + n2 * 0.45);
+          float dampMask = smoothstep(0.25, 0.85, _nFbm * 0.55 + _nDet * 0.45);
           diffuseColor.rgb *= mix(1.0, 0.62, uWeatherWetness * mix(0.6, 1.0, dampMask));
           `
         )
@@ -650,27 +649,22 @@ export function buildNdereFestivalEnvironment(options: {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
-          float nn1 = sFbm3(vNdereWorldPos.xz * 0.16 + vec2(2.6, -3.4));
-          float nn2 = sNoise2D(vNdereWorldPos.xz * 0.62 - vec2(4.1, 1.5));
-          float nMaskN = ndereGrassMaskAt(vNdereWorldPos, (nn1 - 0.5) * 2.1 + (nn2 - 0.5) * 1.1);
-          vec3 ngN = texture2D(uGrassNormal, vNdereWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
-          normal = normalize(mix(normal, normalize(normal + vec3(ngN.x, 0.0, ngN.y) * 0.55), nMaskN));
+          if (_nGrassMask > 0.02) {
+            vec3 ngN = texture2D(uGrassNormal, vNdereWorldPos.xz * 0.33).xyz * 2.0 - 1.0;
+            normal = normalize(mix(normal, normalize(normal + vec3(ngN.x, 0.0, ngN.y) * 0.55), _nGrassMask));
+          }
           `
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float rW = sFbm3(vNdereWorldPos.xz * 0.16 + vec2(2.6, -3.4));
-          float rW2 = sNoise2D(vNdereWorldPos.xz * 0.62 - vec2(4.1, 1.5));
-          float nMaskR = ndereGrassMaskAt(vNdereWorldPos, (rW - 0.5) * 2.1 + (rW2 - 0.5) * 1.1);
-          float ngRough = texture2D(uGrassRoughness, vNdereWorldPos.xz * 0.35).g;
-          roughnessFactor = mix(roughnessFactor, ngRough, nMaskR);
-          roughnessFactor = mix(roughnessFactor, mix(0.45, 0.18, rW), uWeatherWetness);
+          roughnessFactor = mix(roughnessFactor, 0.86, _nGrassMask);
+          roughnessFactor = mix(roughnessFactor, mix(0.45, 0.18, _nFbm), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'ndere-festival-earth-grass-v3-fbm';
+  groundMat.customProgramCacheKey = () => 'ndere-festival-earth-grass-v4-opt';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'NdereFestivalGround';
@@ -683,8 +677,8 @@ export function buildNdereFestivalEnvironment(options: {
     name: 'NdereNocturnalHillsSkirt',
     bounds: { minX: -36, maxX: 36, minZ: -36, maxZ: 36, centerX: 0, centerZ: 0 },
     outerRadius: 190,
-    angularSegments: 144,
-    radialRings: 26,
+    angularSegments: 88,
+    radialRings: 16,
     heightAt: ndereGroundHeightAt,
     vegBlendAt: () => 0.94,
     dryEarthColor: '#48342b',
@@ -1458,8 +1452,8 @@ export function buildNdereFestivalEnvironment(options: {
     isSoftwareGl: options.isSoftwareGl,
     receiveShadow: false,
     heightAt: ndereGroundHeightAt,
-    fadeStartM: 34,
-    fadeEndM: 54,
+    fadeStartM: 30,
+    fadeEndM: 48,
     softwareDensityScale: 0.3,
     minTallGrassRadius: 14.5,
     customExclude: (x, z) => {
@@ -1477,10 +1471,10 @@ export function buildNdereFestivalEnvironment(options: {
         cz: 0,
         innerRadius: 9.8,
         outerRadius: 28.0,
-        count: 2600,
+        count: 1850,
         variantWeights: [0.16, 0.34, 0.28, 0.12, 0.04, 0.0, 0.06],
-        minScale: 0.92,
-        maxScale: 1.52,
+        minScale: 0.98,
+        maxScale: 1.6,
         drynessBias: 0.26,
       },
     ],

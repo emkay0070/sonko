@@ -805,7 +805,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   // =========================================================================
   const beachW = 200;
   const beachD = 144;
-  const beachGeo = new THREE.PlaneGeometry(beachW, beachD, 168, 136);
+  const beachGeo = new THREE.PlaneGeometry(beachW, beachD, 104, 80);
   beachGeo.rotateX(-Math.PI / 2);
   beachGeo.translate(0, 0, -6);
 
@@ -863,14 +863,13 @@ export function buildEntebbeLakesideEnvironment(options: {
     vertexColors: true,
   });
   const hasCoastalGrass = Boolean(
-    options.textures?.grassAlbedo && options.textures?.grassNormal && options.textures?.grassRoughness
+    options.textures?.grassAlbedo && options.textures?.grassNormal
   );
   sandMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWeatherWetness = weatherWetnessUniform;
     if (hasCoastalGrass && options.textures) {
       shader.uniforms.uGrassAlbedo = { value: options.textures.grassAlbedo };
       shader.uniforms.uGrassNormal = { value: options.textures.grassNormal };
-      shader.uniforms.uGrassRoughness = { value: options.textures.grassRoughness };
     }
     shader.vertexShader =
       `varying vec3 vSandWorldPos;\n` +
@@ -887,7 +886,7 @@ export function buildEntebbeLakesideEnvironment(options: {
       uniform float uWeatherWetness;
       ${
         hasCoastalGrass
-          ? 'uniform sampler2D uGrassAlbedo;\nuniform sampler2D uGrassNormal;\nuniform sampler2D uGrassRoughness;\n'
+          ? 'uniform sampler2D uGrassAlbedo;\nuniform sampler2D uGrassNormal;\n'
           : ''
       }
       ` +
@@ -901,8 +900,7 @@ export function buildEntebbeLakesideEnvironment(options: {
         return -6.5 + leftPen + rightCove + ripple;
       }
 
-      float coastalGrassMaskAt(vec3 wp, float noiseWarp) {
-        float shoreDist = wp.z - sandShoreZAt(wp.x);
+      float coastalGrassMaskAt(vec3 wp, float noiseWarp, float shoreDist) {
         float bermBand = smoothstep(5.4, 9.6, shoreDist + noiseWarp * 1.8);
         // Keep central beach promenade & hopscotch sand court completely free of grass
         float outCourtX = smoothstep(4.8, 7.8, abs(wp.x - 0.25) + noiseWarp * 0.9);
@@ -915,24 +913,26 @@ export function buildEntebbeLakesideEnvironment(options: {
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          float sb1 = sFbm3(vSandWorldPos.xz * 0.14 + vec2(1.7, -2.9));
-          float sb2 = sNoise2D(vSandWorldPos.xz * 0.55 - vec2(3.1, 4.4));
-          diffuseColor.rgb *= mix(0.91, 1.06, sb1 * 0.65 + sb2 * 0.35);
+          float _eFbm = sFbm3(vSandWorldPos.xz * 0.14 + vec2(1.7, -2.9));
+          float _eDet = sNoise2D(vSandWorldPos.xz * 0.55 - vec2(3.1, 4.4));
+          diffuseColor.rgb *= mix(0.91, 1.06, _eFbm * 0.65 + _eDet * 0.35);
 
-          float shoreDistS = vSandWorldPos.z - sandShoreZAt(vSandWorldPos.x);
-          float shoreWet = 1.0 - smoothstep(-0.08, 1.75, shoreDistS);
+          float _eShoreDist = vSandWorldPos.z - sandShoreZAt(vSandWorldPos.x);
+          float _eShoreWet = 1.0 - smoothstep(-0.08, 1.75, _eShoreDist);
+          float _eGrassMask = 0.0;
           ${
             hasCoastalGrass
               ? `
-          float cMask = coastalGrassMaskAt(vSandWorldPos, (sb1 - 0.5) * 2.2 + (sb2 - 0.5) * 1.1);
-          vec3 cgNear = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.35).rgb;
-          vec3 cgFar = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.1 + vec2(0.21, 0.47)).rgb;
-          vec3 coastalTurf = mix(cgNear, cgFar, 0.42) * mix(vec3(0.86, 0.92, 0.78), vec3(1.12, 1.08, 0.92), sb1);
-          diffuseColor.rgb = mix(diffuseColor.rgb, coastalTurf, cMask * 0.96);
+          _eGrassMask = coastalGrassMaskAt(vSandWorldPos, (_eFbm - 0.5) * 2.2 + (_eDet - 0.5) * 1.1, _eShoreDist);
+          if (_eGrassMask > 0.01) {
+            vec3 coastalTurf = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.33).rgb *
+              mix(vec3(0.86, 0.92, 0.78), vec3(1.12, 1.08, 0.92), _eFbm);
+            diffuseColor.rgb = mix(diffuseColor.rgb, coastalTurf, _eGrassMask * 0.96);
+          }
           `
               : ''
           }
-          float wetAmt = max(shoreWet * 0.9, uWeatherWetness * 0.48);
+          float wetAmt = max(_eShoreWet * 0.9, uWeatherWetness * 0.48);
           diffuseColor.rgb *= mix(1.0, 0.64, wetAmt);
           `
         )
@@ -943,11 +943,10 @@ export function buildEntebbeLakesideEnvironment(options: {
           ${
             hasCoastalGrass
               ? `
-          float sbN1 = sFbm3(vSandWorldPos.xz * 0.14 + vec2(1.7, -2.9));
-          float sbN2 = sNoise2D(vSandWorldPos.xz * 0.55 - vec2(3.1, 4.4));
-          float cMaskN = coastalGrassMaskAt(vSandWorldPos, (sbN1 - 0.5) * 2.2 + (sbN2 - 0.5) * 1.1);
-          vec3 cgN = texture2D(uGrassNormal, vSandWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
-          normal = normalize(mix(normal, normalize(normal + vec3(cgN.x, 0.0, cgN.y) * 0.55), cMaskN));
+          if (_eGrassMask > 0.02) {
+            vec3 cgN = texture2D(uGrassNormal, vSandWorldPos.xz * 0.33).xyz * 2.0 - 1.0;
+            normal = normalize(mix(normal, normalize(normal + vec3(cgN.x, 0.0, cgN.y) * 0.55), _eGrassMask));
+          }
           `
               : ''
           }
@@ -957,25 +956,19 @@ export function buildEntebbeLakesideEnvironment(options: {
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float shoreDistR = vSandWorldPos.z - sandShoreZAt(vSandWorldPos.x);
-          float shoreWetR = 1.0 - smoothstep(-0.08, 1.65, shoreDistR);
           ${
             hasCoastalGrass
               ? `
-          float sbR1 = sFbm3(vSandWorldPos.xz * 0.14 + vec2(1.7, -2.9));
-          float sbR2 = sNoise2D(vSandWorldPos.xz * 0.55 - vec2(3.1, 4.4));
-          float cMaskR = coastalGrassMaskAt(vSandWorldPos, (sbR1 - 0.5) * 2.2 + (sbR2 - 0.5) * 1.1);
-          float cgRough = texture2D(uGrassRoughness, vSandWorldPos.xz * 0.35).g;
-          roughnessFactor = mix(roughnessFactor, cgRough, cMaskR);
+          roughnessFactor = mix(roughnessFactor, 0.85, _eGrassMask);
           `
               : ''
           }
-          roughnessFactor = mix(roughnessFactor, 0.17, max(shoreWetR, uWeatherWetness * 0.6));
+          roughnessFactor = mix(roughnessFactor, 0.17, max(_eShoreWet, uWeatherWetness * 0.6));
           `
         );
   };
   sandMat.customProgramCacheKey = () =>
-    hasCoastalGrass ? 'entebbe-pbr-beach-grass-v6-fbm' : 'entebbe-pbr-beach-sand-v5-fbm';
+    hasCoastalGrass ? 'entebbe-pbr-beach-grass-v7-opt' : 'entebbe-pbr-beach-sand-v6-opt';
   trackedMats.add(sandMat);
 
   const beachMesh = new THREE.Mesh(beachGeo, sandMat);
@@ -990,8 +983,8 @@ export function buildEntebbeLakesideEnvironment(options: {
     name: 'EntebbeCoastalHinterlandSkirt',
     bounds: { minX: -100, maxX: 100, minZ: -78, maxZ: 66, centerX: 0, centerZ: -6 },
     outerRadius: 215,
-    angularSegments: 144,
-    radialRings: 20,
+    angularSegments: 84,
+    radialRings: 14,
     heightAt: (x, z) => {
       // Keep northern open-water edge safely submerged beneath lake plane while lifting landward shores cleanly
       const dShore = z - entebbeShoreZ(x);
@@ -1020,7 +1013,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   // =========================================================================
   // 2. PHOTOREALISTIC LAKE VICTORIA WATER (Wide Horizon + Fresnel Sky + Sun Glitter + Lacy Surf)
   // =========================================================================
-  const waterGeo = new THREE.PlaneGeometry(760, 480, 120, 84);
+  const waterGeo = new THREE.PlaneGeometry(760, 480, 64, 48);
   waterGeo.rotateX(-Math.PI / 2);
   waterGeo.translate(0, WATER_Y, -230);
   trackedGeos.add(waterGeo);
@@ -1100,18 +1093,21 @@ export function buildEntebbeLakesideEnvironment(options: {
           vec3 lakeBase = mix(shallowCol, midCol, depthT1);
           lakeBase = mix(lakeBase, deepCol, depthT2);
 
-          // Multi-directional sunlit caustics in clear shallows
-          float rA = sin(vWaterWorldPos.x * 1.55 + vWaterWorldPos.z * 0.95 - uWaterTime * 1.85);
-          float rB = cos(vWaterWorldPos.x * 1.25 - vWaterWorldPos.z * 1.75 + uWaterTime * 1.45);
-          float rC = sin(vWaterWorldPos.x * 2.9 - vWaterWorldPos.z * 2.2 - uWaterTime * 1.3);
-          float caustic = smoothstep(0.58, 0.98, (rA + rB + rC * 0.5) * 0.4 + 0.5);
-          lakeBase += vec3(0.11, 0.16, 0.13) * caustic * (1.0 - depthT2 * 0.75);
+          // Multi-directional sunlit caustics in clear shallows (skip far deep water)
+          if (shoreDist < 36.0) {
+            float rA = sin(vWaterWorldPos.x * 1.55 + vWaterWorldPos.z * 0.95 - uWaterTime * 1.85);
+            float rB = cos(vWaterWorldPos.x * 1.25 - vWaterWorldPos.z * 1.75 + uWaterTime * 1.45);
+            float rC = sin(vWaterWorldPos.x * 2.9 - vWaterWorldPos.z * 2.2 - uWaterTime * 1.3);
+            float caustic = smoothstep(0.58, 0.98, (rA + rB + rC * 0.5) * 0.4 + 0.5);
+            lakeBase += vec3(0.11, 0.16, 0.13) * caustic * (1.0 - depthT2 * 0.75);
+          }
 
-          // Multi-scale water normal perturbation for Fresnel & sun glint
+          // Multi-scale water normal perturbation for Fresnel, glitter, and fragment lighting
           float wnX = cos(vWaterWorldPos.x * 2.6 + vWaterWorldPos.z * 1.8 - uWaterTime * 2.1) * 0.09
                     + sin(vWaterWorldPos.x * 6.2 - vWaterWorldPos.z * 4.5 + uWaterTime * 2.8) * 0.045;
           float wnZ = sin(vWaterWorldPos.z * 3.1 - vWaterWorldPos.x * 1.5 + uWaterTime * 1.8) * 0.09
                     + cos(vWaterWorldPos.z * 5.8 + vWaterWorldPos.x * 4.9 - uWaterTime * 2.5) * 0.045;
+          vec2 _wNormXZ = vec2(wnX, wnZ);
           vec3 waterN = normalize(vec3(wnX, 1.0, wnZ));
           vec3 viewDirW = normalize(cameraPosition - vWaterWorldPos);
 
@@ -1127,18 +1123,21 @@ export function buildEntebbeLakesideEnvironment(options: {
                         + pow(max(dot(waterN, halfW), 0.0), 28.0) * 0.12;
           lakeBase += vec3(1.0, 0.97, 0.88) * glitter * smoothstep(0.4, 2.5, shoreDist);
 
-          // Boat waterline wake ring around (3.1, -11.8)
-          float boatDist = length((vWaterWorldPos.xz - vec2(3.1, -11.8)) * vec2(0.55, 1.0));
-          float boatWake = (1.0 - smoothstep(1.35, 1.9, boatDist)) * smoothstep(0.75, 1.3, boatDist)
-            * (0.45 + 0.35 * sin(boatDist * 9.0 - uWaterTime * 2.4));
+          float foamTotal = 0.0;
+          if (shoreDist < 16.0) {
+            // Boat waterline wake ring around (3.1, -11.8)
+            float boatDist = length((vWaterWorldPos.xz - vec2(3.1, -11.8)) * vec2(0.55, 1.0));
+            float boatWake = (1.0 - smoothstep(1.35, 1.9, boatDist)) * smoothstep(0.75, 1.3, boatDist)
+              * (0.45 + 0.35 * sin(boatDist * 9.0 - uWaterTime * 2.4));
 
-          // Domain-warped organic frothy surf foam along the beach curve
-          float laceNoise = sin(vWaterWorldPos.x * 4.8 + cos(vWaterWorldPos.z * 5.4) * 1.4) * 0.5
-                          + cos(vWaterWorldPos.x * 11.2 - vWaterWorldPos.z * 9.8) * 0.32;
-          float wavePhase = sin(shoreDist * 4.0 - uWaterTime * 2.0 + sin(vWaterWorldPos.x * 0.45) * 1.1 + laceNoise * 0.55);
-          float foamPrimary = (1.0 - smoothstep(0.02, 0.46 + laceNoise * 0.12, shoreDist)) * (0.68 + 0.32 * wavePhase);
-          float foamCrest = smoothstep(0.64, 0.95, wavePhase + laceNoise * 0.14) * (1.0 - smoothstep(0.18, 2.4, shoreDist)) * 0.7;
-          float foamTotal = clamp(foamPrimary + foamCrest + boatWake * 0.52, 0.0, 1.0);
+            // Domain-warped organic frothy surf foam along the beach curve
+            float laceNoise = sin(vWaterWorldPos.x * 4.8 + cos(vWaterWorldPos.z * 5.4) * 1.4) * 0.5
+                            + cos(vWaterWorldPos.x * 11.2 - vWaterWorldPos.z * 9.8) * 0.32;
+            float wavePhase = sin(shoreDist * 4.0 - uWaterTime * 2.0 + sin(vWaterWorldPos.x * 0.45) * 1.1 + laceNoise * 0.55);
+            float foamPrimary = (1.0 - smoothstep(0.02, 0.46 + laceNoise * 0.12, shoreDist)) * (0.68 + 0.32 * wavePhase);
+            float foamCrest = smoothstep(0.64, 0.95, wavePhase + laceNoise * 0.14) * (1.0 - smoothstep(0.18, 2.4, shoreDist)) * 0.7;
+            foamTotal = clamp(foamPrimary + foamCrest + boatWake * 0.52, 0.0, 1.0);
+          }
 
           vec3 waterRgb = mix(lakeBase, vec3(0.95, 0.97, 0.98), foamTotal * 0.88);
           // Smooth horizon melt past 175m into lakeside haze while keeping water opaque out past fog limit
@@ -1154,15 +1153,11 @@ export function buildEntebbeLakesideEnvironment(options: {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
-          float nX = cos(vWaterWorldPos.x * 2.6 + vWaterWorldPos.z * 1.8 - uWaterTime * 2.1) * 0.08
-                   + sin(vWaterWorldPos.x * 6.2 - vWaterWorldPos.z * 4.5 + uWaterTime * 2.8) * 0.04;
-          float nZ = sin(vWaterWorldPos.z * 3.1 - vWaterWorldPos.x * 1.5 + uWaterTime * 1.8) * 0.08
-                   + cos(vWaterWorldPos.z * 5.8 + vWaterWorldPos.x * 4.9 - uWaterTime * 2.5) * 0.04;
-          normal = normalize(normal + vec3(nX, 0.0, nZ));
+          normal = normalize(normal + vec3(_wNormXZ.x, 0.0, _wNormXZ.y) * 0.88);
           `
         );
   };
-  waterMat.customProgramCacheKey = () => 'entebbe-pbr-lake-victoria-v5';
+  waterMat.customProgramCacheKey = () => 'entebbe-pbr-lake-victoria-v6-opt';
   trackedMats.add(waterMat);
 
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);

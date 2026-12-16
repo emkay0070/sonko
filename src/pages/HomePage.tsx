@@ -187,7 +187,7 @@ export function HomePage() {
                 />
 
                 {/* Corner Action Tag */}
-                <div className="absolute top-3.5 left-3.5 px-3 py-1.5 rounded-lg bg-[#140804]/90 border border-amber-400/40 backdrop-blur-md flex items-center gap-2 text-xs font-bold text-amber-200">
+                <div className="absolute top-3.5 left-3.5 px-3 py-1.5 rounded-lg bg-[#140804]/94 border border-amber-400/40 flex items-center gap-2 text-xs font-bold text-amber-200">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
                   <span>Live 3D Courtyard Battle</span>
                 </div>

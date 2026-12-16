@@ -143,9 +143,9 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   const group = new THREE.Group();
   group.name = 'UgandanCompoundTerrain';
 
-  // 1. Inner High-Resolution Compound & Clean Perimeter Mesh (56m x 56m, 104x104 grid)
+  // 1. Inner High-Resolution Compound & Clean Perimeter Mesh (56m x 56m, 80x80 grid)
   const innerSize = 56;
-  const innerSegs = 104;
+  const innerSegs = 80;
   const innerGeo = new THREE.PlaneGeometry(innerSize, innerSize, innerSegs, innerSegs);
   innerGeo.rotateX(-Math.PI / 2);
 
@@ -251,7 +251,7 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   });
 
   const weatherWetnessUniform = { value: 0 };
-  const hasGrassSplat = Boolean(textures.grassAlbedo && textures.grassNormal && textures.grassRoughness);
+  const hasGrassSplat = Boolean(textures.grassAlbedo && textures.grassNormal);
 
   // World-space macro breakup + grass turf PBR splatting outside the swept red-murram yard
   innerMat.onBeforeCompile = (shader) => {
@@ -259,7 +259,6 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
     if (hasGrassSplat) {
       shader.uniforms.uGrassAlbedo = { value: textures.grassAlbedo };
       shader.uniforms.uGrassNormal = { value: textures.grassNormal };
-      shader.uniforms.uGrassRoughness = { value: textures.grassRoughness };
     }
     shader.vertexShader =
       `attribute float aVegMask;\nvarying float vVegMask;\nvarying vec3 vMurramWorldPos;\n` +
@@ -273,42 +272,40 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
       );
     shader.fragmentShader =
       `varying float vVegMask;\nvarying vec3 vMurramWorldPos;\nuniform float uWeatherWetness;\n` +
-      (hasGrassSplat
-        ? `uniform sampler2D uGrassAlbedo;\nuniform sampler2D uGrassNormal;\nuniform sampler2D uGrassRoughness;\n`
-        : '') +
+      (hasGrassSplat ? `uniform sampler2D uGrassAlbedo;\nuniform sampler2D uGrassNormal;\n` : '') +
       GROUND_FBM_GLSL +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          float mFbm = sFbm3(vMurramWorldPos.xz * 0.16 + vec2(2.3, -4.1));
-          float mDetail = sNoise2D(vMurramWorldPos.xz * 0.62 - vec2(1.7, 3.3));
-          float compactedZone = smoothstep(0.28, 0.74, mFbm * 0.68 + mDetail * 0.32);
+          float _kFbm = sFbm3(vMurramWorldPos.xz * 0.16 + vec2(2.3, -4.1));
+          float _kDet = sNoise2D(vMurramWorldPos.xz * 0.62 - vec2(1.7, 3.3));
+          float compactedZone = smoothstep(0.28, 0.74, _kFbm * 0.68 + _kDet * 0.32);
           vec3 dryOchre = vec3(1.07, 1.04, 0.99);
           vec3 richIronClay = vec3(0.86, 0.81, 0.78);
           diffuseColor.rgb *= mix(dryOchre, richIronClay, compactedZone * 0.62);
+          float _kGrassMask = 0.0;
           ${
             hasGrassSplat
               ? `
-          float edgeNoise = (mFbm - 0.5) * 0.28 + (mDetail - 0.5) * 0.16;
-          float grassMask = clamp(smoothstep(0.08, 0.74, vVegMask + edgeNoise), 0.0, 1.0);
-          vec3 gNear = texture2D(uGrassAlbedo, vMurramWorldPos.xz * 0.36).rgb;
-          vec3 gMacro = texture2D(uGrassAlbedo, vMurramWorldPos.xz * 0.11 + vec2(0.37, 0.61)).rgb;
-          vec3 grassTurf = mix(gNear, gMacro, 0.42);
-          float gFieldFbm = sFbm3(vMurramWorldPos.xz * 0.065 - vec2(4.2, 1.9));
-          grassTurf *= mix(vec3(0.84, 0.91, 0.78), vec3(1.13, 1.09, 0.92), gFieldFbm);
-          // Warm dark soil rim right along grass/clay border
-          float soilBorder = grassMask * (1.0 - grassMask) * 4.0;
-          diffuseColor.rgb *= mix(1.0, 0.82, soilBorder * 0.45);
-          #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
-          grassTurf *= vColor.rgb;
-          #endif
-          diffuseColor.rgb = mix(diffuseColor.rgb, grassTurf, grassMask);
+          float edgeNoise = (_kFbm - 0.5) * 0.28 + (_kDet - 0.5) * 0.16;
+          _kGrassMask = clamp(smoothstep(0.08, 0.74, vVegMask + edgeNoise), 0.0, 1.0);
+          if (_kGrassMask > 0.01) {
+            vec3 grassTurf = texture2D(uGrassAlbedo, vMurramWorldPos.xz * 0.34).rgb;
+            grassTurf *= mix(vec3(0.84, 0.91, 0.78), vec3(1.13, 1.09, 0.92), _kFbm);
+            // Warm dark soil rim right along grass/clay border
+            float soilBorder = _kGrassMask * (1.0 - _kGrassMask) * 4.0;
+            diffuseColor.rgb *= mix(1.0, 0.82, soilBorder * 0.45);
+            #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+            grassTurf *= vColor.rgb;
+            #endif
+            diffuseColor.rgb = mix(diffuseColor.rgb, grassTurf, _kGrassMask);
+          }
           `
               : ''
           }
-          float dampPatch = smoothstep(0.26, 0.82, mDetail * 0.45 + mFbm * 0.55);
+          float dampPatch = smoothstep(0.26, 0.82, _kDet * 0.45 + _kFbm * 0.55);
           float dampMix = uWeatherWetness * mix(0.55, 1.0, dampPatch);
           diffuseColor.rgb *= mix(1.0, 0.66, dampMix);
           `
@@ -320,11 +317,10 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
           ${
             hasGrassSplat
               ? `
-          float mFbmN = sFbm3(vMurramWorldPos.xz * 0.16 + vec2(2.3, -4.1));
-          float mDetN = sNoise2D(vMurramWorldPos.xz * 0.62 - vec2(1.7, 3.3));
-          float grassMaskN = clamp(smoothstep(0.08, 0.74, vVegMask + (mFbmN - 0.5) * 0.28 + (mDetN - 0.5) * 0.16), 0.0, 1.0);
-          vec3 gN = texture2D(uGrassNormal, vMurramWorldPos.xz * 0.36).xyz * 2.0 - 1.0;
-          normal = normalize(mix(normal, normalize(normal + vec3(gN.x, 0.0, gN.y) * 0.58), grassMaskN));
+          if (_kGrassMask > 0.02) {
+            vec3 gN = texture2D(uGrassNormal, vMurramWorldPos.xz * 0.34).xyz * 2.0 - 1.0;
+            normal = normalize(mix(normal, normalize(normal + vec3(gN.x, 0.0, gN.y) * 0.58), _kGrassMask));
+          }
           `
               : ''
           }
@@ -334,26 +330,22 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float mFbmR = sFbm3(vMurramWorldPos.xz * 0.16 + vec2(2.3, -4.1));
-          float mDetR = sNoise2D(vMurramWorldPos.xz * 0.62 - vec2(1.7, 3.3));
-          roughnessFactor = clamp(roughnessFactor - smoothstep(0.45, 0.85, mFbmR) * 0.12, 0.52, 0.99);
+          roughnessFactor = clamp(roughnessFactor - smoothstep(0.45, 0.85, _kFbm) * 0.12, 0.52, 0.99);
           ${
             hasGrassSplat
               ? `
-          float grassMaskR = clamp(smoothstep(0.08, 0.74, vVegMask + (mFbmR - 0.5) * 0.28 + (mDetR - 0.5) * 0.16), 0.0, 1.0);
-          float gRough = texture2D(uGrassRoughness, vMurramWorldPos.xz * 0.36).g;
-          roughnessFactor = mix(roughnessFactor, gRough, grassMaskR);
+          roughnessFactor = mix(roughnessFactor, 0.86, _kGrassMask);
           `
               : ''
           }
-          float wetSlickSpot = smoothstep(0.36, 0.86, mFbmR * 0.55 + mDetR * 0.45);
+          float wetSlickSpot = smoothstep(0.36, 0.86, _kFbm * 0.55 + _kDet * 0.45);
           float wetTargetRough = mix(0.48, 0.18, wetSlickSpot);
           roughnessFactor = mix(roughnessFactor, min(roughnessFactor, wetTargetRough), uWeatherWetness);
           `
         );
   };
   innerMat.customProgramCacheKey = () =>
-    hasGrassSplat ? 'sonko-murram-grass-splat-v5-fbm' : 'sonko-murram-macro-v4-fbm';
+    hasGrassSplat ? 'sonko-murram-grass-splat-v6-opt' : 'sonko-murram-macro-v5-opt';
 
   const innerMesh = new THREE.Mesh(innerGeo, innerMat);
   innerMesh.name = 'MurramCourtyardGround';
@@ -371,8 +363,8 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
       maxZ: innerSize * 0.5,
     },
     outerRadius: 190,
-    angularSegments: 160,
-    radialRings: 34,
+    angularSegments: 96,
+    radialRings: 18,
     heightAt: groundHeightAt,
     normalAt: groundNormalAt,
     vegBlendAt: (x, z) => {

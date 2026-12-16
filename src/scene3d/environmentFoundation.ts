@@ -231,8 +231,8 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
   geometry: THREE.BufferGeometry;
   material: THREE.MeshStandardMaterial;
 } {
-  const angSegs = opts.angularSegments ?? 144;
-  const radRings = opts.radialRings ?? 28;
+  const angSegs = opts.angularSegments ?? 88;
+  const radRings = opts.radialRings ?? 16;
   const cx = opts.bounds.centerX ?? (opts.bounds.minX + opts.bounds.maxX) * 0.5;
   const cz = opts.bounds.centerZ ?? (opts.bounds.minZ + opts.bounds.maxZ) * 0.5;
 
@@ -335,7 +335,7 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
 
-  const hasGrass = Boolean(opts.grassAlbedo && opts.grassNormal);
+  const hasGrass = Boolean(opts.grassAlbedo);
   const wetnessUniform = opts.wetnessUniform ?? { value: 0 };
 
   const material = new THREE.MeshStandardMaterial({
@@ -347,10 +347,8 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWeatherWetness = wetnessUniform;
     shader.uniforms.uMurramAlbedo = { value: opts.murramAlbedo };
-    shader.uniforms.uMurramNormal = { value: opts.murramNormal };
     if (hasGrass) {
       shader.uniforms.uGrassAlbedo = { value: opts.grassAlbedo };
-      shader.uniforms.uGrassNormal = { value: opts.grassNormal };
     }
     shader.vertexShader =
       `attribute float aVegMask;\nattribute float aRoadMask;\nvarying float vSkirtVeg;\nvarying float vSkirtRoad;\nvarying vec3 vSkirtWorldPos;\n` +
@@ -364,25 +362,20 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
         `
       );
     shader.fragmentShader =
-      `varying float vSkirtVeg;\nvarying float vSkirtRoad;\nvarying vec3 vSkirtWorldPos;\nuniform float uWeatherWetness;\nuniform sampler2D uMurramAlbedo;\nuniform sampler2D uMurramNormal;\n` +
-      (hasGrass ? `uniform sampler2D uGrassAlbedo;\nuniform sampler2D uGrassNormal;\n` : '') +
+      `varying float vSkirtVeg;\nvarying float vSkirtRoad;\nvarying vec3 vSkirtWorldPos;\nuniform float uWeatherWetness;\nuniform sampler2D uMurramAlbedo;\n` +
+      (hasGrass ? `uniform sampler2D uGrassAlbedo;\n` : '') +
       GROUND_FBM_GLSL +
-      shader.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          `
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
           #include <color_fragment>
-          float nMacro = sFbm3(vSkirtWorldPos.xz * 0.055 + vec2(3.1, -1.7));
+          float nMacro = sNoise2D(vSkirtWorldPos.xz * 0.055 + vec2(3.1, -1.7));
           float nMed = sNoise2D(vSkirtWorldPos.xz * 0.19 - vec2(2.4, 5.1));
-          vec3 soilNear = texture2D(uMurramAlbedo, vSkirtWorldPos.xz * 0.34).rgb;
-          vec3 soilFar = texture2D(uMurramAlbedo, vSkirtWorldPos.xz * 0.09 + vec2(0.17, 0.43)).rgb;
-          vec3 soilTex = mix(soilNear, soilFar, 0.45);
+          vec3 soilTex = texture2D(uMurramAlbedo, vSkirtWorldPos.xz * 0.24).rgb;
           ${
             hasGrass
               ? `
-          vec3 gNear = texture2D(uGrassAlbedo, vSkirtWorldPos.xz * 0.32).rgb;
-          vec3 gFar = texture2D(uGrassAlbedo, vSkirtWorldPos.xz * 0.085 + vec2(0.29, 0.53)).rgb;
-          vec3 turfTex = mix(gNear, gFar, 0.5);
+          vec3 turfTex = texture2D(uGrassAlbedo, vSkirtWorldPos.xz * 0.22).rgb;
           float edgeNoise = (nMacro - 0.5) * 0.22 + (nMed - 0.5) * 0.14;
           float gMask = clamp(smoothstep(0.06, 0.72, vSkirtVeg + edgeNoise), 0.0, 1.0);
           vec3 blendedGround = mix(soilTex, turfTex, gMask);
@@ -397,29 +390,11 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
           diffuseColor.rgb *= blendedGround;
           diffuseColor.rgb *= mix(1.0, 0.7, uWeatherWetness * 0.78);
           `
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `
-          #include <normal_fragment_maps>
-          vec3 sSoilN = texture2D(uMurramNormal, vSkirtWorldPos.xz * 0.34).xyz * 2.0 - 1.0;
-          ${
-            hasGrass
-              ? `
-          vec3 sGrassN = texture2D(uGrassNormal, vSkirtWorldPos.xz * 0.32).xyz * 2.0 - 1.0;
-          vec3 sBlendN = mix(sSoilN, sGrassN, clamp(vSkirtVeg, 0.0, 1.0));
-          `
-              : `
-          vec3 sBlendN = sSoilN;
-          `
-          }
-          normal = normalize(normal + vec3(sBlendN.x, 0.0, sBlendN.y) * 0.42);
-          `
-        );
+      );
   };
   material.customProgramCacheKey = () =>
-    opts.customCacheKey ??
-    (hasGrass ? `sonko-skirt-splat-${opts.name}-v1` : `sonko-skirt-soil-${opts.name}-v1`);
+    (opts.customCacheKey ??
+      (hasGrass ? `sonko-skirt-splat-${opts.name}` : `sonko-skirt-soil-${opts.name}`)) + '-v2';
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = opts.name;

@@ -471,7 +471,6 @@ export function buildTradingCentreEnvironment(options: {
     shader.uniforms.uWeatherWetness = wetnessUniform;
     shader.uniforms.uGrassAlbedo = { value: options.textures.grassAlbedo };
     shader.uniforms.uGrassNormal = { value: options.textures.grassNormal };
-    shader.uniforms.uGrassRoughness = { value: options.textures.grassRoughness };
     shader.vertexShader =
       `varying vec3 vTradeWorldPos;\n` +
       shader.vertexShader.replace(
@@ -487,7 +486,6 @@ export function buildTradingCentreEnvironment(options: {
       uniform float uWeatherWetness;
       uniform sampler2D uGrassAlbedo;
       uniform sampler2D uGrassNormal;
-      uniform sampler2D uGrassRoughness;
 
       ` +
       GROUND_FBM_GLSL +
@@ -507,15 +505,16 @@ export function buildTradingCentreEnvironment(options: {
           '#include <color_fragment>',
           `
           #include <color_fragment>
-          float t1 = sFbm3(vTradeWorldPos.xz * 0.16 + vec2(3.4, -2.1));
-          float t2 = sNoise2D(vTradeWorldPos.xz * 0.65 - vec2(1.8, 4.7));
-          diffuseColor.rgb *= mix(vec3(0.90, 0.86, 0.83), vec3(1.08, 1.04, 0.99), t1 * 0.62 + t2 * 0.38);
-          float tGrassMask = tradingGrassMaskAt(vTradeWorldPos, (t1 - 0.5) * 2.1 + (t2 - 0.5) * 1.1);
-          vec3 tgNear = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.35).rgb;
-          vec3 tgFar = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.1 + vec2(0.31, 0.57)).rgb;
-          vec3 tgTurf = mix(tgNear, tgFar, 0.42) * mix(vec3(0.86, 0.91, 0.78), vec3(1.12, 1.07, 0.92), t1);
-          diffuseColor.rgb = mix(diffuseColor.rgb, tgTurf, tGrassMask * 0.94);
-          float dampMask = smoothstep(0.26, 0.84, t1 * 0.55 + t2 * 0.45);
+          float _tFbm = sFbm3(vTradeWorldPos.xz * 0.16 + vec2(3.4, -2.1));
+          float _tDet = sNoise2D(vTradeWorldPos.xz * 0.65 - vec2(1.8, 4.7));
+          diffuseColor.rgb *= mix(vec3(0.90, 0.86, 0.83), vec3(1.08, 1.04, 0.99), _tFbm * 0.62 + _tDet * 0.38);
+          float _tGrassMask = tradingGrassMaskAt(vTradeWorldPos, (_tFbm - 0.5) * 2.1 + (_tDet - 0.5) * 1.1);
+          if (_tGrassMask > 0.01) {
+            vec3 tgTurf = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.33).rgb *
+              mix(vec3(0.86, 0.91, 0.78), vec3(1.12, 1.07, 0.92), _tFbm);
+            diffuseColor.rgb = mix(diffuseColor.rgb, tgTurf, _tGrassMask * 0.94);
+          }
+          float dampMask = smoothstep(0.26, 0.84, _tFbm * 0.55 + _tDet * 0.45);
           diffuseColor.rgb *= mix(1.0, 0.66, uWeatherWetness * mix(0.55, 1.0, dampMask));
           `
         )
@@ -523,27 +522,22 @@ export function buildTradingCentreEnvironment(options: {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
-          float tn1 = sFbm3(vTradeWorldPos.xz * 0.16 + vec2(3.4, -2.1));
-          float tn2 = sNoise2D(vTradeWorldPos.xz * 0.65 - vec2(1.8, 4.7));
-          float tMaskN = tradingGrassMaskAt(vTradeWorldPos, (tn1 - 0.5) * 2.1 + (tn2 - 0.5) * 1.1);
-          vec3 tgN = texture2D(uGrassNormal, vTradeWorldPos.xz * 0.35).xyz * 2.0 - 1.0;
-          normal = normalize(mix(normal, normalize(normal + vec3(tgN.x, 0.0, tgN.y) * 0.55), tMaskN));
+          if (_tGrassMask > 0.02) {
+            vec3 tgN = texture2D(uGrassNormal, vTradeWorldPos.xz * 0.33).xyz * 2.0 - 1.0;
+            normal = normalize(mix(normal, normalize(normal + vec3(tgN.x, 0.0, tgN.y) * 0.55), _tGrassMask));
+          }
           `
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `
           #include <roughnessmap_fragment>
-          float tr = sFbm3(vTradeWorldPos.xz * 0.16 + vec2(3.4, -2.1));
-          float tr2 = sNoise2D(vTradeWorldPos.xz * 0.65 - vec2(1.8, 4.7));
-          float tMaskR = tradingGrassMaskAt(vTradeWorldPos, (tr - 0.5) * 2.1 + (tr2 - 0.5) * 1.1);
-          float tgRough = texture2D(uGrassRoughness, vTradeWorldPos.xz * 0.35).g;
-          roughnessFactor = mix(roughnessFactor, tgRough, tMaskR);
-          roughnessFactor = mix(roughnessFactor, mix(0.42, 0.16, tr), uWeatherWetness);
+          roughnessFactor = mix(roughnessFactor, 0.85, _tGrassMask);
+          roughnessFactor = mix(roughnessFactor, mix(0.42, 0.16, _tFbm), uWeatherWetness);
           `
         );
   };
-  groundMat.customProgramCacheKey = () => 'trading-centre-plaza-grass-v3-fbm';
+  groundMat.customProgramCacheKey = () => 'trading-centre-plaza-grass-v4-opt';
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'TradingCentreGround';
@@ -556,8 +550,8 @@ export function buildTradingCentreEnvironment(options: {
     name: 'TradingCentreValleySkirt',
     bounds: { minX: -36, maxX: 36, minZ: -36, maxZ: 36, centerX: 0, centerZ: 0 },
     outerRadius: 190,
-    angularSegments: 144,
-    radialRings: 28,
+    angularSegments: 88,
+    radialRings: 16,
     heightAt: tradingGroundHeightAt,
     vegBlendAt: (x, z) => {
       // Keep the East-West avenue shoulder earth warm murram transitioning out along z = -10.9

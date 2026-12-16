@@ -1626,15 +1626,31 @@ export function mountUgandanCompoundScene(
       _projVec.project(camera);
 
       if (_projVec.z > 1) {
-        node.style.opacity = '0';
+        if (node.dataset.lastOpacity !== '0') {
+          node.dataset.lastOpacity = '0';
+          node.style.opacity = '0';
+        }
       } else {
         const sx = (_projVec.x * 0.5 + 0.5) * viewW;
         const sy = (-_projVec.y * 0.5 + 0.5) * viewH;
-        const alpha = Math.max(0, 1 - Math.pow(t, 1.6));
-        node.textContent = c.text;
-        node.style.color = c.color;
-        node.style.opacity = alpha.toFixed(2);
-        node.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+        const alphaStr = Math.max(0, 1 - Math.pow(t, 1.6)).toFixed(2);
+        const transformStr = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+        if (node.dataset.lastText !== c.text) {
+          node.dataset.lastText = c.text;
+          node.textContent = c.text;
+        }
+        if (node.dataset.lastColor !== c.color) {
+          node.dataset.lastColor = c.color;
+          node.style.color = c.color;
+        }
+        if (node.dataset.lastOpacity !== alphaStr) {
+          node.dataset.lastOpacity = alphaStr;
+          node.style.opacity = alphaStr;
+        }
+        if (node.dataset.lastTransform !== transformStr) {
+          node.dataset.lastTransform = transformStr;
+          node.style.transform = transformStr;
+        }
       }
     }
 
@@ -1651,14 +1667,18 @@ export function mountUgandanCompoundScene(
       const bubble = showSubtitles ? sonkoVoice.getActiveSpeech(spec.id, nowMs) : null;
       let sNode = speechNodes.get(spec.id);
       if (!bubble) {
-        if (sNode) {
+        if (sNode && sNode.dataset.lastOpacity !== '0') {
+          sNode.dataset.lastOpacity = '0';
           sNode.style.opacity = '0';
         }
         continue;
       }
 
       if (!glbChars.getSlotWorldHeadPos(spec.id, _headWorldPos)) {
-        if (sNode) sNode.style.opacity = '0';
+        if (sNode && sNode.dataset.lastOpacity !== '0') {
+          sNode.dataset.lastOpacity = '0';
+          sNode.style.opacity = '0';
+        }
         continue;
       }
 
@@ -1686,14 +1706,17 @@ export function mountUgandanCompoundScene(
 
       _headWorldPos.project(camera);
       if (_headWorldPos.z > 1) {
-        sNode.style.opacity = '0';
+        if (sNode.dataset.lastOpacity !== '0') {
+          sNode.dataset.lastOpacity = '0';
+          sNode.style.opacity = '0';
+        }
         continue;
       }
 
       const sx = THREE.MathUtils.clamp((_headWorldPos.x * 0.5 + 0.5) * viewW, 110, Math.max(110, viewW - 110));
       const sy = THREE.MathUtils.clamp((-_headWorldPos.y * 0.5 + 0.5) * viewH - 18, 44, Math.max(44, viewH - 44));
       const frac = (nowMs - bubble.startedAt) / bubble.durationMs;
-      const alpha = frac < 0.12 ? frac / 0.12 : frac > 0.82 ? Math.max(0, (1 - frac) / 0.18) : 1;
+      const alphaStr = (frac < 0.12 ? frac / 0.12 : frac > 0.82 ? Math.max(0, (1 - frac) / 0.18) : 1).toFixed(2);
 
       const accent =
         bubble.emotion === 'annoyed'
@@ -1714,12 +1737,29 @@ export function mountUgandanCompoundScene(
         sNode.appendChild(nameEl);
         sNode.appendChild(textEl);
       }
-      nameEl.style.color = accent;
-      nameEl.textContent = `${spec.name}: `;
-      textEl.textContent = bubble.text;
-      sNode.style.borderColor = accent;
-      sNode.style.opacity = alpha.toFixed(2);
-      sNode.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+      const label = `${spec.name}: `;
+      if (sNode.dataset.lastAccent !== accent) {
+        sNode.dataset.lastAccent = accent;
+        nameEl.style.color = accent;
+        sNode.style.borderColor = accent;
+      }
+      if (sNode.dataset.lastName !== label) {
+        sNode.dataset.lastName = label;
+        nameEl.textContent = label;
+      }
+      if (sNode.dataset.lastText !== bubble.text) {
+        sNode.dataset.lastText = bubble.text;
+        textEl.textContent = bubble.text;
+      }
+      if (sNode.dataset.lastOpacity !== alphaStr) {
+        sNode.dataset.lastOpacity = alphaStr;
+        sNode.style.opacity = alphaStr;
+      }
+      const transformStr = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
+      if (sNode.dataset.lastTransform !== transformStr) {
+        sNode.dataset.lastTransform = transformStr;
+        sNode.style.transform = transformStr;
+      }
     }
   };
 
@@ -1745,13 +1785,13 @@ export function mountUgandanCompoundScene(
 
     if (frameDeltaMs > 4 && frameDeltaMs < 250) {
       avgRafDeltaMs = renderSeq <= 3 ? frameDeltaMs : avgRafDeltaMs * 0.9 + frameDeltaMs * 0.1;
-      if (!isSoftwareGl && renderSeq > 20) {
-        if (avgRafDeltaMs > 23.5) {
+      if (!isSoftwareGl && renderSeq > 12) {
+        if (avgRafDeltaMs > 19.5) {
           highLoadStreak++;
           lowLoadStreak = 0;
-          if (highLoadStreak >= 24) {
+          if (highLoadStreak >= 10) {
             highLoadStreak = 0;
-            const nextCap = avgRafDeltaMs > 31 && adaptiveDprCap <= 1.01 ? 0.85 : 1.0;
+            const nextCap = avgRafDeltaMs > 23.0 && adaptiveDprCap <= 1.01 ? 0.85 : 1.0;
             if (nextCap < adaptiveDprCap) {
               adaptiveDprCap = nextCap;
               const nextPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
@@ -1762,10 +1802,10 @@ export function mountUgandanCompoundScene(
               }
             }
           }
-        } else if (avgRafDeltaMs < 18.2 && adaptiveDprCap < 1.5) {
+        } else if (avgRafDeltaMs < 15.8 && adaptiveDprCap < 1.5) {
           lowLoadStreak++;
           highLoadStreak = 0;
-          if (lowLoadStreak >= 90) {
+          if (lowLoadStreak >= 120) {
             lowLoadStreak = 0;
             adaptiveDprCap = adaptiveDprCap < 1.0 ? 1.0 : 1.5;
             const nextPixelRatio = computeTargetPixelRatio(pixelRatioScaleSetting);
@@ -1782,7 +1822,7 @@ export function mountUgandanCompoundScene(
     }
 
     const isPerformanceStressed =
-      avgTickCpuMs > 16.6 || lastTickCpuMs > 20.0 || avgRafDeltaMs > 22.0;
+      avgTickCpuMs > 15.0 || lastTickCpuMs > 19.0 || avgRafDeltaMs > 20.5;
     const frameIndex = renderSeq;
 
     // 1. Update SONKO game simulation
