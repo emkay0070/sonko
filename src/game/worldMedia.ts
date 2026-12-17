@@ -1,7 +1,7 @@
 import { CourtVenueId } from './types';
 import { WorldPlaceId } from './progression';
 
-import kampalaCompoundImg from '../assets/images/world_kampala_compound_1795885425928.jpg';
+import kampalaCompoundImg from '../assets/images/hero_sonko_courtyard_play_1795599933272.jpg';
 import primarySchoolyardImg from '../assets/images/ugandan_primary_school_ref_1795604000745.jpg';
 import entebbeLakesideImg from '../assets/images/world_entebbe_lakeshore_1795599934486.jpg';
 import tradingCentreImg from '../assets/images/world_trading_centre_1795885425741.jpg';

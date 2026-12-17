@@ -107,7 +107,7 @@ export function renderStaticRootMarkup(route: AppRoute): string {
           <section style="margin-bottom:28px;">
             <h2 style="font-size:1.35rem;color:#FDE68A;margin:0 0 10px;">Five courts shaped by soil, coastal breeze, and evening lantern light</h2>
             <p style="margin:0 0 10px;color:#E5D3BE;">
-              Play across the Primary Schoolyard, Kampala Compound, Entebbe Lakeshore, Jinja Rain Garden, and Ndere Night Pavilion.
+              Play across the Primary Schoolyard, Village Compound, Entebbe Lakeshore, Jinja Rain Garden, and Ndere Night Pavilion.
               Every venue responds to daylight presets, shifting coastal breezes, and wet puddles that test your footing.
             </p>
           </section>
@@ -142,7 +142,7 @@ export function renderStaticRootMarkup(route: AppRoute): string {
             <ul style="margin:0;padding-left:20px;color:#E5D3BE;">
               <li><strong>Game Modes:</strong> Solo Practice, VS Bot (Easy / Normal / Hard), 2-Player Pass-and-Play, 2v2 Teams, and Online 1v1 Rooms.</li>
               <li><strong>Court Sizes:</strong> Classic 5-Square Quick Match and full 10-Square Courtyard Court.</li>
-              <li><strong>Five Venues:</strong> Primary Schoolyard, Kampala Compound, Entebbe Lakeshore, Jinja Rain Garden, and Ndere Night Pavilion.</li>
+              <li><strong>Five Venues:</strong> Primary Schoolyard, Village Compound, Entebbe Lakeshore, Jinja Rain Garden, and Ndere Night Pavilion.</li>
             </ul>
           </section>
           <section style="margin-bottom:24px;">
@@ -271,7 +271,7 @@ export function renderStaticRootMarkup(route: AppRoute): string {
             <h2 style="font-size:1.35rem;color:#FDE68A;margin:0 0 10px;">Five Hand-Crafted Worlds &amp; Venues</h2>
             <ul style="margin:0;padding-left:20px;color:#E5D3BE;">
               <li><strong>Primary Schoolyard:</strong> Red-brick classrooms, open shaded verandas, dusty courtyard chalk, assembly flagpole, and lush mango tree shade.</li>
-              <li><strong>Kampala Compound:</strong> Sun-baked red murram soil framed by banana groves, mango shade, boundary walls, and warm veranda roofs.</li>
+              <li><strong>Village Compound:</strong> Family homestead on swept red murram soil framed by banana gardens, mango shade, brick boundary walls, and warm veranda roofs.</li>
               <li><strong>Entebbe Lakeshore:</strong> Coastal breeze, warm shoreline sand, swaying palm canopies, and Lake Victoria waters nearby.</li>
               <li><strong>Jinja Rain Garden:</strong> Lush river mist, wet reflective puddles across court tiles, and drifting tropical rain showers.</li>
               <li><strong>Ndere Night Pavilion:</strong> Warm amber lantern glow, evening drums, firelight ambiance, and celebratory festival rounds.</li>

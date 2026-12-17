@@ -683,7 +683,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     new THREE.MeshStandardMaterial({
       map: murramAlbedo,
       normalMap: murramNormal,
-      normalScale: new THREE.Vector2(1.55, 1.55),
+      normalScale: new THREE.Vector2(1.05, 1.05),
       roughnessMap: murramRough,
       roughness: 0.95,
       metalness: 0.02,
@@ -882,7 +882,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     new THREE.MeshStandardMaterial({
       map: brickMap,
       normalMap: brickNorm,
-      normalScale: new THREE.Vector2(1.3, 1.3),
+      normalScale: new THREE.Vector2(1.05, 1.05),
       roughnessMap: brickRough,
       roughness: 0.9,
       metalness: 0.02,
@@ -1002,7 +1002,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     new THREE.MeshStandardMaterial({
       map: mabatiMap,
       normalMap: mabatiNorm,
-      normalScale: new THREE.Vector2(1.45, 1.45),
+      normalScale: new THREE.Vector2(1.15, 1.15),
       roughnessMap: mabatiRough,
       roughness: 0.58,
       metalness: 0.72,
@@ -1339,7 +1339,41 @@ export function buildPrimarySchoolyardEnvironment(options: {
     ridgeCap.position.set(wallFaceX - dir * 1.65, 0.3 + 3.65, 0);
     blk.add(ridgeCap);
 
-    // Cream Fascia Board + Galvanized Rain Gutter + Downpipe
+    // Closed Triangular Plastered Gable End Walls + Cream Bargeboards (prevents under-roof gaps!)
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(wallFaceX, 3.24);
+    gableShape.lineTo(wallFaceX, 3.57);
+    gableShape.lineTo(wallFaceX - dir * 1.65, 3.92);
+    gableShape.lineTo(wallFaceX - dir * 4.58, 3.27);
+    gableShape.lineTo(wallFaceX - dir * 4.58, 3.24);
+    gableShape.closePath();
+    const gableGeo = trackGeo(
+      new THREE.ExtrudeGeometry(gableShape, { depth: 0.24, bevelEnabled: false })
+    );
+    gableGeo.translate(0, 0, -0.12);
+    const endWallZ = (opts.lengthZ - 0.35) * 0.5 - 0.13;
+    for (const zSign of [-1, 1]) {
+      const gableMesh = new THREE.Mesh(gableGeo, creamPlasterMat);
+      gableMesh.position.z = zSign * endWallZ;
+      gableMesh.castShadow = opts.castShadows;
+      gableMesh.receiveShadow = true;
+      shadowReceivers.push(gableMesh);
+      if (opts.castShadows) shadowCasters.push(gableMesh);
+      blk.add(gableMesh);
+
+      const bargeZ = zSign * (opts.lengthZ * 0.5 + 0.32);
+      const frontBarge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.82, 0.13, 0.05)), fasciaCreamMat);
+      frontBarge.position.set(wallFaceX + dir * 0.62, 0.3 + 3.12, bargeZ);
+      frontBarge.rotation.z = -dir * 0.21;
+      blk.add(frontBarge);
+
+      const backBarge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.42, 0.13, 0.05)), fasciaCreamMat);
+      backBarge.position.set(bodyCenterX - dir * 0.9, 0.3 + 3.24, bargeZ);
+      backBarge.rotation.z = dir * 0.21;
+      blk.add(backBarge);
+    }
+
+    // Cream Fascia Board + Galvanized Rain Gutter + Downpipe + Concrete Drain Apron
     const eaveX = dir * 0.56;
     const fascia = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.05, 0.18, opts.lengthZ + 0.66)),
@@ -1366,6 +1400,15 @@ export function buildPrimarySchoolyardEnvironment(options: {
     downpipe.castShadow = opts.castShadows;
     if (opts.castShadows) shadowCasters.push(downpipe);
     blk.add(downpipe);
+
+    const drainSplash = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.32, 0.06, 0.42)),
+      concreteSkirtMat
+    );
+    drainSplash.position.set(eaveX + dir * 0.12, -0.02, downpipeZ);
+    drainSplash.receiveShadow = true;
+    shadowReceivers.push(drainSplash);
+    blk.add(drainSplash);
 
     blk.position.set(opts.x, baseY, opts.zCenter);
     return blk;
@@ -1446,9 +1489,16 @@ export function buildPrimarySchoolyardEnvironment(options: {
   rimBell.castShadow = true;
   shadowCasters.push(rimBell);
   bellGroup.add(rimBell);
+  const strikerRod = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6)),
+    chainMat
+  );
+  strikerRod.position.set(0.32, -0.45, 0.14);
+  strikerRod.rotation.z = 0.35;
+  bellGroup.add(strikerRod);
   group.add(bellGroup);
 
-  // Shaded Hardwood School Bench on Left Veranda
+  // Shaded Hardwood School Benches (Left & Right Verandas)
   const verandaBench = new THREE.Group();
   verandaBench.name = 'VerandaSchoolBench';
   verandaBench.position.set(-5.7, leftBaseY + 0.3, -1.6);
@@ -1466,7 +1516,25 @@ export function buildPrimarySchoolyardEnvironment(options: {
   verandaBench.add(benchTop);
   group.add(verandaBench);
 
-  // Blue Plastic Rainwater Harvesting Tank on Brick Pedestal at Back Corner of Left Block
+  const rightBaseY = schoolyardHeightAt(6.2, -4.2);
+  const rightBench = new THREE.Group();
+  rightBench.name = 'RightVerandaSchoolBench';
+  rightBench.position.set(7.35, rightBaseY + 0.3, 0.6);
+  for (const lz of [-0.62, 0.62]) {
+    const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.34, 0.4, 0.07)), timberMat);
+    leg.position.set(0, 0.2, lz);
+    leg.castShadow = true;
+    shadowCasters.push(leg);
+    rightBench.add(leg);
+  }
+  const rightBenchTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.045, 1.56)), timberMat);
+  rightBenchTop.position.set(0, 0.42, 0);
+  rightBenchTop.castShadow = true;
+  shadowCasters.push(rightBenchTop);
+  rightBench.add(rightBenchTop);
+  group.add(rightBench);
+
+  // Blue Plastic Rainwater Harvesting Tank + Gutter Feeder Downpipe at Back Corner of Left Block
   const tankStand = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.55, 1.15)), brickMat);
   const tankY = schoolyardHeightAt(-4.2, -11.7);
   tankStand.position.set(-4.2, tankY + 0.25, -11.7);
@@ -1496,6 +1564,14 @@ export function buildPrimarySchoolyardEnvironment(options: {
   );
   tankLid.position.set(-4.2, tankY + 0.52 + 1.54, -11.7);
   group.add(tankLid);
+
+  const tankFeederPipe = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.85, 8)),
+    gutterMat
+  );
+  tankFeederPipe.position.set(-4.06, leftBaseY + 2.42, -11.7);
+  tankFeederPipe.rotation.z = 0.34;
+  group.add(tankFeederPipe);
 
   // =========================================================================
   // 4. CENTER-REAR ASSEMBLY SQUARE: NOTICEBOARD, FLAGPOLE & TIRE SWING
@@ -1686,6 +1762,53 @@ export function buildPrimarySchoolyardEnvironment(options: {
   addGoalpost(0.4, -27.5);
   addGoalpost(0.4, -44.0);
 
+  // 4 Sports Pitch Corner Flags marking the savannah football field perimeter
+  const cornerFlagMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#eb7a1c', roughness: 0.68, side: THREE.DoubleSide })
+  );
+  const cornerPoleGeo = trackGeo(new THREE.CylinderGeometry(0.02, 0.024, 1.35, 6));
+  const cornerPennantGeo = trackGeo(new THREE.PlaneGeometry(0.32, 0.2));
+  for (const [fx, fz] of [
+    [-7.2, -27.2],
+    [8.0, -27.2],
+    [-7.2, -44.3],
+    [8.0, -44.3],
+  ]) {
+    const cfGrp = new THREE.Group();
+    cfGrp.position.set(fx, schoolyardHeightAt(fx, fz), fz);
+    const pole = new THREE.Mesh(cornerPoleGeo, goalPostMat);
+    pole.position.y = 0.65;
+    cfGrp.add(pole);
+    const pennant = new THREE.Mesh(cornerPennantGeo, cornerFlagMat);
+    pennant.position.set(0.16, 1.22, 0);
+    pennant.rotation.y = 0.28;
+    cfGrp.add(pennant);
+    group.add(cfGrp);
+  }
+
+  // Welcoming Front School Entrance Brick Gate Pillars (well outside play court & camera corridors)
+  for (const gx of [-3.6, 4.1]) {
+    const pier = new THREE.Group();
+    pier.name = 'SchoolEntranceGatePier';
+    pier.position.set(gx, schoolyardHeightAt(gx, 9.4), 9.4);
+    const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.3, 0.68)), concreteSkirtMat);
+    base.position.y = 0.14;
+    pier.add(base);
+    const shaft = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.56, 1.55, 0.56)), brickMat);
+    shaft.position.y = 0.28 + 0.775;
+    shaft.castShadow = true;
+    shaft.receiveShadow = true;
+    shadowCasters.push(shaft);
+    shadowReceivers.push(shaft);
+    pier.add(shaft);
+    const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.66, 0.12, 0.66)), sillConcreteMat);
+    cap.position.y = 1.88;
+    cap.castShadow = true;
+    shadowCasters.push(cap);
+    pier.add(cap);
+    group.add(pier);
+  }
+
   // =========================================================================
   // 6. HERO MANGO TREE & UGANDAN ACACIA SHADE TREES + GRASS TUFTS
   // =========================================================================
@@ -1713,15 +1836,19 @@ export function buildPrimarySchoolyardEnvironment(options: {
   sprayCard2.rotateY(Math.PI * 0.33);
   const sprayCard3 = new THREE.PlaneGeometry(1.48, 1.48);
   sprayCard3.rotateY(-Math.PI * 0.33);
-  const mergedSprayGeo = trackGeo(mergeGeometries([sprayCard1, sprayCard2, sprayCard3], false));
+  const sprayCard4 = new THREE.PlaneGeometry(1.48, 1.48);
+  sprayCard4.rotateX(Math.PI * 0.34);
+  sprayCard4.rotateY(Math.PI * 0.17);
+  const mergedSprayGeo = trackGeo(mergeGeometries([sprayCard1, sprayCard2, sprayCard3, sprayCard4], false));
   sprayCard1.dispose();
   sprayCard2.dispose();
   sprayCard3.dispose();
+  sprayCard4.dispose();
 
   const leafMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.mangoLeafMap,
-      alphaTest: 0.34,
+      alphaTest: 0.24,
       side: THREE.DoubleSide,
       roughness: 0.56,
       metalness: 0.02,
@@ -1908,6 +2035,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     sprays.instanceMatrix.needsUpdate = true;
     if (sprays.instanceColor) sprays.instanceColor.needsUpdate = true;
     sprays.computeBoundingSphere();
+    if (sprays.boundingSphere) sprays.boundingSphere.radius += 1.25;
     tree.add(sprays);
     trackedInsts.push(sprays);
 
@@ -1938,7 +2066,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const tuftMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.grassTuftMap,
-      alphaTest: 0.32,
+      alphaTest: 0.24,
       side: THREE.DoubleSide,
       roughness: 0.86,
       metalness: 0.0,
@@ -2003,6 +2131,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
   tufts.instanceMatrix.needsUpdate = true;
   if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
   tufts.computeBoundingSphere();
+  if (tufts.boundingSphere) tufts.boundingSphere.radius += 0.45;
   group.add(tufts);
 
   // =========================================================================

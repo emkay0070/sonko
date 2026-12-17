@@ -119,13 +119,14 @@ export interface WorldPlaceSpec {
 export const WORLD_PLACES: WorldPlaceSpec[] = [
   {
     id: 'kampala_compound',
-    name: 'Kampala Compound',
-    shortName: 'Kampala Compound',
-    region: 'Family Courtyard',
+    name: 'Village Compound',
+    shortName: 'Village Compound',
+    region: 'Family Homestead',
     venueId: 'kampala_murram',
     defaultPeriod: 'midday',
-    tag: 'Classic Soil',
-    description: 'Home red-earth courtyard beside the banana garden with true bounce.',
+    tag: 'Home · Roots',
+    description:
+      'Home, childhood, roots and belonging — warm red murram beside the family veranda and banana garden.',
   },
   {
     id: 'primary_schoolyard',

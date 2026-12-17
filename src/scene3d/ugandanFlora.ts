@@ -152,54 +152,47 @@ function buildBougainvilleaTexture(maxAniso: number) {
   c.height = size;
   const ctx = c.getContext('2d')!;
   const rng = mulberry32(5101);
+  const cxCenter = size * 0.5;
+  const cyCenter = size * 0.54;
 
-  // Dark olive woody stems
-  ctx.strokeStyle = '#4f402e';
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(size * 0.5, size * 0.95);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.55, size * 0.52, size * 0.18);
-  ctx.moveTo(size * 0.5, size * 0.72);
-  ctx.lineTo(size * 0.22, size * 0.42);
-  ctx.moveTo(size * 0.5, size * 0.62);
-  ctx.lineTo(size * 0.78, size * 0.34);
-  ctx.stroke();
-
-  // Base dense ovate foliage leaves
-  for (let i = 0; i < 34; i++) {
-    const cx = size * (0.18 + rng() * 0.64);
-    const cy = size * (0.18 + rng() * 0.68);
-    if (Math.hypot(cx - size * 0.5, cy - size * 0.52) > size * 0.42) continue;
-    const ang = Math.atan2(cy - size * 0.62, cx - size * 0.5) + (rng() - 0.5) * 0.8;
-    const shade = rng();
+  // Dense golden-angle shingled foliage puff (no harsh brown sticks)
+  const leafCount = 64;
+  for (let i = 0; i < leafCount; i++) {
+    const t = i / (leafCount - 1);
+    const r = Math.sqrt(t) * size * 0.36;
+    const theta = i * 2.399963 + (rng() - 0.5) * 0.18;
+    const cx = cxCenter + Math.cos(theta) * r;
+    const cy = cyCenter + Math.sin(theta) * r * 0.94;
+    const ang = theta + Math.PI * 0.5 + (rng() - 0.5) * 0.55;
+    const isOuter = r > size * 0.2;
     drawOvateLeaf(
       ctx,
       cx,
       cy,
       ang,
-      24 + rng() * 16,
-      11 + rng() * 6,
-      shade < 0.5 ? '#26491d' : '#315923',
-      shade < 0.5 ? '#487630' : '#5b8a3a'
+      (isOuter ? 24 : 28) + rng() * 11,
+      (isOuter ? 12 : 14) + rng() * 5,
+      isOuter ? '#2a561e' : '#1b3d14',
+      isOuter ? '#5c9338' : '#3a6c25'
     );
   }
 
-  // Abundant 3-bract papery bougainvillea clusters (white/pale neutral magenta base tinted per instance)
-  for (let i = 0; i < 24; i++) {
-    const cx = size * (0.18 + rng() * 0.64);
-    const cy = size * (0.14 + rng() * 0.62);
-    if (Math.hypot(cx - size * 0.5, cy - size * 0.46) > size * 0.38) continue;
+  // Abundant 3-bract papery bougainvillea clusters nested across the outer foliage dome
+  for (let i = 0; i < 28; i++) {
+    const r = (0.14 + Math.sqrt(rng()) * 0.84) * size * 0.35;
+    const theta = i * 2.399963 + 0.7 + (rng() - 0.5) * 0.28;
+    const cx = cxCenter + Math.cos(theta) * r;
+    const cy = cyCenter - 8 + Math.sin(theta) * r * 0.92;
     const rotBase = rng() * Math.PI * 2;
     const bractTone = rng();
-    const colA = bractTone < 0.45 ? '#e6a0d2' : bractTone < 0.8 ? '#f2c4e6' : '#d674ba';
-    const colB = bractTone < 0.45 ? '#fae0f4' : '#ffffff';
+    const colA = bractTone < 0.45 ? '#e298ce' : bractTone < 0.8 ? '#f2c0e5' : '#d26cb6';
+    const colB = bractTone < 0.45 ? '#fce4f6' : '#ffffff';
     for (let b = 0; b < 3; b++) {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(rotBase + (b / 3) * Math.PI * 2);
-      const len = 14 + rng() * 7;
-      const wid = len * 0.72;
+      const len = 13 + rng() * 7;
+      const wid = len * 0.74;
       const grad = ctx.createLinearGradient(0, 0, 0, len);
       grad.addColorStop(0, colA);
       grad.addColorStop(1, colB);
@@ -217,7 +210,7 @@ function buildBougainvilleaTexture(maxAniso: number) {
     ctx.fill();
   }
 
-  return finalizeSpriteTexture(c, 2.0, maxAniso);
+  return finalizeSpriteTexture(c, 1.8, maxAniso);
 }
 
 function buildHibiscusTexture(maxAniso: number) {
@@ -227,41 +220,38 @@ function buildHibiscusTexture(maxAniso: number) {
   c.height = size;
   const ctx = c.getContext('2d')!;
   const rng = mulberry32(5209);
+  const cxCenter = size * 0.5;
+  const cyCenter = size * 0.54;
 
-  ctx.strokeStyle = '#473c28';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.5, size * 0.96);
-  ctx.lineTo(size * 0.5, size * 0.25);
-  ctx.moveTo(size * 0.5, size * 0.72);
-  ctx.lineTo(size * 0.24, size * 0.45);
-  ctx.moveTo(size * 0.5, size * 0.65);
-  ctx.lineTo(size * 0.77, size * 0.42);
-  ctx.stroke();
-
-  // Rich glossy serrated-look dark emerald hibiscus leaves
-  for (let i = 0; i < 36; i++) {
-    const cx = size * (0.16 + rng() * 0.68);
-    const cy = size * (0.16 + rng() * 0.68);
-    if (Math.hypot(cx - size * 0.5, cy - size * 0.5) > size * 0.42) continue;
-    const ang = Math.atan2(cy - size * 0.58, cx - size * 0.5) + (rng() - 0.5) * 0.9;
+  // Lush shingled dark-emerald hibiscus foliage cluster (zero exposed stick lines)
+  const leafCount = 62;
+  for (let i = 0; i < leafCount; i++) {
+    const t = i / (leafCount - 1);
+    const r = Math.sqrt(t) * size * 0.36;
+    const theta = i * 2.399963 + (rng() - 0.5) * 0.2;
+    const cx = cxCenter + Math.cos(theta) * r;
+    const cy = cyCenter + Math.sin(theta) * r * 0.94;
+    const ang = theta + Math.PI * 0.5 + (rng() - 0.5) * 0.6;
+    const isOuter = r > size * 0.19;
     drawOvateLeaf(
       ctx,
       cx,
       cy,
       ang,
-      28 + rng() * 14,
-      14 + rng() * 7,
-      '#1e4618',
-      rng() > 0.45 ? '#3a6f27' : '#4d8731'
+      (isOuter ? 26 : 30) + rng() * 12,
+      (isOuter ? 14 : 16) + rng() * 5,
+      isOuter ? '#204b19' : '#143510',
+      isOuter ? '#4d8a32' : '#2e5f1e'
     );
   }
 
   // Iconic 5-petal tropical Hibiscus flowers + projecting staminal column
-  for (let f = 0; f < 9; f++) {
-    const fx = size * (0.24 + rng() * 0.52);
-    const fy = size * (0.20 + rng() * 0.52);
-    const rPetal = 13 + rng() * 6;
+  for (let f = 0; f < 11; f++) {
+    const r = (0.16 + Math.sqrt((f + 0.5) / 11) * 0.78) * size * 0.31;
+    const theta = f * 2.399963 + 1.1;
+    const fx = cxCenter + Math.cos(theta) * r;
+    const fy = cyCenter - 6 + Math.sin(theta) * r * 0.88;
+    const rPetal = 13 + rng() * 5;
     const rot = rng() * Math.PI * 2;
     for (let p = 0; p < 5; p++) {
       ctx.save();
@@ -291,7 +281,7 @@ function buildHibiscusTexture(maxAniso: number) {
     ctx.fill();
   }
 
-  return finalizeSpriteTexture(c, 2.1, maxAniso);
+  return finalizeSpriteTexture(c, 1.85, maxAniso);
 }
 
 function buildLantanaTexture(maxAniso: number) {
@@ -301,47 +291,47 @@ function buildLantanaTexture(maxAniso: number) {
   c.height = size;
   const ctx = c.getContext('2d')!;
   const rng = mulberry32(5317);
+  const cxCenter = size * 0.5;
+  const cyCenter = size * 0.54;
 
-  ctx.strokeStyle = '#564732';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.5, size * 0.94);
-  ctx.lineTo(size * 0.5, size * 0.35);
-  ctx.stroke();
-
-  // Dense crinkled small foliage leaves
-  for (let i = 0; i < 42; i++) {
-    const cx = size * (0.16 + rng() * 0.68);
-    const cy = size * (0.20 + rng() * 0.66);
-    if (Math.hypot(cx - size * 0.5, cy - size * 0.54) > size * 0.41) continue;
+  // Dense crinkled golden-angle lantana foliage puff
+  const leafCount = 72;
+  for (let i = 0; i < leafCount; i++) {
+    const t = i / (leafCount - 1);
+    const r = Math.sqrt(t) * size * 0.36;
+    const theta = i * 2.399963 + (rng() - 0.5) * 0.22;
+    const cx = cxCenter + Math.cos(theta) * r;
+    const cy = cyCenter + Math.sin(theta) * r * 0.94;
+    const isOuter = r > size * 0.2;
     drawOvateLeaf(
       ctx,
       cx,
       cy,
-      rng() * Math.PI * 2,
-      20 + rng() * 11,
-      10 + rng() * 5,
-      '#2d4e1f',
-      '#587f32'
+      theta + Math.PI * 0.5 + (rng() - 0.5) * 0.7,
+      (isOuter ? 20 : 24) + rng() * 9,
+      (isOuter ? 10 : 12) + rng() * 4,
+      isOuter ? '#2d531e' : '#1d3c13',
+      isOuter ? '#5d8a34' : '#3d6824'
     );
   }
 
   // Bi-color Lantana camara flower umbels (warm tangerine outer florets + sunny gold center)
-  for (let u = 0; u < 14; u++) {
-    const ux = size * (0.2 + rng() * 0.6);
-    const uy = size * (0.16 + rng() * 0.56);
-    if (Math.hypot(ux - size * 0.5, uy - size * 0.48) > size * 0.37) continue;
+  for (let u = 0; u < 18; u++) {
+    const r = (0.14 + Math.sqrt((u + 0.5) / 18) * 0.82) * size * 0.33;
+    const theta = u * 2.399963 + 0.5;
+    const ux = cxCenter + Math.cos(theta) * r;
+    const uy = cyCenter - 6 + Math.sin(theta) * r * 0.88;
     for (let fl = 0; fl < 9; fl++) {
       const a = (fl / 9) * Math.PI * 2 + rng() * 0.3;
-      const rad = fl === 0 ? 0 : 6.5 + rng() * 2.5;
+      const rad = fl === 0 ? 0 : 6.2 + rng() * 2.4;
       ctx.fillStyle = fl < 3 ? '#f4c83c' : fl < 6 ? '#ea7a28' : '#d6442a';
       ctx.beginPath();
-      ctx.arc(ux + Math.cos(a) * rad, uy + Math.sin(a) * rad, 3.3, 0, Math.PI * 2);
+      ctx.arc(ux + Math.cos(a) * rad, uy + Math.sin(a) * rad, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  return finalizeSpriteTexture(c, 2.0, maxAniso);
+  return finalizeSpriteTexture(c, 1.8, maxAniso);
 }
 
 function buildWildBushTexture(maxAniso: number) {
@@ -351,47 +341,44 @@ function buildWildBushTexture(maxAniso: number) {
   c.height = size;
   const ctx = c.getContext('2d')!;
   const rng = mulberry32(5419);
+  const cxCenter = size * 0.5;
+  const cyCenter = size * 0.54;
 
-  ctx.strokeStyle = '#4c3a29';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.5, size * 0.96);
-  ctx.lineTo(size * 0.5, size * 0.3);
-  ctx.moveTo(size * 0.5, size * 0.72);
-  ctx.lineTo(size * 0.25, size * 0.46);
-  ctx.moveTo(size * 0.5, size * 0.64);
-  ctx.lineTo(size * 0.75, size * 0.42);
-  ctx.stroke();
-
-  // Neutral-green varied leaf cluster tinted dynamically by instanceColor for multi-species shrubs
-  for (let i = 0; i < 46; i++) {
-    const cx = size * (0.15 + rng() * 0.7);
-    const cy = size * (0.14 + rng() * 0.72);
-    if (Math.hypot(cx - size * 0.5, cy - size * 0.52) > size * 0.42) continue;
+  // Plush multi-layer leaf cloud tinted dynamically by instanceColor for multi-species shrubs
+  const leafCount = 74;
+  for (let i = 0; i < leafCount; i++) {
+    const t = i / (leafCount - 1);
+    const r = Math.sqrt(t) * size * 0.37;
+    const theta = i * 2.399963 + (rng() - 0.5) * 0.2;
+    const cx = cxCenter + Math.cos(theta) * r;
+    const cy = cyCenter + Math.sin(theta) * r * 0.94;
+    const isOuter = r > size * 0.2;
     const shade = rng();
     drawOvateLeaf(
       ctx,
       cx,
       cy,
-      Math.atan2(cy - size * 0.65, cx - size * 0.5) + (rng() - 0.5) * 0.75,
-      24 + rng() * 14,
-      11 + rng() * 6,
-      shade < 0.35 ? '#3e5e2c' : '#537738',
-      shade < 0.45 ? '#6d9447' : '#85ab54'
+      theta + Math.PI * 0.5 + (rng() - 0.5) * 0.65,
+      (isOuter ? 24 : 28) + rng() * 11,
+      (isOuter ? 12 : 14) + rng() * 5,
+      isOuter ? (shade < 0.45 ? '#355c24' : '#436e2c') : '#244419',
+      isOuter ? (shade < 0.45 ? '#729f46' : '#8ab656') : '#517d33'
     );
   }
 
-  // Occasional subtle wildflower cream/gold speckles
-  for (let w = 0; w < 10; w++) {
-    const wx = size * (0.25 + rng() * 0.5);
-    const wy = size * (0.22 + rng() * 0.45);
-    ctx.fillStyle = w % 2 === 0 ? '#ebe4b6' : '#e0b94a';
+  // Subtle wildflower cream/gold buds on outer tips
+  for (let w = 0; w < 11; w++) {
+    const r = (0.38 + rng() * 0.55) * size * 0.32;
+    const theta = w * 2.399963 + 1.4;
+    const wx = cxCenter + Math.cos(theta) * r;
+    const wy = cyCenter - 6 + Math.sin(theta) * r * 0.88;
+    ctx.fillStyle = w % 2 === 0 ? '#f0e9bc' : '#e4be4c';
     ctx.beginPath();
     ctx.arc(wx, wy, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  return finalizeSpriteTexture(c, 2.2, maxAniso).map;
+  return finalizeSpriteTexture(c, 1.9, maxAniso).map;
 }
 
 function buildPawpawLeafTexture(maxAniso: number): THREE.CanvasTexture {
@@ -788,46 +775,66 @@ function mergePartList(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 /**
- * Multi-tier crossed botanical bush canopy spray geometry (for Bougainvillea, Hibiscus, Lantana, Wild Bushes)
- * Zero spherical blobs — organic layered foliage planes with bottom-center pivot (y >= 0).
+ * Volumetric multi-puff bush cluster geometry (for Bougainvillea, Hibiscus, Lantana, Wild Bushes)
+ * 12–14 smaller tilted, cupped foliage rosettes arranged as a rounded shrub dome with soft outward normals.
  */
-function buildLayeredBushClusterGeo(layers = 5, radius = 0.56, height = 0.85, seed = 101): THREE.BufferGeometry {
+function buildLayeredBushClusterGeo(rosetteCount = 13, radius = 0.56, height = 0.85, seed = 101): THREE.BufferGeometry {
   const rng = mulberry32(seed);
   const planes: THREE.BufferGeometry[] = [];
   const mat4 = new THREE.Matrix4();
-  const euler = new THREE.Euler();
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const quat = new THREE.Quaternion();
   const pos = new THREE.Vector3();
-  const scale = new THREE.Vector3();
+  const scale = new THREE.Vector3(1, 1, 1);
 
-  const cShadow = new THREE.Color('#6a725c');
+  const count = Math.max(10, Math.min(16, rosetteCount < 8 ? rosetteCount * 2 + 2 : rosetteCount));
+  const cShadow = new THREE.Color('#4a5a38');
   const cSun = new THREE.Color('#ffffff');
   const cTmp = new THREE.Color();
 
-  for (let i = 0; i < layers; i++) {
-    const yaw = (i / layers) * Math.PI * 2 + (rng() - 0.5) * 0.45;
-    const isInner = i % 2 === 0;
-    const pw = radius * (isInner ? 1.45 : 1.75) * (0.85 + rng() * 0.3);
-    const ph = height * (isInner ? 0.92 : 0.78) * (0.88 + rng() * 0.24);
-    const p = new THREE.PlaneGeometry(pw, ph);
-    p.translate(0, ph * 0.44, 0);
+  for (let i = 0; i < count; i++) {
+    const tierFrac = i / Math.max(1, count - 1);
+    const yaw = i * 2.399963 + (rng() - 0.5) * 0.42;
+    const isCrown = tierFrac > 0.72;
+    const isCollar = tierFrac < 0.42;
 
-    const radialOff = isInner ? 0.06 : radius * (0.18 + rng() * 0.22);
-    pos.set(Math.cos(yaw) * radialOff, (isInner ? 0.14 : 0.04) + rng() * 0.1, Math.sin(yaw) * radialOff);
-    euler.set((rng() - 0.5) * 0.32, yaw, (rng() - 0.5) * 0.36);
+    const pw = radius * (isCrown ? 1.05 : isCollar ? 1.18 : 1.12) * (0.86 + rng() * 0.24);
+    const ph = height * (isCrown ? 0.62 : isCollar ? 0.74 : 0.68) * (0.88 + rng() * 0.22);
+    const p = new THREE.PlaneGeometry(pw, ph, 2, 2);
+    const pRaw = p.attributes.position as THREE.BufferAttribute;
+    const bulge = Math.min(pw, ph) * 0.16;
+    for (let v = 0; v < pRaw.count; v++) {
+      const vx = pRaw.getX(v);
+      const vy = pRaw.getY(v);
+      const nx = vx / Math.max(0.01, pw * 0.5);
+      const ny = vy / Math.max(0.01, ph * 0.5);
+      pRaw.setZ(v, (1.0 - Math.min(1.4, nx * nx + ny * ny) * 0.68) * bulge);
+    }
+    p.translate(0, ph * 0.42, 0);
+    p.computeVertexNormals();
+
+    const radialOff = isCrown ? radius * (0.04 + rng() * 0.12) : radius * (0.14 + (1 - tierFrac) * 0.22);
+    const tiltOut = isCrown ? 0.22 + rng() * 0.34 : isCollar ? 0.76 + rng() * 0.36 : 0.46 + rng() * 0.34;
+    const baseY = isCrown ? height * (0.36 + rng() * 0.14) : isCollar ? 0.02 + rng() * 0.08 : height * (0.16 + rng() * 0.12);
+
+    pos.set(Math.sin(yaw) * radialOff, baseY, Math.cos(yaw) * radialOff);
+    euler.set(tiltOut, yaw, (rng() - 0.5) * 0.35, 'YXZ');
     quat.setFromEuler(euler);
-    scale.set(1, 1, 1);
     mat4.compose(pos, quat, scale);
     p.applyMatrix4(mat4);
 
-    // Subtle interior bush AO gradient
+    // Inner-core to outer-crown soft botanical AO gradient
     const vCount = p.attributes.position.count;
     const cols = new Float32Array(vCount * 3);
     const pPos = p.attributes.position as THREE.BufferAttribute;
     for (let v = 0; v < vCount; v++) {
+      const px = pPos.getX(v);
       const py = pPos.getY(v);
-      const t = THREE.MathUtils.clamp(py / height, 0, 1);
-      cTmp.copy(cShadow).lerp(cSun, 0.35 + t * 0.65);
+      const pz = pPos.getZ(v);
+      const radialT = THREE.MathUtils.clamp(Math.hypot(px, pz) / Math.max(0.15, radius * 1.15), 0, 1);
+      const heightT = THREE.MathUtils.clamp(py / Math.max(0.2, height), 0, 1);
+      const ao = THREE.MathUtils.clamp(0.26 + heightT * 0.56 + radialT * 0.26, 0.26, 1.0);
+      cTmp.copy(cShadow).lerp(cSun, ao);
       cols[v * 3] = cTmp.r;
       cols[v * 3 + 1] = cTmp.g;
       cols[v * 3 + 2] = cTmp.b;
@@ -836,7 +843,21 @@ function buildLayeredBushClusterGeo(layers = 5, radius = 0.56, height = 0.85, se
     planes.push(p);
   }
 
-  return mergePartList(planes);
+  const merged = mergePartList(planes);
+  // Blend rosette normals toward a smooth outward shrub dome so overlapping puffs shade like soft 3D foliage
+  const mPos = merged.attributes.position as THREE.BufferAttribute;
+  const mNrm = merged.attributes.normal as THREE.BufferAttribute;
+  const out = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+  const midY = height * 0.38;
+  for (let i = 0; i < mPos.count; i++) {
+    out.set(mPos.getX(i), mPos.getY(i) - midY, mPos.getZ(i));
+    if (out.lengthSq() > 1e-5) out.normalize();
+    else out.set(0, 1, 0);
+    nrm.fromBufferAttribute(mNrm, i).lerp(out, 0.84).normalize();
+    mNrm.setXYZ(i, nrm.x, nrm.y, nrm.z);
+  }
+  return merged;
 }
 
 /**
@@ -845,7 +866,7 @@ function buildLayeredBushClusterGeo(layers = 5, radius = 0.56, height = 0.85, se
 function buildFernRosetteGeo(frondCount = 10, height = 0.58, spread = 0.62, seed = 202): THREE.BufferGeometry {
   const rng = mulberry32(seed);
   const parts: THREE.BufferGeometry[] = [];
-  const cRoot = new THREE.Color('#66725a');
+  const cRoot = new THREE.Color('#5a6d48');
   const cTip = new THREE.Color('#ffffff');
   const cTmp = new THREE.Color();
 
@@ -853,7 +874,7 @@ function buildFernRosetteGeo(frondCount = 10, height = 0.58, spread = 0.62, seed
     const yaw = (i / frondCount) * Math.PI * 2 + (rng() - 0.5) * 0.32;
     const isOuter = i % 2 === 0;
     const fLen = spread * (isOuter ? 1.05 : 0.82) * (0.85 + rng() * 0.3);
-    const fW = fLen * 0.54;
+    const fW = fLen * 0.56;
     const g = new THREE.PlaneGeometry(fW, fLen, 2, 4);
     g.translate(0, fLen * 0.5, 0);
 
@@ -882,7 +903,17 @@ function buildFernRosetteGeo(frondCount = 10, height = 0.58, spread = 0.62, seed
     g.computeVertexNormals();
     parts.push(g);
   }
-  return mergePartList(parts);
+  const merged = mergePartList(parts);
+  const mPos = merged.attributes.position as THREE.BufferAttribute;
+  const mNrm = merged.attributes.normal as THREE.BufferAttribute;
+  const out = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+  for (let i = 0; i < mPos.count; i++) {
+    out.set(mPos.getX(i) * 1.4, 0.75 + mPos.getY(i), mPos.getZ(i) * 1.4).normalize();
+    nrm.fromBufferAttribute(mNrm, i).lerp(out, 0.65).normalize();
+    mNrm.setXYZ(i, nrm.x, nrm.y, nrm.z);
+  }
+  return merged;
 }
 
 /**
@@ -1294,12 +1325,13 @@ export function buildOptimizedBananaGroves(options: {
   const bananaLeafMat = new THREE.MeshStandardMaterial({
     map: options.textures.bananaLeafMap,
     normalMap: options.textures.bananaLeafNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.58, 0.58),
     roughnessMap: options.textures.bananaLeafRoughness,
-    alphaTest: 0.4,
+    alphaTest: 0.30,
     side: THREE.DoubleSide,
-    roughness: 0.5,
-    metalness: 0.03,
+    roughness: 0.64,
+    metalness: 0.01,
+    envMapIntensity: 0.22,
   });
   bananaLeafMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -1313,15 +1345,25 @@ export function buildOptimizedBananaGroves(options: {
       );
     shader.fragmentShader =
       `varying vec2 vLeafUv;\n` +
-      shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `
-        #include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * 0.10 * smoothstep(0.2, 0.95, vLeafUv.y);
-        `
-      );
+      shader.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          #ifdef DOUBLE_SIDED
+            normal *= faceDirection;
+          #endif
+          `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.11, 0.14, 0.04) * smoothstep(0.18, 0.95, vLeafUv.y);
+          `
+        );
   };
-  bananaLeafMat.customProgramCacheKey = () => 'sonko-instanced-banana-v2';
+  bananaLeafMat.customProgramCacheKey = () => 'sonko-instanced-banana-v5';
   applyNaturalWindShader(bananaLeafMat, {
     swayScaleM: 0.088,
     flutterScaleM: 0.026,
@@ -1402,7 +1444,7 @@ export function buildOptimizedBananaGroves(options: {
         partDummy.updateMatrix();
         leafMatrices.push(new THREE.Matrix4().multiplyMatrices(stemWorld, partDummy.matrix));
 
-        cLeaf.set('#eef7dc').lerp(new THREE.Color('#c2d688'), rng() * 0.65);
+        cLeaf.set('#e2f0ba').lerp(new THREE.Color('#b6d66c'), rng() * 0.65);
         leafColors.push(cLeaf.clone());
       }
     });
@@ -1428,6 +1470,7 @@ export function buildOptimizedBananaGroves(options: {
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
+    if (im.boundingSphere) im.boundingSphere.radius += 0.9;
     im.userData.__noCastShadow = !castShadow;
     im.userData.__noReceiveShadow = !receiveShadow;
     im.castShadow = sh && castShadow;
@@ -1518,6 +1561,14 @@ export function buildInstancedPawpawTrees(options: {
     lPos.setXYZ(i, lx, archY, archZ);
   }
   leafCrownGeo.computeVertexNormals();
+  const lNrm = leafCrownGeo.attributes.normal as THREE.BufferAttribute;
+  const lOut = new THREE.Vector3();
+  const lTmp = new THREE.Vector3();
+  for (let i = 0; i < lPos.count; i++) {
+    lOut.set(lPos.getX(i) * 0.9, 0.85 + lPos.getY(i) * 0.8, lPos.getZ(i) * 0.9).normalize();
+    lTmp.fromBufferAttribute(lNrm, i).lerp(lOut, 0.55).normalize();
+    lNrm.setXYZ(i, lTmp.x, lTmp.y, lTmp.z);
+  }
 
   // Ovoid papaya fruit geometry
   const fruitGeo = new THREE.SphereGeometry(0.11, 9, 7);
@@ -1530,11 +1581,37 @@ export function buildInstancedPawpawTrees(options: {
   });
   const leafMat = new THREE.MeshStandardMaterial({
     map: floraTex.pawpawLeafMap,
-    alphaTest: 0.38,
+    alphaTest: 0.30,
     side: THREE.DoubleSide,
-    roughness: 0.54,
-    metalness: 0.02,
+    roughness: 0.68,
+    metalness: 0.01,
+    envMapIntensity: 0.18,
   });
+  leafMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying float vPawpawH;\n` +
+      shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvPawpawH = uv.y;`);
+    shader.fragmentShader =
+      `varying float vPawpawH;\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          #ifdef DOUBLE_SIDED
+            normal *= faceDirection;
+          #endif
+          `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.11, 0.14, 0.04) * smoothstep(0.2, 0.95, vPawpawH);
+          `
+        );
+  };
+  leafMat.customProgramCacheKey = () => 'sonko-pawpaw-foliage-v2';
   applyNaturalWindShader(leafMat, {
     swayScaleM: 0.068,
     flutterScaleM: 0.025,
@@ -1582,7 +1659,7 @@ export function buildInstancedPawpawTrees(options: {
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       leafMatrices.push(dummy.matrix.clone());
-      cTmp.set(tier === 1 ? '#f2fad8' : '#c6da8e').lerp(new THREE.Color('#ddeaa8'), rng() * 0.5);
+      cTmp.set(tier === 1 ? '#cfe09c' : '#b5cc72').lerp(new THREE.Color('#c4d88c'), rng() * 0.5);
       leafColors.push(cTmp.clone());
     }
 
@@ -1620,6 +1697,7 @@ export function buildInstancedPawpawTrees(options: {
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
+    if (im.boundingSphere) im.boundingSphere.radius += 0.9;
     im.userData.__noCastShadow = !castShadow;
     im.castShadow = sh && castShadow;
     im.receiveShadow = sh;
@@ -1725,40 +1803,51 @@ export function buildUgandanEcosystemLayer(options: {
     return m;
   };
 
-  // Helper to attach wind + crisp alpha material
+  // Helper to attach wind + crisp alpha + DoubleSide backface normal stabilization
   const makeSpriteMat = (
     map: THREE.Texture,
     normalMap: THREE.DataTexture | null,
     windSway: number,
     windFlutter: number,
-    roughness = 0.6,
+    roughness = 0.72,
     heightRef = 0.85,
-    emissiveLift = 0.06
+    emissiveLift = 0.05
   ) => {
     const m = new THREE.MeshStandardMaterial({
       map,
       normalMap: normalMap ?? undefined,
-      normalScale: normalMap ? new THREE.Vector2(0.8, 0.8) : undefined,
-      alphaTest: 0.36,
+      normalScale: normalMap ? new THREE.Vector2(0.55, 0.55) : undefined,
+      alphaTest: 0.30,
       side: THREE.DoubleSide,
-      roughness,
-      metalness: 0.02,
+      roughness: Math.max(0.68, roughness),
+      metalness: 0.01,
+      envMapIntensity: 0.18,
       vertexColors: false,
     });
-    if (emissiveLift > 0) {
-      m.onBeforeCompile = (shader) => {
-        shader.vertexShader =
-          `varying float vFloraH;\n` +
-          shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvFloraH = uv.y;`);
-        shader.fragmentShader =
-          `varying float vFloraH;\n` +
-          shader.fragmentShader.replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${emissiveLift.toFixed(3)} * smoothstep(0.25, 0.95, vFloraH);`
-          );
-      };
-      m.customProgramCacheKey = () => `ug-flora-lit-${emissiveLift.toFixed(3)}`;
-    }
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        `varying float vFloraH;\n` +
+        shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvFloraH = uv.y;`);
+      let frag =
+        `varying float vFloraH;\n` +
+        shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          #ifdef DOUBLE_SIDED
+            normal *= faceDirection;
+          #endif
+          `
+        );
+      if (emissiveLift > 0) {
+        frag = frag.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.15, 0.55) * ${emissiveLift.toFixed(3)} * smoothstep(0.22, 0.95, vFloraH);`
+        );
+      }
+      shader.fragmentShader = frag;
+    };
+    m.customProgramCacheKey = () => `ug-flora-lit-v2-${normalMap ? 'nm' : 'flat'}-${emissiveLift.toFixed(3)}`;
     if (windSway > 0) {
       applyNaturalWindShader(m, {
         swayScaleM: windSway,
@@ -1782,52 +1871,63 @@ export function buildUgandanEcosystemLayer(options: {
   > = {};
 
   if (usedSpecies.has('bougainvillea')) {
-    const geo = regGeo(buildLayeredBushClusterGeo(6, 0.62, 1.05, 701));
-    const mat = makeSpriteMat(floraTex.bougainvilleaMap, floraTex.bougainvilleaNormal, 0.055, 0.022, 0.56, 1.05, 0.07);
+    const geo = regGeo(buildLayeredBushClusterGeo(13, 0.62, 1.05, 701));
+    const mat = makeSpriteMat(floraTex.bougainvilleaMap, floraTex.bougainvilleaNormal, 0.055, 0.022, 0.56, 1.05, 0.08);
     mat.vertexColors = true;
     specConfig.bougainvillea = [{ geo, mat, castShadow: Boolean(options.castShadowsOnShrubs), receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('hibiscus')) {
-    const geo = regGeo(buildLayeredBushClusterGeo(6, 0.58, 0.98, 719));
-    const mat = makeSpriteMat(floraTex.hibiscusMap, floraTex.hibiscusNormal, 0.052, 0.02, 0.48, 0.98, 0.06);
+    const geo = regGeo(buildLayeredBushClusterGeo(13, 0.58, 0.98, 719));
+    const mat = makeSpriteMat(floraTex.hibiscusMap, floraTex.hibiscusNormal, 0.052, 0.02, 0.48, 0.98, 0.07);
     mat.vertexColors = true;
     specConfig.hibiscus = [{ geo, mat, castShadow: Boolean(options.castShadowsOnShrubs), receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('lantana')) {
-    const geo = regGeo(buildLayeredBushClusterGeo(5, 0.54, 0.72, 733));
-    const mat = makeSpriteMat(floraTex.lantanaMap, floraTex.lantanaNormal, 0.048, 0.018, 0.58, 0.72, 0.06);
+    const geo = regGeo(buildLayeredBushClusterGeo(12, 0.54, 0.72, 733));
+    const mat = makeSpriteMat(floraTex.lantanaMap, floraTex.lantanaNormal, 0.048, 0.018, 0.58, 0.72, 0.07);
     mat.vertexColors = true;
     specConfig.lantana = [{ geo, mat, castShadow: Boolean(options.castShadowsOnShrubs), receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('wildBush')) {
-    const geo = regGeo(buildLayeredBushClusterGeo(6, 0.66, 0.95, 751));
-    const mat = makeSpriteMat(floraTex.wildBushMap, null, 0.055, 0.02, 0.64, 0.95, 0.05);
+    const geo = regGeo(buildLayeredBushClusterGeo(14, 0.66, 0.95, 751));
+    const mat = makeSpriteMat(floraTex.wildBushMap, null, 0.055, 0.02, 0.64, 0.95, 0.065);
     mat.vertexColors = true;
     specConfig.wildBush = [{ geo, mat, castShadow: false, receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('fern')) {
     const geo = regGeo(buildFernRosetteGeo(10, 0.52, 0.6, 769));
-    const mat = makeSpriteMat(floraTex.fernFrondMap, null, 0.045, 0.018, 0.62, 0.55, 0.05);
+    const mat = makeSpriteMat(floraTex.fernFrondMap, null, 0.045, 0.018, 0.62, 0.55, 0.065);
     mat.vertexColors = true;
     specConfig.fern = [{ geo, mat, castShadow: false, receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('broadleaf')) {
     const geo = regGeo(buildFernRosetteGeo(8, 0.65, 0.55, 787));
-    const mat = makeSpriteMat(floraTex.broadleafPlantMap, null, 0.05, 0.016, 0.46, 0.65, 0.07);
+    const mat = makeSpriteMat(floraTex.broadleafPlantMap, null, 0.05, 0.016, 0.46, 0.65, 0.08);
     mat.vertexColors = true;
     specConfig.broadleaf = [{ geo, mat, castShadow: false, receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('aloe')) {
     const geo = regGeo(buildAloeRosetteGeo(809));
-    const mat = regMat(
-      new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        vertexColors: true,
-        roughness: 0.42,
-        metalness: 0.03,
-        side: THREE.DoubleSide,
-      })
-    );
+    const aloeMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.42,
+      metalness: 0.03,
+      side: THREE.DoubleSide,
+    });
+    aloeMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `
+        #include <normal_fragment_maps>
+        #ifdef DOUBLE_SIDED
+          normal *= faceDirection;
+        #endif
+        `
+      );
+    };
+    aloeMat.customProgramCacheKey = () => 'sonko-aloe-doublesided-v1';
+    const mat = regMat(aloeMat);
     specConfig.aloe = [{ geo, mat, castShadow: false, receiveShadow: true, tinted: true }];
   }
   if (usedSpecies.has('cassava')) {
@@ -2022,6 +2122,7 @@ export function buildUgandanEcosystemLayer(options: {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
+      if (im.boundingSphere) im.boundingSphere.radius += 0.75;
       group.add(im);
       insts.push(im);
     }

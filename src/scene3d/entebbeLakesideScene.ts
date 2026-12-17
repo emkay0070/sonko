@@ -854,7 +854,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   const sandMat = new THREE.MeshStandardMaterial({
     map: sandTex.albedoMap,
     normalMap: sandTex.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: sandTex.roughnessMap,
     roughness: 0.94,
     metalness: 0.02,
@@ -925,7 +925,7 @@ export function buildEntebbeLakesideEnvironment(options: {
               ? `
           _eGrassMask = coastalGrassMaskAt(vSandWorldPos, (_eFbm - 0.5) * 2.2 + (_eDet - 0.5) * 1.1, _eShoreDist);
           if (_eGrassMask > 0.01) {
-            vec3 coastalTurf = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.33).rgb *
+            vec3 coastalTurf = texture2D(uGrassAlbedo, vSandWorldPos.xz * 0.28).rgb *
               mix(vec3(0.86, 0.92, 0.78), vec3(1.12, 1.08, 0.92), _eFbm);
             diffuseColor.rgb = mix(diffuseColor.rgb, coastalTurf, _eGrassMask * 0.96);
           }
@@ -944,7 +944,7 @@ export function buildEntebbeLakesideEnvironment(options: {
             hasCoastalGrass
               ? `
           if (_eGrassMask > 0.02) {
-            vec3 cgN = texture2D(uGrassNormal, vSandWorldPos.xz * 0.33).xyz * 2.0 - 1.0;
+            vec3 cgN = texture2D(uGrassNormal, vSandWorldPos.xz * 0.28).xyz * 2.0 - 1.0;
             normal = normalize(mix(normal, normalize(normal + vec3(cgN.x, 0.0, cgN.y) * 0.55), _eGrassMask));
           }
           `
@@ -1193,7 +1193,7 @@ export function buildEntebbeLakesideEnvironment(options: {
     roughnessMap: frondTex.roughnessMap,
     roughness: 0.52,
     metalness: 0.03,
-    alphaTest: 0.35,
+    alphaTest: 0.24,
     side: THREE.DoubleSide,
   });
   frondMat.onBeforeCompile = (shader) => {
@@ -1217,13 +1217,13 @@ export function buildEntebbeLakesideEnvironment(options: {
         `
       );
   };
+  frondMat.customProgramCacheKey = () => 'entebbe-pbr-palm-frond-v4';
   applyNaturalWindShader(frondMat, {
     swayScaleM: 0.12,
     flutterScaleM: 0.038,
     heightMode: 'uv',
     bendExponent: 1.5,
   });
-  frondMat.customProgramCacheKey = () => 'entebbe-pbr-palm-frond-v4';
 
   trackedMats.add(barkMat);
   trackedMats.add(coconutMat);
@@ -1351,6 +1351,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   allFrondsInst.instanceMatrix.needsUpdate = true;
   if (allFrondsInst.instanceColor) allFrondsInst.instanceColor.needsUpdate = true;
   allFrondsInst.computeBoundingSphere();
+  if (allFrondsInst.boundingSphere) allFrondsInst.boundingSphere.radius += 1.25;
   allFrondsInst.castShadow = shadowsActive();
   allFrondsInst.receiveShadow = shadowsActive();
   group.add(allFrondsInst);
@@ -1364,6 +1365,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   smallFrondsInst.instanceMatrix.needsUpdate = true;
   if (smallFrondsInst.instanceColor) smallFrondsInst.instanceColor.needsUpdate = true;
   smallFrondsInst.computeBoundingSphere();
+  if (smallFrondsInst.boundingSphere) smallFrondsInst.boundingSphere.radius += 0.85;
   smallFrondsInst.castShadow = shadowsActive();
   group.add(smallFrondsInst);
 
@@ -1379,7 +1381,7 @@ export function buildEntebbeLakesideEnvironment(options: {
     roughnessMap: broadLeafTex.roughnessMap,
     roughness: 0.48,
     metalness: 0.03,
-    alphaTest: 0.35,
+    alphaTest: 0.25,
     side: THREE.DoubleSide,
   });
   applyNaturalWindShader(broadMat, {
@@ -1426,6 +1428,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   shrubInst.instanceMatrix.needsUpdate = true;
   if (shrubInst.instanceColor) shrubInst.instanceColor.needsUpdate = true;
   shrubInst.computeBoundingSphere();
+  if (shrubInst.boundingSphere) shrubInst.boundingSphere.radius += 0.65;
   shrubInst.castShadow = shadowsActive();
   shrubInst.receiveShadow = shadowsActive();
   group.add(shrubInst);
@@ -1436,7 +1439,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   trackedGeos.add(grassGeo);
   const grassMat = new THREE.MeshStandardMaterial({
     map: beachGrassTex,
-    alphaTest: 0.35,
+    alphaTest: 0.24,
     side: THREE.DoubleSide,
     roughness: 0.68,
     metalness: 0.02,
@@ -1478,6 +1481,7 @@ export function buildEntebbeLakesideEnvironment(options: {
   grassInst.instanceMatrix.needsUpdate = true;
   if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
   grassInst.computeBoundingSphere();
+  if (grassInst.boundingSphere) grassInst.boundingSphere.radius += 0.45;
   grassInst.castShadow = false;
   grassInst.receiveShadow = shadowsActive();
   group.add(grassInst);
@@ -1933,6 +1937,152 @@ export function buildEntebbeLakesideEnvironment(options: {
   boatGroup.add(basket);
 
   group.add(boatGroup);
+
+  // =========================================================================
+  // 7B. UGANDAN LAKESIDE LANDING JETTY, FISH-DRYING RACK & PAPYRUS BANDA
+  // =========================================================================
+  // 1) Weathered Timber Lakeside Pier extending into shallow cove at x = 7.2
+  const jetty = new THREE.Group();
+  jetty.name = 'EntebbeLakesideJetty';
+  const jettyDeckY = 0.26;
+  const pilingGeo = new THREE.CylinderGeometry(0.085, 0.105, 1.85, 8);
+  const stringerGeo = new THREE.BoxGeometry(0.11, 0.12, 6.0);
+  const plankGeo = new THREE.BoxGeometry(1.36, 0.045, 0.21);
+  trackedGeos.add(pilingGeo);
+  trackedGeos.add(stringerGeo);
+  trackedGeos.add(plankGeo);
+
+  for (const pz of [-3.7, -5.5, -7.3, -9.1]) {
+    for (const px of [-0.54, 0.54]) {
+      const piling = new THREE.Mesh(pilingGeo, boatTimberMat);
+      piling.position.set(7.2 + px, jettyDeckY - 0.52, pz);
+      piling.castShadow = false;
+      piling.receiveShadow = shadowsActive();
+      jetty.add(piling);
+    }
+  }
+  for (const sx of [-0.48, 0.48]) {
+    const stringer = new THREE.Mesh(stringerGeo, boatDarkKeelMat);
+    stringer.position.set(7.2 + sx, jettyDeckY - 0.06, -6.4);
+    jetty.add(stringer);
+  }
+  for (let i = 0; i < 23; i++) {
+    const plank = new THREE.Mesh(plankGeo, boatTimberMat);
+    plank.position.set(7.2 + (hash(i * 7) - 0.5) * 0.03, jettyDeckY + 0.02, -3.55 - i * 0.255);
+    plank.rotation.y = (hash(i * 11) - 0.5) * 0.03;
+    plank.receiveShadow = shadowsActive();
+    jetty.add(plank);
+  }
+  const jettyRopeCoil = new THREE.Mesh(ropeCoilGeo, boatRopeMat);
+  jettyRopeCoil.position.set(7.65, jettyDeckY + 0.055, -8.85);
+  jetty.add(jettyRopeCoil);
+  group.add(jetty);
+
+  // 2) Wooden Tilapia Drying Rack & Fisherman Cooler Box on East Sand Berm (x = 6.2, z = -0.8)
+  const rackGroup = new THREE.Group();
+  rackGroup.name = 'EntebbeFishermanRack';
+  const rBaseY = beachSurfaceY(6.2, -0.8);
+  rackGroup.position.set(6.2, rBaseY, -0.8);
+  rackGroup.rotation.y = -0.45;
+
+  const rPostGeo = new THREE.CylinderGeometry(0.04, 0.055, 1.48, 7);
+  const rCrossGeo = new THREE.CylinderGeometry(0.032, 0.036, 1.65, 7);
+  const fishGeo = new THREE.SphereGeometry(0.095, 8, 6);
+  fishGeo.scale(0.45, 1.55, 0.72);
+  trackedGeos.add(rPostGeo);
+  trackedGeos.add(rCrossGeo);
+  trackedGeos.add(fishGeo);
+
+  for (const px of [-0.68, 0.68]) {
+    const rp = new THREE.Mesh(rPostGeo, boatTimberMat);
+    rp.position.set(px, 0.68, 0);
+    rp.castShadow = shadowsActive();
+    rackGroup.add(rp);
+  }
+  const topBar = new THREE.Mesh(rCrossGeo, boatTimberMat);
+  topBar.rotation.z = Math.PI * 0.5;
+  topBar.position.set(0, 1.32, 0);
+  rackGroup.add(topBar);
+
+  const silverFishMat = new THREE.MeshStandardMaterial({
+    color: '#9aa4ad',
+    roughness: 0.42,
+    metalness: 0.48,
+  });
+  const coolerMat = new THREE.MeshStandardMaterial({
+    color: '#187c94',
+    roughness: 0.46,
+    metalness: 0.05,
+  });
+  const coolerLidMat = new THREE.MeshStandardMaterial({
+    color: '#f2ece1',
+    roughness: 0.52,
+  });
+  trackedMats.add(silverFishMat);
+  trackedMats.add(coolerMat);
+  trackedMats.add(coolerLidMat);
+
+  for (let f = 0; f < 5; f++) {
+    const fx = -0.44 + f * 0.22;
+    const fish = new THREE.Mesh(fishGeo, silverFishMat);
+    fish.position.set(fx, 1.12, 0);
+    fish.rotation.z = (f % 2 === 0 ? 1 : -1) * 0.08;
+    rackGroup.add(fish);
+  }
+  const coolerBox = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.36, 0.38), coolerMat);
+  coolerBox.position.set(-0.22, 0.16, 0.55);
+  coolerBox.castShadow = shadowsActive();
+  rackGroup.add(coolerBox);
+  const coolerLid = new THREE.Mesh(new THREE.BoxGeometry(0.61, 0.06, 0.41), coolerLidMat);
+  coolerLid.position.set(-0.22, 0.36, 0.55);
+  rackGroup.add(coolerLid);
+  trackedGeos.add(coolerBox.geometry);
+  trackedGeos.add(coolerLid.geometry);
+  group.add(rackGroup);
+
+  // 3) Papyrus-Thatch Sun Shelter Banda tucked cleanly on West Headland Berm (-8.6, 6.2)
+  const banda = new THREE.Group();
+  banda.name = 'EntebbeBeachBanda';
+  const bandaY = beachSurfaceY(-8.6, 6.2);
+  banda.position.set(-8.6, bandaY, 6.2);
+  banda.rotation.y = 0.48;
+
+  const bandaPostGeo = new THREE.CylinderGeometry(0.065, 0.08, 2.35, 8);
+  const bandaRoofGeo = new THREE.ConeGeometry(2.35, 1.25, 12);
+  const bandaBenchGeo = new THREE.BoxGeometry(1.5, 0.07, 0.42);
+  trackedGeos.add(bandaPostGeo);
+  trackedGeos.add(bandaRoofGeo);
+  trackedGeos.add(bandaBenchGeo);
+
+  const thatchShadeMat = new THREE.MeshStandardMaterial({
+    map: options.textures?.reedMatAlbedo ?? barkTex.albedoMap,
+    normalMap: options.textures?.reedMatNormal ?? barkTex.normalMap,
+    color: '#c7aa74',
+    roughness: 0.92,
+  });
+  trackedMats.add(thatchShadeMat);
+
+  for (const [bx, bz] of [
+    [-1.15, -1.15],
+    [1.15, -1.15],
+    [-1.15, 1.15],
+    [1.15, 1.15],
+  ]) {
+    const bp = new THREE.Mesh(bandaPostGeo, boatTimberMat);
+    bp.position.set(bx, 1.1, bz);
+    bp.castShadow = shadowsActive();
+    banda.add(bp);
+  }
+  const bRoof = new THREE.Mesh(bandaRoofGeo, thatchShadeMat);
+  bRoof.position.set(0, 2.72, 0);
+  bRoof.castShadow = shadowsActive();
+  bRoof.receiveShadow = shadowsActive();
+  banda.add(bRoof);
+
+  const bBench = new THREE.Mesh(bandaBenchGeo, boatTimberMat);
+  bBench.position.set(0, 0.42, -0.35);
+  banda.add(bBench);
+  group.add(banda);
 
   const entebbeGrassCarpet: GrassFieldRig = buildGrassCoverField({
     seed: 202641,

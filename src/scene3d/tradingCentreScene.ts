@@ -458,7 +458,7 @@ export function buildTradingCentreEnvironment(options: {
     new THREE.MeshStandardMaterial({
       map: options.textures.murramAlbedo,
       normalMap: options.textures.murramNormal,
-      normalScale: new THREE.Vector2(1.4, 1.4),
+      normalScale: new THREE.Vector2(1.0, 1.0),
       roughnessMap: options.textures.murramRoughness,
       roughness: 0.9,
       metalness: 0.02,
@@ -510,7 +510,7 @@ export function buildTradingCentreEnvironment(options: {
           diffuseColor.rgb *= mix(vec3(0.90, 0.86, 0.83), vec3(1.08, 1.04, 0.99), _tFbm * 0.62 + _tDet * 0.38);
           float _tGrassMask = tradingGrassMaskAt(vTradeWorldPos, (_tFbm - 0.5) * 2.1 + (_tDet - 0.5) * 1.1);
           if (_tGrassMask > 0.01) {
-            vec3 tgTurf = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.33).rgb *
+            vec3 tgTurf = texture2D(uGrassAlbedo, vTradeWorldPos.xz * 0.28).rgb *
               mix(vec3(0.86, 0.91, 0.78), vec3(1.12, 1.07, 0.92), _tFbm);
             diffuseColor.rgb = mix(diffuseColor.rgb, tgTurf, _tGrassMask * 0.94);
           }
@@ -523,7 +523,7 @@ export function buildTradingCentreEnvironment(options: {
           `
           #include <normal_fragment_maps>
           if (_tGrassMask > 0.02) {
-            vec3 tgN = texture2D(uGrassNormal, vTradeWorldPos.xz * 0.33).xyz * 2.0 - 1.0;
+            vec3 tgN = texture2D(uGrassNormal, vTradeWorldPos.xz * 0.28).xyz * 2.0 - 1.0;
             normal = normalize(mix(normal, normalize(normal + vec3(tgN.x, 0.0, tgN.y) * 0.55), _tGrassMask));
           }
           `
@@ -797,12 +797,29 @@ export function buildTradingCentreEnvironment(options: {
     skirt.position.set(0, 0.29 + 0.14, -0.1);
     duka.add(skirt);
 
-    // Corrugated Mabati roof + slanted front veranda canopy
+    // Corner masonry pilasters framing shopfront facade
+    const pilasterGeo = trackGeo(new THREE.BoxGeometry(0.24, 3.08, 0.22));
+    for (const px of [-2.28, 2.28]) {
+      const pil = new THREE.Mesh(pilasterGeo, concretePlinthMat);
+      pil.position.set(px, 0.29 + 1.54, 1.62);
+      pil.castShadow = shadowsActive();
+      shadowCasters.push(pil);
+      duka.add(pil);
+    }
+
+    // Stepped shopfront parapet band cleanly framing wall top above awning
+    const parapet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.84, 0.32, 0.16)), concretePlinthMat);
+    parapet.position.set(0, 3.44, 1.65);
+    parapet.castShadow = shadowsActive();
+    shadowCasters.push(parapet);
+    duka.add(parapet);
+
+    // Corrugated Mabati roof (cleared cleanly above wall top) + slanted front veranda canopy
     const roofMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: mabatiMap,
         normalMap: mabatiNorm,
-        normalScale: new THREE.Vector2(1.35, 1.35),
+        normalScale: new THREE.Vector2(1.1, 1.1),
         roughnessMap: mabatiRough,
         color: spec.roofTint,
         roughness: 0.58,
@@ -811,8 +828,8 @@ export function buildTradingCentreEnvironment(options: {
       })
     );
     const mainRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 0.06, 4.15)), roofMat);
-    mainRoof.position.set(0, 3.44, -0.05);
-    mainRoof.rotation.x = 0.1;
+    mainRoof.position.set(0, 3.58, -0.05);
+    mainRoof.rotation.x = 0.08;
     mainRoof.castShadow = shadowsActive();
     mainRoof.receiveShadow = true;
     shadowCasters.push(mainRoof);
@@ -826,7 +843,7 @@ export function buildTradingCentreEnvironment(options: {
     shadowCasters.push(awning);
     duka.add(awning);
 
-    // Timber veranda posts & fascia beam
+    // Timber veranda posts, front fascia beam & rainwater downpipe
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.065, 2.15, 8));
     for (const px of [-2.25, 2.25]) {
       const post = new THREE.Mesh(postGeo, timberMat);
@@ -839,13 +856,24 @@ export function buildTradingCentreEnvironment(options: {
     fascia.position.set(0, 2.38, 2.98);
     duka.add(fascia);
 
-    // Wooden shop door + barred casement window
+    const downpipe = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 2.25, 8)),
+      casementMat
+    );
+    downpipe.position.set(2.42, 1.38, 2.88);
+    duka.add(downpipe);
+
+    // Wooden shop door w/ transom vent + barred casement window
     const door = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.02, 2.08, 0.08)),
       trackMat(new THREE.MeshStandardMaterial({ map: options.textures.timberAlbedo, color: '#2b5978', roughness: 0.68 }))
     );
     door.position.set(-1.1, 0.29 + 1.04, 1.69);
     duka.add(door);
+
+    const lockBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.08, 0.045, 0.05)), casementMat);
+    lockBar.position.set(-1.1, 1.18, 1.74);
+    duka.add(lockBar);
 
     const winPane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.25, 0.98)), shopGlassMat);
     winPane.position.set(1.05, 0.29 + 1.48, 1.69);
@@ -861,15 +889,17 @@ export function buildTradingCentreEnvironment(options: {
       duka.add(bar);
     }
 
-    // Hand-Painted Ugandan Duka Signboard above awning
+    // Hand-Painted Ugandan Duka Signboard mounted cleanly onto veranda fascia beam (zero awning clipping!)
     const signTex = trackTex(
       buildShopSignTexture(spec.title, spec.subtitle, spec.signBg, spec.signAccent, spec.signText, aniso)
     );
     const signBoard = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(3.45, 0.72, 0.08)),
+      trackGeo(new THREE.BoxGeometry(3.65, 0.62, 0.08)),
       trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.66 }))
     );
-    signBoard.position.set(0, 2.98, 1.72);
+    signBoard.position.set(0, 2.74, 3.04);
+    signBoard.castShadow = shadowsActive();
+    shadowCasters.push(signBoard);
     duka.add(signBoard);
 
     group.add(duka);
@@ -1655,10 +1685,10 @@ export function buildTradingCentreEnvironment(options: {
   );
   const bumperMatV = trackMat(new THREE.MeshStandardMaterial({ color: '#26282b', roughness: 0.68 }));
   const headLampMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#f2f0df', emissive: '#ffe9b0', emissiveIntensity: 0.35, roughness: 0.2 })
+    new THREE.MeshStandardMaterial({ color: '#f2f0df', emissive: '#ffe9b0', emissiveIntensity: 0.06, roughness: 0.2 })
   );
   const tailLampMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#9e1c1c', emissive: '#781111', emissiveIntensity: 0.25, roughness: 0.3 })
+    new THREE.MeshStandardMaterial({ color: '#9e1c1c', emissive: '#781111', emissiveIntensity: 0.05, roughness: 0.3 })
   );
   const shadowPatchMat = trackMat(
     new THREE.MeshBasicMaterial({ color: '#141210', transparent: true, opacity: 0.44, depthWrite: false })
@@ -1750,6 +1780,13 @@ export function buildTradingCentreEnvironment(options: {
     cargo.position.set(-0.45, 2.04, 0);
     taxi.add(cargo);
 
+    // Side wing mirrors & luggage rack rails
+    for (const mz of [-0.94, 0.94]) {
+      const mirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.16, 0.08)), bumperMatV);
+      mirror.position.set(1.96, 1.24, mz);
+      taxi.add(mirror);
+    }
+
     addVehicleWheels(taxi, 1.38, 0.84, 1.04);
     group.add(taxi);
   };
@@ -1806,6 +1843,12 @@ export function buildTradingCentreEnvironment(options: {
     rWindshield.rotation.z = isWagon ? -0.25 : -0.62;
     car.add(rWindshield);
 
+    for (const mz of [-0.88, 0.88]) {
+      const mirror = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.1, 0.12)), paintMat);
+      mirror.position.set(cabinX + cabinLen * 0.42, 0.96, mz);
+      car.add(mirror);
+    }
+
     for (const bx of [2.14, -2.14]) {
       const bmp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.2, 1.74)), bumperMatV);
       bmp.position.set(bx, 0.36, 0);
@@ -1826,6 +1869,44 @@ export function buildTradingCentreEnvironment(options: {
 
   buildRoadsideCar(1.4, -10.75, Math.PI * 0.5, '#b6c0c8', true);
   buildRoadsideCar(6.4, -11.1, -Math.PI * 0.5, '#7a2026', false);
+
+  // Roadside Shade Parasols beside Mobile Money & Beverage Kiosks (iconic Ugandan trading centre detail)
+  const addMarketUmbrella = (ux: number, uz: number, hexA: string, hexB: string) => {
+    const umb = new THREE.Group();
+    umb.name = 'TradingCentreShadeUmbrella';
+    umb.position.set(ux, tradingGroundHeightAt(ux, uz), uz);
+
+    const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.03, 2.35, 8)), casementMat);
+    pole.position.y = 1.15;
+    umb.add(pole);
+
+    const dome = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(1.18, 0.44, 8)),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          map: buildCanvasStripeTexture(hexA, hexB),
+          roughness: 0.78,
+          side: THREE.DoubleSide,
+        })
+      )
+    );
+    dome.position.y = 2.28;
+    dome.castShadow = shadowsActive();
+    shadowCasters.push(dome);
+    umb.add(dome);
+
+    // Timber market vendor stool tucked under umbrella
+    const stoolTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 10)), timberMat);
+    stoolTop.position.set(0.28, 0.42, 0.15);
+    umb.add(stoolTop);
+    const stoolLeg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.07, 0.12, 0.42, 8)), timberMat);
+    stoolLeg.position.set(0.28, 0.21, 0.15);
+    umb.add(stoolLeg);
+
+    group.add(umb);
+  };
+  addMarketUmbrella(4.35, 3.85, '#e8a81c', '#18365c');
+  addMarketUmbrella(-4.2, -6.5, '#b82a22', '#f2eadc');
 
   let lastWetness = -1;
   const update = (elapsed: number, wetness: number, camPos?: THREE.Vector3) => {

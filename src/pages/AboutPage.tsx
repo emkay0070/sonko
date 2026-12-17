@@ -3,6 +3,7 @@ import { ArrowRight, Play } from 'lucide-react';
 import { Link } from '../router';
 import { MediaFrame } from '../components/MediaFrame';
 import courtyardBackdropImg from '../assets/images/sonko_courtyard_backdrop_1794906695971.jpg';
+import heroCompoundImg from '../assets/images/hero_sonko_courtyard_play_1795599933272.jpg';
 
 const WORLDS = [
   {
@@ -11,9 +12,9 @@ const WORLDS = [
       'Red-brick classrooms, open shaded verandas, dusty courtyard chalk, assembly flagpole, and lush mango tree shade.',
   },
   {
-    name: 'Kampala Compound',
+    name: 'Village Compound',
     detail:
-      'Sun-baked red murram soil framed by banana groves, mango shade, boundary walls, and warm veranda roofs.',
+      'Family homestead with warm red murram soil, banana gardens, mango shade, brick boundary walls, and sheltered veranda roofs.',
   },
   {
     name: 'Entebbe Lakeshore',
@@ -50,8 +51,8 @@ export function AboutPage() {
 
       <div className="flex flex-col gap-10 text-[#E5D3BE] leading-relaxed">
         <MediaFrame
-          src={courtyardBackdropImg}
-          alt="Illustrated Ugandan compound courtyard with banana trees, thatch hut, and chalk hopscotch court on red earth"
+          src={heroCompoundImg}
+          alt="Sunlit red-murram village compound with banana grove, thatch shelter, and chalk hopscotch court"
           aspectClass="aspect-video"
           caption="Traditional red murram courtyard inspiration behind Sonko"
         />

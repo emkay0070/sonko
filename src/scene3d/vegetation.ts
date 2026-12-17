@@ -24,7 +24,8 @@ function buildTaperedBranch(
   rStart: number,
   rEnd: number,
   radialSegs: number,
-  tubularSegs: number
+  tubularSegs: number,
+  flareBase = 1.0
 ): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points);
   const geo = new THREE.TubeGeometry(curve, tubularSegs, rStart, radialSegs, false);
@@ -37,7 +38,10 @@ function buildTaperedBranch(
   for (let i = 0; i < ringCount; i++) {
     const t = i / tubularSegs;
     curve.getPointAt(t, center);
-    const radiusScale = THREE.MathUtils.lerp(1.0, rEnd / rStart, t);
+    const baseScale = THREE.MathUtils.lerp(1.0, rEnd / rStart, t);
+    const collar =
+      flareBase > 1.0 && t < 0.28 ? 1.0 + (flareBase - 1.0) * Math.pow(1 - t / 0.28, 1.55) : 1.0;
+    const radiusScale = baseScale * collar;
     for (let j = 0; j < vertsPerRing; j++) {
       const idx = i * vertsPerRing + j;
       vert.fromBufferAttribute(pos, idx);
@@ -47,6 +51,19 @@ function buildTaperedBranch(
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+function makeCuppedCanopyCard(size: number, bulge = 0.08): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(size, size, 2, 2);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const half = size * 0.5;
+  for (let i = 0; i < pos.count; i++) {
+    const nx = pos.getX(i) / half;
+    const ny = pos.getY(i) / half;
+    pos.setZ(i, (1.0 - Math.min(1.4, nx * nx + ny * ny) * 0.65) * bulge);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 function mulberry(seed: number) {
@@ -102,6 +119,7 @@ export function buildUgandanVegetation(
     normalScale: new THREE.Vector2(1.3, 1.3),
     roughness: 0.92,
     metalness: 0.01,
+    vertexColors: true,
   });
   applyNaturalWindShader(barkMat, {
     swayScaleM: 0.072,
@@ -114,27 +132,27 @@ export function buildUgandanVegetation(
   });
 
   const barkParts: THREE.BufferGeometry[] = [];
-  // Main gnarled trunk curving organically upward
+  // Main gnarled trunk curving organically upward with flared soil-gripping collar
   const trunkPts = [
-    new THREE.Vector3(0, -0.15, 0),
+    new THREE.Vector3(0, -0.24, 0),
     new THREE.Vector3(0.08, 0.85, -0.05),
     new THREE.Vector3(0.24, 1.85, -0.12),
     new THREE.Vector3(0.32, 2.65, -0.04),
   ];
-  barkParts.push(buildTaperedBranch(trunkPts, 0.44, 0.27, 13, 16));
+  barkParts.push(buildTaperedBranch(trunkPts, 0.44, 0.27, 13, 16, 1.44));
 
   // Exposed surface root buttresses gripping red murram soil
-  for (let r = 0; r < 5; r++) {
-    const a = (r / 5) * Math.PI * 2 + 0.3;
+  for (let r = 0; r < 6; r++) {
+    const a = (r / 6) * Math.PI * 2 + 0.3;
     barkParts.push(
       buildTaperedBranch(
         [
-          new THREE.Vector3(Math.cos(a) * 0.22, 0.35, Math.sin(a) * 0.22),
-          new THREE.Vector3(Math.cos(a) * 0.56, 0.08, Math.sin(a) * 0.56),
-          new THREE.Vector3(Math.cos(a) * 0.95, -0.08, Math.sin(a) * 0.95),
+          new THREE.Vector3(Math.cos(a) * 0.22, 0.38, Math.sin(a) * 0.22),
+          new THREE.Vector3(Math.cos(a) * 0.58, 0.07, Math.sin(a) * 0.58),
+          new THREE.Vector3(Math.cos(a) * 1.05, -0.14, Math.sin(a) * 1.05),
         ],
-        0.14,
-        0.035,
+        0.15,
+        0.032,
         7,
         9
       )
@@ -182,9 +200,23 @@ export function buildUgandanVegetation(
     }
   });
 
-  // Merge all Mango bark geometry into 1 draw call (saves 29 draw calls!)
+  // Merge all Mango bark geometry into 1 draw call (with natural soil-root darkening near y < 0.45m)
   const mergedMangoBarkGeo = mergeGeometries(barkParts, false);
   for (const bp of barkParts) bp.dispose();
+  const barkPos = mergedMangoBarkGeo.attributes.position as THREE.BufferAttribute;
+  const barkCols = new Float32Array(barkPos.count * 3);
+  const cSoilRoot = new THREE.Color('#6f5848');
+  const cUpperBark = new THREE.Color('#ffffff');
+  const cBarkTmp = new THREE.Color();
+  for (let bi = 0; bi < barkPos.count; bi++) {
+    const by = barkPos.getY(bi);
+    const blend = THREE.MathUtils.smoothstep(by, -0.05, 0.55);
+    cBarkTmp.copy(cSoilRoot).lerp(cUpperBark, blend);
+    barkCols[bi * 3] = cBarkTmp.r;
+    barkCols[bi * 3 + 1] = cBarkTmp.g;
+    barkCols[bi * 3 + 2] = cBarkTmp.b;
+  }
+  mergedMangoBarkGeo.setAttribute('color', new THREE.BufferAttribute(barkCols, 3));
   mergedMangoBarkGeo.computeBoundingSphere();
 
   const mangoBarkMesh = new THREE.Mesh(mergedMangoBarkGeo, barkMat);
@@ -193,27 +225,39 @@ export function buildUgandanVegetation(
   mangoBarkMesh.receiveShadow = shadowsActive;
   mango.add(mangoBarkMesh);
 
-  // 3-plane crossed leaf cluster spray for richer 3D volume from all viewing angles
-  const cardA = new THREE.PlaneGeometry(0.76, 0.76);
-  const cardB = new THREE.PlaneGeometry(0.76, 0.76);
+  // 3-plane orthogonal cupped leaf puff rosette with radial-blended normals for lush volumetric canopy
+  const cardA = makeCuppedCanopyCard(0.72, 0.11);
+  const cardB = makeCuppedCanopyCard(0.72, 0.11);
   cardB.rotateY(Math.PI * 0.5);
-  cardB.rotateZ(0.22);
-  const cardC = new THREE.PlaneGeometry(0.7, 0.7);
-  cardC.rotateX(Math.PI * 0.34);
-  cardC.rotateY(0.6);
+  cardB.rotateZ(0.18);
+  const cardC = makeCuppedCanopyCard(0.68, 0.11);
+  cardC.rotateX(Math.PI * 0.45);
+  cardC.rotateY(0.55);
 
   const sprayGeo = mergeGeometries([cardA, cardB, cardC], false);
   cardA.dispose();
   cardB.dispose();
   cardC.dispose();
+  const sPos = sprayGeo.attributes.position as THREE.BufferAttribute;
+  const sNrm = sprayGeo.attributes.normal as THREE.BufferAttribute;
+  const outVec = new THREE.Vector3();
+  const curNrm = new THREE.Vector3();
+  for (let si = 0; si < sPos.count; si++) {
+    outVec.set(sPos.getX(si), sPos.getY(si) + 0.08, sPos.getZ(si));
+    if (outVec.lengthSq() > 1e-5) outVec.normalize();
+    else outVec.set(0, 1, 0);
+    curNrm.fromBufferAttribute(sNrm, si).lerp(outVec, 0.88).normalize();
+    sNrm.setXYZ(si, curNrm.x, curNrm.y, curNrm.z);
+  }
   sprayGeo.computeBoundingSphere();
 
   const mangoLeafMat = new THREE.MeshStandardMaterial({
     map: tex.mangoLeafMap,
-    alphaTest: 0.4,
+    alphaTest: 0.25,
     side: THREE.DoubleSide,
-    roughness: 0.54,
-    metalness: 0.02,
+    roughness: 0.66,
+    metalness: 0.01,
+    envMapIntensity: 0.22,
   });
   mangoLeafMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -221,12 +265,22 @@ export function buildUgandanVegetation(
       shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMangoUv = uv;`);
     shader.fragmentShader =
       `varying vec2 vMangoUv;\n` +
-      shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.09 * smoothstep(0.25, 0.95, vMangoUv.y);`
-      );
+      shader.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          #ifdef DOUBLE_SIDED
+            normal *= faceDirection;
+          #endif
+          `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.11, 0.13, 0.04) * smoothstep(0.18, 0.95, vMangoUv.y);`
+        );
   };
-  mangoLeafMat.customProgramCacheKey = () => 'sonko-hero-mango-canopy-v2';
+  mangoLeafMat.customProgramCacheKey = () => 'sonko-hero-mango-canopy-v5';
   applyNaturalWindShader(mangoLeafMat, {
     swayScaleM: 0.072,
     flutterScaleM: 0.03,
@@ -239,9 +293,9 @@ export function buildUgandanVegetation(
 
   const dummy = new THREE.Object3D();
   const cLeaf = new THREE.Color();
-  const cCore = new THREE.Color('#253f16');
-  const cMid = new THREE.Color('#477024');
-  const cSun = new THREE.Color('#7ca337');
+  const cCore = new THREE.Color('#254a16');
+  const cMid = new THREE.Color('#4e8328');
+  const cSun = new THREE.Color('#9cc642');
 
   const sprayMatrices: THREE.Matrix4[] = [];
   const sprayColors: THREE.Color[] = [];
@@ -291,6 +345,7 @@ export function buildUgandanVegetation(
   canopyInst.instanceMatrix.needsUpdate = true;
   if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
   canopyInst.computeBoundingSphere();
+  if (canopyInst.boundingSphere) canopyInst.boundingSphere.radius += 1.25;
   mango.add(canopyInst);
 
   // Hanging ripe & green mangoes nestled cleanly below canopy branches (1 InstancedMesh)
@@ -344,10 +399,12 @@ export function buildUgandanVegetation(
   //    Main compound corners + Neighboring homestead moist pockets!
   // =========================================================================
   const bananaClumps: BananaClumpSpec[] = [
-    // Inside main compound walls (moist garden corners cleanly away from playable yard)
+    // Inside main compound walls & garden fence edges (cleanly away from playable yard)
     { x: 5.9, z: -6.9, seed: 3101, scale: 1.0 },
     { x: -5.7, z: -7.8, seed: 3207, scale: 0.92 },
     { x: 5.95, z: 8.15, seed: 3319, scale: 0.88 },
+    { x: -7.55, z: 7.4, seed: 3341, scale: 0.95 },
+    { x: -3.25, z: 9.85, seed: 3367, scale: 0.90 },
   ];
 
   // Add lush matooke banana groves tucked right behind & beside neighboring homesteads
@@ -447,6 +504,17 @@ export function buildUgandanVegetation(
     { species: 'rock', x: -6.45, z: 3.75, scale: 1.15 },
     { species: 'rock', x: -4.35, z: 5.35, scale: 0.82 },
     { species: 'rock', x: 6.75, z: 5.85, scale: 0.9 },
+    // Outer Zone A perimeter live hedge along exterior east/north brick wall & south border
+    { species: 'wildBush', x: 8.15, z: -6.8, scale: 0.92 },
+    { species: 'bougainvillea', x: 8.1, z: -3.4, scale: 1.04, tintHex: '#e69cd2' },
+    { species: 'lantana', x: 8.12, z: -0.2, scale: 0.95 },
+    { species: 'hibiscus', x: 8.15, z: 6.4, scale: 1.0 },
+    { species: 'wildBush', x: 8.12, z: 8.8, scale: 0.96 },
+    { species: 'wildBush', x: 3.4, z: -9.15, scale: 0.98 },
+    { species: 'bougainvillea', x: -1.8, z: -9.2, scale: 1.02, tintHex: '#f0b6d0' },
+    { species: 'wildBush', x: -5.8, z: -9.15, scale: 0.95 },
+    { species: 'lantana', x: 0.8, z: 9.7, scale: 0.96 },
+    { species: 'wildBush', x: -3.4, z: 9.5, scale: 0.92 },
   ];
 
   // B. Fallen Dried Leaves & Crooked Twigs under Hero Mango & Compound Walls
@@ -482,7 +550,7 @@ export function buildUgandanVegetation(
     });
   }
 
-  // C. Cultivated Smallholder Ugandan *Shambas* (Cassava & Maize Plots) + Neighbor Hedges
+  // C. Cultivated Smallholder Ugandan *Shambas* (Cassava & Maize Plots + Kitchen Gardens) & Tilled Loam Mounds
   const shambaZones = [
     { cx: 29.0, cz: 17.5, rows: 4, cols: 5, crop: 'maize' as const },
     { cx: 47.0, cz: 16.5, rows: 4, cols: 5, crop: 'cassava' as const },
@@ -490,52 +558,78 @@ export function buildUgandanVegetation(
     { cx: -27.0, cz: -38.0, rows: 4, cols: 5, crop: 'cassava' as const },
     { cx: 36.5, cz: -28.0, rows: 4, cols: 5, crop: 'maize' as const },
     { cx: -52.0, cz: 26.0, rows: 4, cols: 5, crop: 'cassava' as const },
+    // Small kitchen greens gardens beside main homestead & Ssalongo's yard
+    { cx: 11.4, cz: 9.2, rows: 2, cols: 4, crop: 'broadleaf' as const },
+    { cx: 36.5, cz: 17.8, rows: 2, cols: 4, crop: 'broadleaf' as const },
   ];
+  const tilledBedCoords: Array<{ x: number; z: number; rotY: number; sc: number }> = [];
   for (const sz of shambaZones) {
     for (let r = 0; r < sz.rows; r++) {
       for (let c = 0; c < sz.cols; c++) {
-        const px = sz.cx + (c - sz.cols * 0.5) * 1.15 + (rng() - 0.5) * 0.28;
-        const pz = sz.cz + (r - sz.rows * 0.5) * 1.2 + (rng() - 0.5) * 0.28;
-        if (isInsideAnyCleanCompound(px, pz, 1.4) || isOnMurramRoad(px, pz, 1.4)) continue;
+        const px = sz.cx + (c - sz.cols * 0.5) * 1.12 + (rng() - 0.5) * 0.22;
+        const pz = sz.cz + (r - sz.rows * 0.5) * 1.16 + (rng() - 0.5) * 0.22;
+        if (isInsideAnyCleanCompound(px, pz, 0.9) || isOnMurramRoad(px, pz, 1.2)) continue;
         ecoPlacements.push({
           species: sz.crop,
           x: px,
           z: pz,
-          scale: 0.85 + rng() * 0.34,
+          scale: sz.crop === 'broadleaf' ? 0.72 + rng() * 0.22 : 0.85 + rng() * 0.34,
+        });
+        tilledBedCoords.push({
+          x: px,
+          z: pz,
+          rotY: rng() * Math.PI * 2,
+          sc: sz.crop === 'broadleaf' ? 0.86 : 1.0 + rng() * 0.18,
         });
       }
     }
   }
 
-  // Neighboring Homestead Perimeter Flowering Hedges & Aloe
+  // Neighboring Homestead Perimeter Flowering Hedges, Live Boundary Shrubs & Under-Tree Groundcover
   NEIGHBORHOOD_COMPOUNDS.forEach((h, hIdx) => {
-    for (let k = 0; k < 5; k++) {
-      const ang = h.rotY + Math.PI * (0.35 + k * 0.32);
-      const rad = h.cleanRadius + 0.85;
+    for (let k = 0; k < 8; k++) {
+      const ang = h.rotY + Math.PI * (0.28 + k * 0.23);
+      const rad = h.yardRadius + 0.95 + (k % 2) * 0.45;
       const hx = h.x + Math.cos(ang) * rad;
       const hz = h.z + Math.sin(ang) * rad;
-      if (isOnMurramRoad(hx, hz, 1.6) || isInsideAnyCleanCompound(hx, hz, 0.6)) continue;
-      const species = k % 3 === 0 ? 'bougainvillea' : k % 3 === 1 ? 'hibiscus' : 'lantana';
+      if (isOnMurramRoad(hx, hz, 1.35) || isInsideAnyCleanCompound(hx, hz, 0.3)) continue;
+      const species =
+        k % 4 === 0 ? 'bougainvillea' : k % 4 === 1 ? 'wildBush' : k % 4 === 2 ? 'hibiscus' : 'lantana';
       ecoPlacements.push({
         species,
         x: hx,
         z: hz,
-        scale: 0.92 + ((hIdx + k) % 3) * 0.14,
+        scale: 0.9 + ((hIdx + k) % 3) * 0.14,
       });
+    }
+    // Natural shaded fern & broadleaf pockets beneath neighbor perimeter shade trees
+    for (let u = 0; u < 3; u++) {
+      const tang = h.rotY + Math.PI * (0.72 + (u % 2) * 0.56);
+      const trad = h.cleanRadius + 2.8 + (u % 2) * 1.4;
+      const ux = h.x + Math.cos(tang) * trad + (rng() - 0.5) * 1.5;
+      const uz = h.z + Math.sin(tang) * trad + (rng() - 0.5) * 1.5;
+      if (!isOnMurramRoad(ux, uz, 1.4) && !isInsideAnyCleanCompound(ux, uz, 0.8)) {
+        ecoPlacements.push({
+          species: u % 2 === 0 ? 'fern' : 'broadleaf',
+          x: ux,
+          z: uz,
+          scale: 0.92 + rng() * 0.3,
+          alignSlope: true,
+        });
+      }
     }
   });
 
-  // D. Ecological Hillside Vegetation Pockets, Boundary Hedges & Slope Bushes (organic FBM clumping r = 18.5m..68m)
-  const wildPocketCount = isSoftwareGl ? 85 : 185;
+  // D. Ecological Hillside Vegetation Pockets, Boundary Hedges & Slope Bushes (organic FBM clumping r = 13m..68m)
+  const wildPocketCount = isSoftwareGl ? 90 : 195;
   let placedWild = 0;
   for (let attempt = 0; attempt < wildPocketCount * 4 && placedWild < wildPocketCount; attempt++) {
     const u = rng();
-    const pRad = THREE.MathUtils.lerp(18.8, 66.0, Math.pow(u, 0.78));
+    const pRad = THREE.MathUtils.lerp(13.2, 66.0, Math.pow(u, 0.78));
     const pAng = rng() * Math.PI * 2;
     const px = Math.cos(pAng) * pRad;
     const pz = Math.sin(pAng) * pRad;
-    if (Math.hypot(px, pz) < 18.8) continue;
-    if (isInsideAnyCleanCompound(px, pz, 1.8) || isOnMurramRoad(px, pz, 1.3)) continue;
+    if (isInsideAnyCleanCompound(px, pz, 0.85) || isOnMurramRoad(px, pz, 1.25)) continue;
 
     // Clump naturally along hillside moisture & woodland margins via coherent multi-octave noise
     const clumpDensity = terrainFbm2D(px * 0.065 + 2.4, pz * 0.065 - 1.9, 2, 641);
@@ -547,7 +641,7 @@ export function buildUgandanVegetation(
       species: sp,
       x: px,
       z: pz,
-      scale: 0.82 + rng() * 0.65,
+      scale: 0.8 + rng() * 0.6,
       alignSlope: true,
     });
     placedWild++;
@@ -567,8 +661,42 @@ export function buildUgandanVegetation(
   });
   group.add(ecoLayer.group);
 
+  // Dark fertile tilled-loam cultivation mounds anchoring every shamba & kitchen garden plot (1 draw call!)
+  const loamBedGeo = new THREE.CylinderGeometry(0.42, 0.56, 0.14, 7);
+  loamBedGeo.scale(1.12, 0.85, 0.96);
+  const loamBedMat = new THREE.MeshStandardMaterial({
+    color: '#463123',
+    normalMap: tex.murramNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.95,
+    metalness: 0.02,
+  });
+  let loamBedInst: THREE.InstancedMesh | null = null;
+  if (tilledBedCoords.length > 0) {
+    loamBedInst = new THREE.InstancedMesh(loamBedGeo, loamBedMat, tilledBedCoords.length);
+    loamBedInst.name = 'ShambaTilledLoamBeds';
+    loamBedInst.castShadow = false;
+    loamBedInst.receiveShadow = !isSoftwareGl && shadowsActive;
+    loamBedInst.userData.__noCastShadow = true;
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const bedNrm = new THREE.Vector3();
+    tilledBedCoords.forEach((b, bi) => {
+      const gy = groundHeightAt(b.x, b.z);
+      groundNormalAt(b.x, b.z, bedNrm);
+      dummy.position.set(b.x, gy - 0.015, b.z);
+      dummy.quaternion.setFromUnitVectors(upVec, bedNrm);
+      dummy.rotateY(b.rotY);
+      dummy.scale.set(b.sc, b.sc * 0.9, b.sc);
+      dummy.updateMatrix();
+      loamBedInst!.setMatrixAt(bi, dummy.matrix);
+    });
+    loamBedInst.instanceMatrix.needsUpdate = true;
+    loamBedInst.computeBoundingSphere();
+    group.add(loamBedInst);
+  }
+
   // =========================================================================
-  // 5. DENSE CLOSE-TO-MID 3D GRASS CARPET (Clean Compounds & Roads Preserved!)
+  // 5. NATURAL CLUSTERED 3D GRASS COVER (Soft Verge Around Compound, Clean Yards & Roads)
   // =========================================================================
   const grassField = buildGrassCoverField({
     seed: 202608,
@@ -577,31 +705,31 @@ export function buildUgandanVegetation(
     fadeStartM: 38,
     fadeEndM: 60,
     softwareDensityScale: 0.28,
-    minTallGrassRadius: 21.5,
+    minTallGrassRadius: 24.5,
     customExclude: (x, z) =>
-      isInsideAnyCleanCompound(x, z, 2.0) || isOnMurramRoad(x, z, 0.42),
+      isInsideAnyCleanCompound(x, z, 0.35) || isOnMurramRoad(x, z, 0.42),
     circles: [
       {
         cx: 0,
         cz: 0,
-        innerRadius: 16.4,
-        outerRadius: 28.0,
-        count: 4200,
-        variantWeights: [0.18, 0.34, 0.26, 0.1, 0.03, 0.02, 0.07],
-        minScale: 1.12,
-        maxScale: 1.72,
-        drynessBias: 0.26,
+        innerRadius: 9.0,
+        outerRadius: 26.0,
+        count: 4600,
+        variantWeights: [0.16, 0.38, 0.32, 0.07, 0.0, 0.0, 0.07],
+        minScale: 0.56,
+        maxScale: 0.88,
+        drynessBias: 0.24,
       },
       {
         cx: 0,
         cz: 0,
-        innerRadius: 28.0,
+        innerRadius: 26.0,
         outerRadius: 48.0,
-        count: 5400,
-        variantWeights: [0.08, 0.28, 0.28, 0.16, 0.1, 0.04, 0.06],
-        minScale: 1.3,
-        maxScale: 1.98,
-        drynessBias: 0.34,
+        count: 5200,
+        variantWeights: [0.06, 0.24, 0.34, 0.18, 0.08, 0.03, 0.07],
+        minScale: 0.68,
+        maxScale: 1.04,
+        drynessBias: 0.32,
       },
       {
         cx: 0,
@@ -609,14 +737,126 @@ export function buildUgandanVegetation(
         innerRadius: 48.0,
         outerRadius: 72.0,
         count: 2400,
-        variantWeights: [0.02, 0.16, 0.26, 0.22, 0.22, 0.08, 0.04],
-        minScale: 1.48,
-        maxScale: 2.22,
-        drynessBias: 0.4,
+        variantWeights: [0.02, 0.14, 0.28, 0.24, 0.2, 0.08, 0.04],
+        minScale: 0.78,
+        maxScale: 1.16,
+        drynessBias: 0.38,
       },
     ],
   });
   group.add(grassField.group);
+
+  // Soft curated emerald lawn & clover tufts hugging compound masonry walls, rainwater tank, fence & mango roots
+  // (keeps central red murram courtyard, chalk Sonko court, veranda steps, and gate path completely clean!)
+  const compoundEdgeGrass = buildGrassCoverField({
+    seed: 202619,
+    isSoftwareGl,
+    receiveShadow: false,
+    fadeStartM: 32,
+    fadeEndM: 48,
+    softwareDensityScale: 0.45,
+    customExclude: (x, z) => {
+      if (x < -4.48 && z > -6.15 && z < 2.35) return true; // Veranda deck & main house
+      if (x >= -4.65 && x <= -3.72 && z >= -2.72 && z <= -0.28) return true; // Veranda stairs
+      if (x >= -5.22 && x <= -3.92 && z >= 2.15 && z <= 3.45) return true; // Rainwater tank stand
+      if (x >= -1.6 && x <= 2.1 && z >= -3.6 && z <= 4.3) return true; // Chalk Sonko court
+      if (x >= 6.0 && z >= 2.15 && z <= 5.45) return true; // Gate pathway
+      if (Math.hypot(x + 5.4, z - 4.4) < 0.58) return true; // Mango trunk base
+      return false;
+    },
+    circles: [
+      {
+        cx: -5.4,
+        cz: 4.4,
+        innerRadius: 0.62,
+        outerRadius: 2.15,
+        count: 195,
+        variantWeights: [0.44, 0.44, 0.1, 0, 0, 0, 0.02],
+        minScale: 0.72,
+        maxScale: 1.05,
+        drynessBias: 0.12,
+      },
+    ],
+    boxes: [
+      // South-west rustic wood fence border tufts
+      {
+        minX: -7.1,
+        maxX: 0.4,
+        minZ: 8.45,
+        maxZ: 9.45,
+        count: 340,
+        variantWeights: [0.38, 0.48, 0.12, 0, 0, 0, 0.02],
+        minScale: 0.85,
+        maxScale: 1.28,
+        drynessBias: 0.12,
+        noFeather: true,
+      },
+      // Veranda front apron edges & rainwater tank collar
+      {
+        minX: -4.45,
+        maxX: -3.82,
+        minZ: -5.9,
+        maxZ: 2.15,
+        count: 195,
+        variantWeights: [0.48, 0.46, 0.04, 0, 0, 0, 0.02],
+        minScale: 0.76,
+        maxScale: 1.12,
+        drynessBias: 0.10,
+        noFeather: true,
+      },
+      {
+        minX: -6.25,
+        maxX: -3.65,
+        minZ: 2.15,
+        maxZ: 3.75,
+        count: 175,
+        variantWeights: [0.46, 0.46, 0.06, 0, 0, 0, 0.02],
+        minScale: 0.78,
+        maxScale: 1.16,
+        drynessBias: 0.12,
+        noFeather: true,
+      },
+      // North brick wall inner base
+      {
+        minX: -6.8,
+        maxX: 7.4,
+        minZ: -8.55,
+        maxZ: -7.95,
+        count: 300,
+        variantWeights: [0.38, 0.48, 0.12, 0, 0, 0, 0.02],
+        minScale: 0.82,
+        maxScale: 1.24,
+        drynessBias: 0.14,
+        noFeather: true,
+      },
+      // East brick wall inner base (north & south of gate)
+      {
+        minX: 6.95,
+        maxX: 7.55,
+        minZ: -8.3,
+        maxZ: 2.35,
+        count: 230,
+        variantWeights: [0.38, 0.48, 0.12, 0, 0, 0, 0.02],
+        minScale: 0.82,
+        maxScale: 1.24,
+        drynessBias: 0.14,
+        noFeather: true,
+      },
+      {
+        minX: 6.95,
+        maxX: 7.55,
+        minZ: 5.35,
+        maxZ: 9.5,
+        count: 155,
+        variantWeights: [0.38, 0.48, 0.12, 0, 0, 0, 0.02],
+        minScale: 0.82,
+        maxScale: 1.24,
+        drynessBias: 0.14,
+        noFeather: true,
+      },
+    ],
+  });
+  group.add(compoundEdgeGrass.group);
 
   return {
     group,
@@ -627,13 +867,19 @@ export function buildUgandanVegetation(
       const active = !isSoftwareGl && enabled;
       mangoBarkMesh.castShadow = active;
       mangoBarkMesh.receiveShadow = active;
+      if (loamBedInst) loamBedInst.receiveShadow = active;
       bananaGroves.setShadowsEnabled(enabled);
       pawpawGrove.setShadowsEnabled(enabled);
       ecoLayer.setShadowsEnabled(enabled);
       grassField.setShadowsEnabled(enabled);
+      compoundEdgeGrass.setShadowsEnabled(enabled);
     },
     dispose: () => {
+      compoundEdgeGrass.dispose();
       grassField.dispose();
+      loamBedInst?.dispose();
+      loamBedGeo.dispose();
+      loamBedMat.dispose();
       ecoLayer.dispose();
       pawpawGrove.dispose();
       bananaGroves.dispose();

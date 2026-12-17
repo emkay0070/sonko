@@ -152,6 +152,82 @@ export function buildCompoundProps(options: {
   bikeWrapper.add(leanPivot);
   group.add(bikeWrapper);
 
+  // Woven Ekibbo winnowing basket & hand pump leaning cleanly beside bike
+  const ekibboMat = trackMat(new THREE.MeshStandardMaterial({ color: '#c49d64', roughness: 0.9 }));
+  const ekibboProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.18, 0.01),
+    new THREE.Vector2(0.28, 0.075),
+    new THREE.Vector2(0.27, 0.085),
+    new THREE.Vector2(0.17, 0.022),
+    new THREE.Vector2(0.0, 0.014),
+  ];
+  const ekibboMesh = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(ekibboProfile, 20)), ekibboMat);
+  const ekX = 6.96;
+  const ekZ = 0.72;
+  ekibboMesh.position.set(ekX, groundHeightAt(ekX, ekZ) + 0.005, ekZ);
+  ekibboMesh.castShadow = shadowsActive;
+  ekibboMesh.receiveShadow = shadowsActive;
+  group.add(ekibboMesh);
+
+  // Household Timber-Post Laundry Clothesline along quiet north brick garden border (clear of court & banana clumps)
+  const lineGroup = new THREE.Group();
+  lineGroup.name = 'HomesteadClothesline';
+  const postWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: '#5b3f28', roughness: 0.88 }));
+  const wireMat = trackMat(new THREE.MeshStandardMaterial({ color: '#3b3d3f', roughness: 0.5, metalness: 0.6 }));
+
+  const postA = new THREE.Vector3(-2.1, groundHeightAt(-2.1, -7.85), -7.85);
+  const postB = new THREE.Vector3(2.8, groundHeightAt(2.8, -7.85), -7.85);
+  const postGeo = trackGeo(new THREE.CylinderGeometry(0.048, 0.056, 2.02, 10));
+  const crossGeo = trackGeo(new THREE.BoxGeometry(0.05, 0.06, 0.34));
+
+  for (const p of [postA, postB]) {
+    const pole = new THREE.Mesh(postGeo, postWoodMat);
+    pole.position.set(p.x, p.y + 0.96, p.z);
+    pole.castShadow = shadowsActive;
+    pole.receiveShadow = shadowsActive;
+    lineGroup.add(pole);
+
+    const tee = new THREE.Mesh(crossGeo, postWoodMat);
+    tee.position.set(p.x, p.y + 1.9, p.z);
+    tee.castShadow = shadowsActive;
+    lineGroup.add(tee);
+  }
+
+  const lineCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(postA.x, postA.y + 1.88, postA.z),
+    new THREE.Vector3((postA.x + postB.x) * 0.5, (postA.y + postB.y) * 0.5 + 1.72, -7.85),
+    new THREE.Vector3(postB.x, postB.y + 1.88, postB.z),
+  ]);
+  const wireMesh = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(lineCurve, 18, 0.006, 5, false)), wireMat);
+  lineGroup.add(wireMesh);
+
+  const garmentSpecs = [
+    { t: 0.22, w: 0.58, h: 0.72, color: '#d8cfb8' }, // Cream cotton sheet/towel
+    { t: 0.42, w: 0.46, h: 0.56, color: '#a84f34' }, // Warm terracotta kitenge cloth
+    { t: 0.64, w: 0.44, h: 0.52, color: '#39556e' }, // Indigo school uniform shirt
+    { t: 0.82, w: 0.52, h: 0.64, color: '#c48f3e' }, // Warm ochre lesu
+  ];
+  for (const g of garmentSpecs) {
+    const pt = lineCurve.getPoint(g.t);
+    const clothMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: g.color,
+        roughness: 0.88,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+      })
+    );
+    const clothGeo = trackGeo(new THREE.BoxGeometry(g.w, g.h, 0.025));
+    const cloth = new THREE.Mesh(clothGeo, clothMat);
+    cloth.position.set(pt.x, pt.y - g.h * 0.5 + 0.02, pt.z);
+    cloth.rotation.x = 0.05;
+    cloth.castShadow = shadowsActive;
+    cloth.receiveShadow = shadowsActive;
+    lineGroup.add(cloth);
+  }
+  group.add(lineGroup);
+
   const setShadowsEnabled = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
     group.traverse((obj) => {

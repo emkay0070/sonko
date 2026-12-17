@@ -268,6 +268,7 @@ export function buildPineForestSurroundings(options: {
         im.instanceMatrix.needsUpdate = true;
         if (im.instanceColor) im.instanceColor.needsUpdate = true;
         im.computeBoundingSphere();
+        if (im.boundingSphere) im.boundingSphere.radius += 1.6;
         group.add(im);
         instancedMeshes.push(im);
       }
@@ -319,6 +320,7 @@ export function buildPineForestSurroundings(options: {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
+      if (im.boundingSphere) im.boundingSphere.radius += 1.6;
       group.add(im);
       instancedMeshes.push(im);
     }
@@ -386,6 +388,7 @@ export function buildPineForestSurroundings(options: {
     shrubIm.instanceMatrix.needsUpdate = true;
     if (shrubIm.instanceColor) shrubIm.instanceColor.needsUpdate = true;
     shrubIm.computeBoundingSphere();
+    if (shrubIm.boundingSphere) shrubIm.boundingSphere.radius += 0.65;
     group.add(shrubIm);
     instancedMeshes.push(shrubIm);
   }

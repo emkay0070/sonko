@@ -218,6 +218,10 @@ export interface RegionalSkirtOptions {
   grassNormal?: THREE.Texture;
   wetnessUniform?: { value: number };
   customCacheKey?: string;
+  /** Optional perimeter clean-murram yard centers (x, z, radius) blended organically per-pixel */
+  cleanYardZones?: Array<{ x: number; z: number; radius: number }>;
+  /** Enables subtle stylized cultivated agricultural patchwork tones beyond r > 38m (Layer C) */
+  hillsidePatchwork?: boolean;
 }
 
 /**
@@ -337,6 +341,10 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
 
   const hasGrass = Boolean(opts.grassAlbedo);
   const wetnessUniform = opts.wetnessUniform ?? { value: 0 };
+  const yardZones = opts.cleanYardZones ?? [];
+  const yardVecs = yardZones.slice(0, 6).map((y) => new THREE.Vector3(y.x, y.z, y.radius));
+  const yardCount = yardVecs.length;
+  const usePatchwork = Boolean(opts.hillsidePatchwork);
 
   const material = new THREE.MeshStandardMaterial({
     roughness: 0.94,
@@ -350,6 +358,9 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
     if (hasGrass) {
       shader.uniforms.uGrassAlbedo = { value: opts.grassAlbedo };
     }
+    if (yardCount > 0) {
+      shader.uniforms.uCleanYards = { value: yardVecs };
+    }
     shader.vertexShader =
       `attribute float aVegMask;\nattribute float aRoadMask;\nvarying float vSkirtVeg;\nvarying float vSkirtRoad;\nvarying vec3 vSkirtWorldPos;\n` +
       shader.vertexShader.replace(
@@ -361,32 +372,66 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
         vSkirtWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
         `
       );
+    const yardUniformGlsl =
+      yardCount > 0 ? `uniform vec3 uCleanYards[${yardCount}];\n` : '';
+    const yardPixelGlsl =
+      yardCount > 0
+        ? `
+          float yardCleanMask = 0.0;
+          for (int yi = 0; yi < ${yardCount}; yi++) {
+            vec3 yz = uCleanYards[yi];
+            float yDist = length(vSkirtWorldPos.xz - yz.xy);
+            float yEdge = yz.z + (nMacro - 0.5) * 2.2 + (nMed - 0.5) * 1.1;
+            float yw = 1.0 - smoothstep(yEdge * 0.62, yEdge + 1.8, yDist);
+            yardCleanMask = max(yardCleanMask, yw);
+          }
+          `
+        : `float yardCleanMask = 0.0;\n`;
+    const patchworkGlsl = usePatchwork
+      ? `
+          float farMix = smoothstep(38.0, 88.0, length(vSkirtWorldPos.xz));
+          if (farMix > 0.01) {
+            vec2 pwCoord = vSkirtWorldPos.xz * 0.042 + vec2(nMacro * 0.85, nMed * 0.65);
+            float patchCell = sNoise2D(floor(pwCoord * 2.2) * 0.37);
+            vec3 shambaWarm = vec3(1.10, 1.02, 0.84);
+            vec3 fallowCool = vec3(0.84, 0.94, 0.80);
+            vec3 patchTint = mix(fallowCool, shambaWarm, smoothstep(0.28, 0.72, patchCell));
+            blendedGround *= mix(vec3(1.0), patchTint, farMix * 0.32 * gMask);
+          }
+          `
+      : '';
+
     shader.fragmentShader =
       `varying float vSkirtVeg;\nvarying float vSkirtRoad;\nvarying vec3 vSkirtWorldPos;\nuniform float uWeatherWetness;\nuniform sampler2D uMurramAlbedo;\n` +
       (hasGrass ? `uniform sampler2D uGrassAlbedo;\n` : '') +
+      yardUniformGlsl +
       GROUND_FBM_GLSL +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
           #include <color_fragment>
-          float nMacro = sNoise2D(vSkirtWorldPos.xz * 0.055 + vec2(3.1, -1.7));
-          float nMed = sNoise2D(vSkirtWorldPos.xz * 0.19 - vec2(2.4, 5.1));
-          vec3 soilTex = texture2D(uMurramAlbedo, vSkirtWorldPos.xz * 0.24).rgb;
+          float nMacro = sFbm3(vSkirtWorldPos.xz * 0.14 + vec2(2.3, -4.1));
+          float nMed = sNoise2D(vSkirtWorldPos.xz * 0.38 - vec2(1.7, 3.3));
+          vec3 soilTex = texture2D(uMurramAlbedo, vSkirtWorldPos.xz * 0.425).rgb;
+          ${yardPixelGlsl}
           ${
             hasGrass
               ? `
-          vec3 turfTex = texture2D(uGrassAlbedo, vSkirtWorldPos.xz * 0.22).rgb;
-          float edgeNoise = (nMacro - 0.5) * 0.22 + (nMed - 0.5) * 0.14;
-          float gMask = clamp(smoothstep(0.06, 0.72, vSkirtVeg + edgeNoise), 0.0, 1.0);
+          vec3 turfTex = texture2D(uGrassAlbedo, vSkirtWorldPos.xz * 0.28).rgb;
+          float edgeNoise = (nMacro - 0.5) * 0.24 + (nMed - 0.5) * 0.14;
+          float effectiveSkirtVeg = clamp(vSkirtVeg * (1.0 - yardCleanMask), 0.0, 1.0);
+          float gMask = clamp(smoothstep(0.06, 0.74, effectiveSkirtVeg + edgeNoise), 0.0, 1.0);
           vec3 blendedGround = mix(soilTex, turfTex, gMask);
           `
               : `
-          vec3 blendedGround = mix(soilTex, vec3(0.45, 0.56, 0.28), vSkirtVeg);
+          float gMask = clamp(vSkirtVeg * (1.0 - yardCleanMask), 0.0, 1.0);
+          vec3 blendedGround = mix(soilTex, vec3(0.45, 0.56, 0.28), gMask);
           `
           }
-          // Subtle laterite corridor tint along outer track extensions
-          blendedGround = mix(blendedGround, soilTex * vec3(0.84, 0.76, 0.70), vSkirtRoad * 0.72);
-          blendedGround *= mix(vec3(0.86, 0.90, 0.82), vec3(1.12, 1.07, 0.94), nMacro * 0.65 + nMed * 0.35);
+          ${patchworkGlsl}
+          // Subtle laterite corridor tint along outer track extensions & organic soil rim around neighbor yards
+          blendedGround = mix(blendedGround, soilTex * vec3(0.90, 0.84, 0.78), max(vSkirtRoad * 0.65, yardCleanMask * 0.35));
+          blendedGround *= mix(vec3(0.88, 0.91, 0.83), vec3(1.10, 1.06, 0.94), nMacro * 0.65 + nMed * 0.35);
           diffuseColor.rgb *= blendedGround;
           diffuseColor.rgb *= mix(1.0, 0.7, uWeatherWetness * 0.78);
           `
@@ -394,7 +439,8 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
   };
   material.customProgramCacheKey = () =>
     (opts.customCacheKey ??
-      (hasGrass ? `sonko-skirt-splat-${opts.name}` : `sonko-skirt-soil-${opts.name}`)) + '-v2';
+      (hasGrass ? `sonko-skirt-splat-${opts.name}` : `sonko-skirt-soil-${opts.name}`)) +
+    `-y${yardCount}-p${usePatchwork ? 1 : 0}-v3`;
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = opts.name;

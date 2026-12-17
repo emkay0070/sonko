@@ -1,7 +1,7 @@
 # Sonko — Origin and Identity
 
 > **Status:** Updated with Founder Alignment Input  
-> **Note on Repository & Privacy Scope:** No `.git` commit history exists in this workspace (only `docs/PHOTOREALISM_WORLD_REFERENCE.md` and application source/copy). This document incorporates direct alignment context supplied by the founder. **Sections covering private commercial goals and personal founder legacy are internal founder-facing documentation and are not intended as public marketing copy.** Unrecorded personal anecdotes or biographical dates are never invented.
+> **Note on Repository & Privacy Scope:** No `.git` commit history exists in this workspace (only `docs/CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md` and application source/copy). This document incorporates direct alignment context supplied by the founder. **Sections covering private commercial goals and personal founder legacy are internal founder-facing documentation and are not intended as public marketing copy.** Unrecorded personal anecdotes or biographical dates are never invented.
 
 ---
 
@@ -16,12 +16,12 @@ Crucially, the founder's intention is **not simply to recreate a single game's r
 
 This cultural root is embedded throughout the current codebase:
 - In `src/pages/AboutPage.tsx`, `src/pages/HowToPlayPage.tsx`, and `src/pages/HomePage.tsx`, Sonko is framed as a living celebration of Ugandan primary school break-time energy and evening compound play.
-- In `docs/PHOTOREALISM_WORLD_REFERENCE.md`, the visual philosophy rejects generic suburban tropes in favor of specific Ugandan architectural, soil, botanical, and social details: red-orange murram dirt, hand-drawn whitewashed chalk grids, corrugated iron roofs, cassava patches, jackfruit trees, wooden *duka* stalls, Lake Victoria fishing boats, and Ndere cultural centre lantern courtyards.
+- In `docs/CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md`, the visual philosophy rejects generic suburban tropes in favor of painterly, cohesive Ugandan architectural, soil, botanical, and social details: red-orange murram dirt, hand-drawn whitewashed chalk grids, corrugated iron roofs, cassava patches, jackfruit trees, wooden *duka* stalls, Lake Victoria fishing boats, and Ndere cultural centre lantern courtyards.
 
 ### 2. The Problem & Opportunity
 Across the world—and across rapidly urbanizing East African cities—traditional outdoor childhood games face two simultaneous pressures:
 1. **Cultural erosion & fading intergenerational transmission:** Outdoor street and schoolyard games—and the friendships, rivalries, and everyday stories woven around them—are rarely given the polish, depth, or permanence afforded to Western or East Asian sports and video games.
-2. **Underrepresentation in interactive 3D worlds & commercial gaming:** African everyday spaces—schoolyards, dusty trading centres, village verandas, lakeshore coves—are seldom built as joyful, playable, photorealistic worlds or scaled into commercially viable gaming properties where players recognize their own environment, clothing (*Kitenge*, barkcloth), names (*Kato*, *Namukasa*, *Auma*, *Ssemakula*), and idioms.
+2. **Underrepresentation in interactive 3D worlds & commercial gaming:** African everyday spaces—schoolyards, dusty trading centres, village verandas, lakeshore coves—are seldom built as joyful, playable, stylized-realistic 3D worlds or scaled into commercially viable gaming properties where players recognize their own environment, clothing (*Kitenge*, barkcloth), names (*Kato*, *Namukasa*, *Auma*, *Ssemakula*), and idioms.
 
 Sonko addresses both the cultural opportunity and the market opportunity: preserving authentic courtyard play while building toward a major, enduring gaming property.
 

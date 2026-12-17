@@ -1,6 +1,6 @@
 # Sonko — World & Environment Design
 
-> **Visual Reference Bible:** See [`docs/PHOTOREALISM_WORLD_REFERENCE.md`](../PHOTOREALISM_WORLD_REFERENCE.md) for the authoritative technical-art specification (camera composition, PBR materials, asset discipline, and Ugandan architectural proportions).  
+> **Visual Reference Bible:** See [`docs/CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md`](../CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md) for the authoritative Cinematic Stylized Realism specification (camera composition, materials, asset discipline, and Ugandan architectural proportions).  
 > **Source of Truth:** `src/game/progression.ts`, `src/scene3d/worldEnvironments.ts`, `src/scene3d/ugandanCompoundScene.ts`, `src/scene3d/primarySchoolyardScene.ts`, `src/scene3d/entebbeLakesideScene.ts`, `src/scene3d/terrain.ts`.
 
 ---
@@ -38,7 +38,7 @@ Sonko currently separates **3D visual settings (`WorldPlaceId`)** from **gamepla
    - *Resolution needed:* See [`docs/planning/OPEN_DECISIONS.md`](../planning/OPEN_DECISIONS.md).
 2. **Legacy Arrival Sequence Conflict:**
    - `AboutPage.tsx` and `adsenseCompliance.ts` still state that Primary Schoolyard has a car "arrival animation".
-   - `worldEnvironments.ts` (`arrivalActive = false`) and `PHOTOREALISM_WORLD_REFERENCE.md` deliberately disabled and deprecated it (`"Legacy arrival state kept inert for backward API compatibility"`).
+   - `worldEnvironments.ts` (`arrivalActive = false`) and `CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md` deliberately disabled and deprecated it (`"Legacy arrival state kept inert for backward API compatibility"`).
 
 ---
 

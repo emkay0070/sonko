@@ -28,7 +28,7 @@
 ├── server/adsenseCompliance.ts     # Editorial compliance helpers, HTML injection, /ads.txt validation
 ├── vite.config.ts                  # React, Tailwind v4, PWA manifest/Workbox, static SEO prerender plugin
 ├── data/                           # Flat-file JSON persistence (loadouts, monetization, leaderboard, contact)
-├── docs/                           # Consolidated documentation + PHOTOREALISM_WORLD_REFERENCE.md
+├── docs/                           # Consolidated documentation + CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md
 ├── public/
 │   ├── assets/                     # 3D models (.glb/.usdz) & textures (veranda_surface.jpg)
 │   ├── dialogues/                  # Character speech banks (kato, namukasa, auma, ssemakula .txt)

@@ -305,14 +305,14 @@ export function HomePage() {
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
             <div className="md:col-span-7 flex flex-col gap-5 rounded-xl border border-[#FAF3E8]/12 bg-[#24120C] p-6">
               <MediaFrame
-                src={backdropImg}
+                src={heroPreviewImg}
                 alt="Sunlit Kampala home compound with banana grove, thatch shelter, and red murram hopscotch court"
                 aspectClass="aspect-video"
               />
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2 text-xs text-amber-300 font-medium">
                   <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Primary Schoolyard · Kampala Compound · Jinja Rain Garden</span>
+                  <span>Primary Schoolyard · Village Compound · Jinja Rain Garden</span>
                 </div>
                 <h3 className="font-display text-xl font-bold text-[#FAF3E8]">
                   Dynamic weather and real courtyard physics

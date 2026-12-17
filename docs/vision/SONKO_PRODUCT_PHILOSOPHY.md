@@ -1,6 +1,6 @@
 # Sonko — Product Philosophy
 
-These principles combine evidence distilled from Sonko's codebase, UI architecture, copy, and `docs/PHOTOREALISM_WORLD_REFERENCE.md` with the founder's product and entrepreneurial direction. They govern how Sonko makes design, creative, and business tradeoffs.
+These principles combine evidence distilled from Sonko's codebase, UI architecture, copy, and `docs/CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md` with the founder's product and entrepreneurial direction. They govern how Sonko makes design, creative, and business tradeoffs.
 
 ---
 
@@ -11,7 +11,7 @@ These principles combine evidence distilled from Sonko's codebase, UI architectu
 
 ## 2. Tactile, Grounded World Presence
 - **Full-Viewport Immersion:** In `/play`, the 3D Ugandan courtyard fills the entire viewport immediately from the title menu—characters stand around the chalk court ready for play, not behind static splash banners.
-- **Photorealism Through Restraint:** Following `PHOTOREALISM_WORLD_REFERENCE.md`, worlds prioritize believable PBR roughness, ground contact shadows, clear sightlines for gameplay, wind-animated foliage, and atmospheric lighting rather than over-saturated cartoon neon or visual clutter.
+- **Cinematic Stylized Realism Through Restraint:** Following `CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md`, worlds prioritize painterly handcrafted surface believability, warm PBR roughness balance, ground contact shadows, clear sightlines for gameplay, wind-animated foliage, and evocative atmospheric lighting rather than over-saturated cartoon neon or noisy harsh detail.
 
 ## 3. Cultural Authenticity & Commercial Ambition Together
 - Sonko rejects the false choice between cultural depth and commercial success. Cultural storytelling and building a **commercially successful, high-value gaming property** are co-equal pillars.

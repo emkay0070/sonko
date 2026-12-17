@@ -32,7 +32,7 @@ This documentation separates **what exists in the codebase today**, **where conf
 
 ### 3. World, Narrative & Social (`/docs/world/`)
 - [`WORLD_DESIGN.md`](./world/WORLD_DESIGN.md) — 5 playable 3D worlds, 4 gameplay/tour venue profiles, daylight and weather systems, and copy/scene discrepancies.
-- [`PHOTOREALISM_WORLD_REFERENCE.md`](./PHOTOREALISM_WORLD_REFERENCE.md) — *(Existing preserved technical-art bible)* Visual ground-truth, composition, lighting, PBR material, and asset discipline rules for Sonko's 3D worlds.
+- [`CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md`](./CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md) — *(Single authoritative art direction reference)* Cinematic Stylized Realism visual standards, Village Compound benchmark layers, material/foliage/lighting rules, and world emotional identities.
 - [`STORY_AND_NARRATIVE.md`](./world/STORY_AND_NARRATIVE.md) — Current Tour circuit, character roster (*Kato*, *Namukasa*, *Auma*, *Ssemakula*, *Amina*, *Mugisha*), dialogue banks, and open Story Mode creative direction.
 - [`SOCIAL_EXPERIENCE.md`](./world/SOCIAL_EXPERIENCE.md) — Current local/online social features versus proposed community plazas, friendships, and spectating.
 
@@ -56,4 +56,4 @@ This documentation separates **what exists in the codebase today**, **where conf
 
 1. **Ground truth first:** Every technical claim in `/docs/product/`, `/docs/technical/`, and `/docs/planning/FEATURE_STATUS.md` reflects direct inspection of `src/`, `server.ts`, `public/`, `data/`, and config files.
 2. **Explicit separation:** Current reality, planned roadmap items, and speculative long-term ideas are always labeled separately.
-3. **Preserve history:** Pre-existing documentation (`PHOTOREALISM_WORLD_REFERENCE.md`) is preserved intact and referenced directly.
+3. **Single artistic standard:** All visual and world design references defer to [`CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md`](./CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md).

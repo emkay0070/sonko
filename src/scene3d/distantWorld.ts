@@ -12,6 +12,7 @@ import {
   isOnMurramRoad,
   NEIGHBORHOOD_COMPOUNDS,
 } from './murramRoads';
+import { CompoundTextureLibrary } from './pbrTextures';
 import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader } from './treeWind';
 
@@ -142,50 +143,30 @@ function buildBroadleafClusterTextures(maxAniso: number) {
 
   const rng = mulberry32(4109);
 
-  // Draw fine woody central stem & lateral branchlets
-  ctx.strokeStyle = '#53412f';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.5, size * 0.94);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.56, size * 0.51, size * 0.24);
-  ctx.stroke();
-
-  const drawTwig = (x1: number, y1: number, x2: number, y2: number, lw: number) => {
-    ctx.lineWidth = lw;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-  };
-  drawTwig(size * 0.5, size * 0.74, size * 0.22, size * 0.55, 5);
-  drawTwig(size * 0.5, size * 0.68, size * 0.78, size * 0.5, 5);
-  drawTwig(size * 0.5, size * 0.48, size * 0.25, size * 0.3, 4);
-  drawTwig(size * 0.5, size * 0.44, size * 0.76, size * 0.28, 4);
-
-  // Paint ~48 layered tropical broadleaf blades fanning radially (rich dark core -> sunlit tips)
-  const leafCount = 48;
+  // Paint ~88 densely shingled tropical foliage leaves fanning radially into a lush cloud cluster (no flat sticks)
+  const leafCount = 88;
   for (let i = 0; i < leafCount; i++) {
-    const cx = size * (0.16 + rng() * 0.68);
-    const cy = size * (0.14 + rng() * 0.72);
-    const distFromCenter = Math.hypot(cx - size * 0.5, cy - size * 0.5);
-    if (distFromCenter > size * 0.43) continue;
+    const ringT = i / (leafCount - 1);
+    const rad = Math.sqrt(ringT) * size * 0.34;
+    const angPos = i * 2.39996 + (rng() - 0.5) * 0.4;
+    const cx = size * 0.5 + Math.cos(angPos) * rad;
+    const cy = size * 0.5 + Math.sin(angPos) * rad;
 
-    const ang = Math.atan2(cy - size * 0.56, cx - size * 0.5) + (rng() - 0.5) * 0.95;
-    const len = size * (0.11 + rng() * 0.09);
-    const wid = len * (0.42 + rng() * 0.16);
+    const ang = angPos + Math.PI * 0.5 + (rng() - 0.5) * 0.9;
+    const len = size * (0.14 + (1 - ringT * 0.3) * 0.075 + rng() * 0.05);
+    const wid = len * (0.45 + rng() * 0.16);
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
 
-    const shade = rng();
-    const gBase = shade < 0.3 ? '#315822' : shade < 0.68 ? '#47762f' : '#5e8e39';
-    const gTip = shade < 0.3 ? '#46732f' : shade < 0.68 ? '#65963e' : '#8ab64e';
+    const shade = ringT;
+    const gBase = shade < 0.33 ? '#244d17' : shade < 0.72 ? '#3b6f23' : '#538a2e';
+    const gTip = shade < 0.33 ? '#3b6c24' : shade < 0.72 ? '#619835' : '#89bd44';
     const grad = ctx.createLinearGradient(0, -len * 0.5, 0, len * 0.5);
     grad.addColorStop(0, gBase);
     grad.addColorStop(0.62, gTip);
-    grad.addColorStop(1, shade > 0.78 ? '#9ec65e' : '#7ba846');
+    grad.addColorStop(1, shade > 0.74 ? '#a3ce56' : '#7aa840');
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -263,7 +244,8 @@ function buildTaperedBranchGeometry(
   rStart: number,
   rEnd: number,
   radialSegs: number,
-  tubularSegs: number
+  tubularSegs: number,
+  flareBase = 1.0
 ): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points);
   const geo = new THREE.TubeGeometry(curve, tubularSegs, rStart, radialSegs, false);
@@ -275,7 +257,10 @@ function buildTaperedBranchGeometry(
   for (let i = 0; i <= tubularSegs; i++) {
     const t = i / tubularSegs;
     curve.getPointAt(t, center);
-    const scale = THREE.MathUtils.lerp(1.0, rEnd / rStart, t);
+    const baseScale = THREE.MathUtils.lerp(1.0, rEnd / rStart, t);
+    const collar =
+      flareBase > 1.0 && t < 0.28 ? 1.0 + (flareBase - 1.0) * Math.pow(1 - t / 0.28, 1.55) : 1.0;
+    const scale = baseScale * collar;
     for (let j = 0; j < vertsPerRing; j++) {
       const idx = i * vertsPerRing + j;
       vert.fromBufferAttribute(pos, idx);
@@ -287,19 +272,40 @@ function buildTaperedBranchGeometry(
   return geo;
 }
 
+function makeCuppedOakSprayCard(size: number, bulge = 0.11): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(size, size, 2, 2);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const half = size * 0.5;
+  for (let i = 0; i < pos.count; i++) {
+    const nx = pos.getX(i) / half;
+    const ny = pos.getY(i) / half;
+    pos.setZ(i, (1.0 - Math.min(1.4, nx * nx + ny * ny) * 0.65) * bulge);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function buildCrossedLeafSprayGeometry(): THREE.BufferGeometry {
-  const c1 = new THREE.PlaneGeometry(1.0, 1.0);
-  const c2 = new THREE.PlaneGeometry(1.0, 1.0);
+  const c1 = makeCuppedOakSprayCard(1.0, 0.1);
+  c1.translate(0, 0, 0.05);
+  const c2 = makeCuppedOakSprayCard(1.0, 0.1);
   c2.rotateY(Math.PI * 0.5);
   c2.rotateZ(0.24);
-  const c3 = new THREE.PlaneGeometry(0.92, 0.92);
+  c2.translate(0.05, 0, 0);
+  const c3 = makeCuppedOakSprayCard(0.94, 0.095);
   c3.rotateX(Math.PI * 0.36);
   c3.rotateY(0.55);
+  c3.translate(0, 0.05, 0);
+  const c4 = makeCuppedOakSprayCard(0.9, 0.095);
+  c4.rotateX(-Math.PI * 0.42);
+  c4.rotateY(-0.5);
+  c4.translate(0, -0.04, 0.04);
 
-  const merged = mergeGeometries([c1, c2, c3], false);
+  const merged = mergeGeometries([c1, c2, c3, c4], false);
   c1.dispose();
   c2.dispose();
   c3.dispose();
+  c4.dispose();
   return merged;
 }
 
@@ -334,6 +340,7 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
     normalScale: new THREE.Vector2(1.25, 1.25),
     roughness: 0.92,
     metalness: 0.02,
+    vertexColors: true,
   });
   applyNaturalWindShader(barkMat, {
     swayScaleM: 0.095,
@@ -350,9 +357,10 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
     normalMap: leafTex.normalMap,
     normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: leafTex.roughnessMap,
-    roughness: 0.6,
-    metalness: 0.02,
-    alphaTest: 0.34,
+    roughness: 0.74,
+    metalness: 0.01,
+    envMapIntensity: 0.16,
+    alphaTest: 0.30,
     side: THREE.DoubleSide,
     depthWrite: true,
     vertexColors: true,
@@ -369,14 +377,25 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
       );
     shader.fragmentShader =
       `varying vec2 vShadeLeafUv;\n` +
-      shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `
-        #include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * (0.06 + 0.08 * smoothstep(0.25, 0.95, vShadeLeafUv.y));
-        `
-      );
+      shader.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          #ifdef DOUBLE_SIDED
+            normal *= faceDirection;
+          #endif
+          `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance += diffuseColor.rgb * (0.06 + 0.08 * smoothstep(0.22, 0.95, vShadeLeafUv.y));
+          `
+        );
   };
+  foliageMat.customProgramCacheKey = () => 'procedural-shade-tree-foliage-v5';
   applyNaturalWindShader(foliageMat, {
     swayScaleM: 0.095,
     flutterScaleM: 0.028,
@@ -386,7 +405,6 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
     useModelRoot: false,
     bendExponent: 1.65,
   });
-  foliageMat.customProgramCacheKey = () => 'procedural-shade-tree-foliage-v2';
 
   persistentOakMats.add(barkMat);
   persistentOakMats.add(foliageMat);
@@ -398,9 +416,9 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
   const tmpQuat = new THREE.Quaternion();
   const tmpPos = new THREE.Vector3();
   const tmpScale = new THREE.Vector3();
-  const cDeepCore = new THREE.Color('#42592c');
-  const cMidCrown = new THREE.Color('#7ca145');
-  const cOuterSun = new THREE.Color('#d2e29c');
+  const cDeepCore = new THREE.Color('#385224');
+  const cMidCrown = new THREE.Color('#688d3a');
+  const cOuterSun = new THREE.Color('#a7c268');
   const cLeafTint = new THREE.Color();
 
   for (let v = 0; v < 6; v++) {
@@ -415,27 +433,27 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
     const splitY = isFlatCrown ? 2.25 + rng() * 0.45 : 1.9 + rng() * 0.55;
     const treeTopY = isFlatCrown ? 5.15 + rng() * 0.5 : 5.7 + rng() * 0.85;
 
-    // 1. Main curved trunk
+    // 1. Main curved trunk with flared soil-gripping root collar
     const trunkPts = [
-      new THREE.Vector3(0, -0.18, 0),
+      new THREE.Vector3(0, -0.26, 0),
       new THREE.Vector3(leanX * 0.35, splitY * 0.45, leanZ * 0.35),
       new THREE.Vector3(leanX * 0.85, splitY, leanZ * 0.85),
     ];
-    branchGeos.push(buildTaperedBranchGeometry(trunkPts, 0.35, 0.21, 9, 10));
+    branchGeos.push(buildTaperedBranchGeometry(trunkPts, 0.35, 0.21, 9, 10, 1.46));
 
     // 2. Surface root buttresses
-    const roots = 4 + (v % 2);
+    const roots = 5 + (v % 2);
     for (let r = 0; r < roots; r++) {
       const a = (r / roots) * Math.PI * 2 + rng() * 0.45;
       branchGeos.push(
         buildTaperedBranchGeometry(
           [
-            new THREE.Vector3(Math.cos(a) * 0.14, 0.3, Math.sin(a) * 0.14),
-            new THREE.Vector3(Math.cos(a) * 0.44, 0.05, Math.sin(a) * 0.44),
-            new THREE.Vector3(Math.cos(a) * 0.72, -0.12, Math.sin(a) * 0.72),
+            new THREE.Vector3(Math.cos(a) * 0.14, 0.34, Math.sin(a) * 0.14),
+            new THREE.Vector3(Math.cos(a) * 0.46, 0.05, Math.sin(a) * 0.46),
+            new THREE.Vector3(Math.cos(a) * 0.82, -0.16, Math.sin(a) * 0.82),
           ],
-          0.115,
-          0.032,
+          0.12,
+          0.03,
           6,
           6
         )
@@ -506,6 +524,18 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
 
     const barkGeo = mergeGeometries(branchGeos, false);
     for (const bg of branchGeos) bg.dispose();
+    const bPos = barkGeo.attributes.position as THREE.BufferAttribute;
+    const bCols = new Float32Array(bPos.count * 3);
+    const cRootDark = new THREE.Color('#6c5848');
+    const cBarkLit = new THREE.Color('#ffffff');
+    const cBarkMix = new THREE.Color();
+    for (let bi = 0; bi < bPos.count; bi++) {
+      cBarkMix.copy(cRootDark).lerp(cBarkLit, THREE.MathUtils.smoothstep(bPos.getY(bi), -0.05, 0.52));
+      bCols[bi * 3] = cBarkMix.r;
+      bCols[bi * 3 + 1] = cBarkMix.g;
+      bCols[bi * 3 + 2] = cBarkMix.b;
+    }
+    barkGeo.setAttribute('color', new THREE.BufferAttribute(bCols, 3));
 
     // 4. Layered 3-tier volumetric foliage sprays with deep internal crown AO & sunlit rim
     const crownCenter = new THREE.Vector3(leanX * 0.75, (splitY + treeTopY) * 0.56, leanZ * 0.75);
@@ -553,6 +583,23 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
     const foliageGeo = mergeGeometries(foliageGeos, false);
     for (const fg of foliageGeos) fg.dispose();
 
+    // Blend foliage normals radially outward from crown center to soften intersecting planes
+    const fPos = foliageGeo.attributes.position as THREE.BufferAttribute;
+    const fNrm = foliageGeo.attributes.normal as THREE.BufferAttribute;
+    const outDir = new THREE.Vector3();
+    const curNrm = new THREE.Vector3();
+    for (let fi = 0; fi < fPos.count; fi++) {
+      outDir.set(
+        fPos.getX(fi) - crownCenter.x,
+        fPos.getY(fi) - crownCenter.y,
+        fPos.getZ(fi) - crownCenter.z
+      );
+      if (outDir.lengthSq() > 1e-5) outDir.normalize();
+      else outDir.set(0, 1, 0);
+      curNrm.fromBufferAttribute(fNrm, fi).lerp(outDir, 0.86).normalize();
+      fNrm.setXYZ(fi, curNrm.x, curNrm.y, curNrm.z);
+    }
+
     // Normalize both parts together so base sits at y = 0 and total height = 1.0
     barkGeo.computeBoundingBox();
     foliageGeo.computeBoundingBox();
@@ -591,6 +638,7 @@ export function buildDistantWorldSurroundings(options: {
   isSoftwareGl: boolean;
   shadowsEnabled: () => boolean;
   maxAnisotropy: number;
+  textures?: CompoundTextureLibrary;
 }): DistantWorldRig {
   const group = new THREE.Group();
   group.name = 'DistantWorldHorizon';
@@ -647,19 +695,19 @@ export function buildDistantWorldSurroundings(options: {
     const cols: number[] = [];
     const indices: number[] = [];
 
-    const cFoothill = new THREE.Color(opts.cFoothill ?? '#6c4d39');
-    const cLush = new THREE.Color(opts.cLush ?? '#4a6232');
-    const cRidge = new THREE.Color(opts.cRidge ?? '#5c7548');
-    const cMist = new THREE.Color(opts.cMist ?? '#8ca2a8');
+    const cFoothill = new THREE.Color(opts.cFoothill ?? '#7b543b');
+    const cLush = new THREE.Color(opts.cLush ?? '#587139');
+    const cRidge = new THREE.Color(opts.cRidge ?? '#6b824f');
+    const cMist = new THREE.Color(opts.cMist ?? '#a4b28f');
     const tmp = new THREE.Color();
 
     const hillElevation = (wx: number, wz: number, ang: number, tRad: number): number => {
       const dome = Math.sin(tRad * Math.PI);
       const fbmVal = terrainFbm2D(wx * 0.014 + 4.2, wz * 0.014 - 3.1, 3, seed);
       const ridgeWaves =
-        (opts.baseElevation ?? 12.0) +
-        Math.sin(ang * 3.0 + 0.6) * 5.0 +
-        Math.cos(ang * 5.0 - 1.1) * 3.4 +
+        (opts.baseElevation ?? 14.0) +
+        Math.sin(ang * 3.0 + 0.6) * 5.2 +
+        Math.cos(ang * 5.0 - 1.1) * 3.6 +
         (fbmVal - 0.5) * 11.5;
       return dome * ridgeWaves * (opts.amplitudeScale ?? 1.0);
     };
@@ -676,7 +724,7 @@ export function buildDistantWorldSurroundings(options: {
 
         const baseFloorY = opts.conformFloor
           ? groundHeightAt(wx, wz) - 0.5
-          : -1.4;
+          : -2.4;
         const crestH = hillElevation(wx, wz, ang, tRad);
         const crestBlend = Math.sin(tRad * Math.PI * 0.88);
         const wy = THREE.MathUtils.lerp(baseFloorY, Math.max(baseFloorY, crestH), crestBlend);
@@ -687,8 +735,8 @@ export function buildDistantWorldSurroundings(options: {
           tmp.lerp(cRidge, Math.min(1, (tRad - 0.32) * 1.45));
         }
         const mistBlend = Math.min(
-          0.88,
-          Math.max(0, (tRad - 0.35) * 1.15) + Math.max(0, (wy - 9.0) * 0.028)
+          0.76,
+          Math.max(0, (tRad - 0.38) * 1.05) + Math.max(0, (wy - 12.0) * 0.022)
         );
         tmp.lerp(cMist, mistBlend);
         cols.push(tmp.r, tmp.g, tmp.b);
@@ -701,8 +749,8 @@ export function buildDistantWorldSurroundings(options: {
         const b = a + 1;
         const c = (rIdx + 1) * stride + i;
         const d = c + 1;
-        indices.push(a, c, b);
-        indices.push(b, c, d);
+        indices.push(a, b, c);
+        indices.push(b, d, c);
       }
     }
 
@@ -715,7 +763,7 @@ export function buildDistantWorldSurroundings(options: {
 
     const ridgeMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.97,
+      roughness: 0.96,
       metalness: 0.0,
       flatShading: false,
     });
@@ -727,35 +775,35 @@ export function buildDistantWorldSurroundings(options: {
     target.add(ridgeMesh);
   };
 
-  // Primary mid-to-far valley foothills ring (overlaps skirt gracefully below surface, rising smoothly)
-  buildMountainRidges(southRidgeGroup, -20, 200, {
-    radii: [72, 95, 122, 152, 184, 212],
+  // Primary mid-to-far valley foothills ring (overlaps skirt gracefully below surface, rising smoothly above rim)
+  buildMountainRidges(southRidgeGroup, -22, 202, {
+    radii: [68, 92, 120, 152, 186, 218],
     segments: 144,
-    baseElevation: 11.5,
-    amplitudeScale: 1.0,
+    baseElevation: 24.5,
+    amplitudeScale: 1.05,
     conformFloor: false,
     seed: 511,
   });
-  buildMountainRidges(northRidgeGroup, 200, 340, {
-    radii: [72, 95, 122, 152, 184, 212],
+  buildMountainRidges(northRidgeGroup, 198, 342, {
+    radii: [68, 92, 120, 152, 186, 218],
     segments: 96,
-    baseElevation: 11.5,
-    amplitudeScale: 1.0,
+    baseElevation: 24.5,
+    amplitudeScale: 1.05,
     conformFloor: false,
     seed: 511,
   });
 
-  // Far misty highland ridge backdrop (r = 175m -> 318m) giving deep horizon layering during aerial zoom
+  // Far atmospheric highland ridge backdrop (r = 164m -> 340m) giving warm layered Ugandan horizon
   buildMountainRidges(outerMistRidgeGroup, 0, 360, {
-    radii: [174, 212, 255, 294, 326],
+    radii: [164, 204, 248, 294, 340],
     segments: 144,
-    baseElevation: 22.0,
-    amplitudeScale: 1.25,
+    baseElevation: 34.0,
+    amplitudeScale: 1.22,
     conformFloor: false,
-    cFoothill: '#5a6f4b',
-    cLush: '#62795e',
-    cRidge: '#7c938c',
-    cMist: '#a9bcc2',
+    cFoothill: '#64794b',
+    cLush: '#6f855c',
+    cRidge: '#879a79',
+    cMist: '#b8c3a5',
     seed: 787,
   });
 
@@ -963,57 +1011,144 @@ export function buildDistantWorldSurroundings(options: {
   buildRockInstancedMesh('HillsideOutcropRocks_S', rockMatricesSouth, rockColorsSouth, kampalaPropsGroup);
   buildRockInstancedMesh('HillsideOutcropRocks_N', rockMatricesNorth, rockColorsNorth, kampalaNorthGroup);
 
-  // 3. Visited Neighboring Homestead Compounds (clean yards connected by Kampala murram road network)
-  const housePlinthGeo = new THREE.BoxGeometry(4.8, 0.36, 3.8);
-  const houseBodyGeo = new THREE.BoxGeometry(4.4, 2.35, 3.4);
-  const houseRoofGeo = new THREE.ConeGeometry(3.5, 1.38, 4);
-  houseRoofGeo.rotateY(Math.PI / 4);
-  houseRoofGeo.scale(1.14, 1.0, 0.94);
-  const housePostGeo = new THREE.BoxGeometry(0.12, 2.1, 0.12);
-  const houseWinGeo = new THREE.BoxGeometry(0.75, 0.72, 0.08);
-  const doorGeo = new THREE.BoxGeometry(0.76, 1.65, 0.08);
-  const benchSeatGeo = new THREE.BoxGeometry(1.3, 0.08, 0.34);
-  const benchLegGeo = new THREE.BoxGeometry(0.1, 0.36, 0.3);
-  const jerryGeo = new THREE.BoxGeometry(0.26, 0.36, 0.18);
-
-  trackedGeos.add(housePlinthGeo);
-  trackedGeos.add(houseBodyGeo);
-  trackedGeos.add(houseRoofGeo);
-  trackedGeos.add(housePostGeo);
-  trackedGeos.add(houseWinGeo);
-  trackedGeos.add(doorGeo);
-  trackedGeos.add(benchSeatGeo);
-  trackedGeos.add(benchLegGeo);
-  trackedGeos.add(jerryGeo);
-
-  const trimMat = new THREE.MeshStandardMaterial({ color: '#4a3022', roughness: 0.85 });
-  const doorMat = new THREE.MeshStandardMaterial({ color: '#5b3924', roughness: 0.78 });
-  const jerryMat = new THREE.MeshStandardMaterial({ color: '#e5a922', roughness: 0.48 });
-  const litWinMat = new THREE.MeshStandardMaterial({
-    color: '#ffcf7d',
-    emissive: '#ff9d2e',
-    emissiveIntensity: 1.05,
-    roughness: 0.35,
+  // 3. Neighboring Homestead Compounds (3 stylized rural Ugandan architectural designs with PBR textures & deep terrain-hugging plinths)
+  const texLib = options.textures;
+  const plinthStoneMat = new THREE.MeshStandardMaterial({
+    color: '#6b635b',
+    normalMap: texLib?.murramNormal ?? null,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughness: 0.92,
   });
-  const darkWinMat = new THREE.MeshStandardMaterial({ color: '#2b3e4c', roughness: 0.35 });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#4a3022',
+    map: texLib?.timberAlbedo ?? null,
+    normalMap: texLib?.timberNormal ?? null,
+    roughness: 0.85,
+  });
+  const doorMat = new THREE.MeshStandardMaterial({
+    color: '#5b3924',
+    map: texLib?.timberAlbedo ?? null,
+    normalMap: texLib?.timberNormal ?? null,
+    roughness: 0.78,
+  });
+  const jerryMat = new THREE.MeshStandardMaterial({ color: '#e5a922', roughness: 0.48 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: '#543723', roughness: 0.78 });
+  const thatchMat = new THREE.MeshStandardMaterial({ color: '#8f7748', roughness: 0.96, metalness: 0.0 });
+  const darkWinMat = new THREE.MeshStandardMaterial({
+    color: '#1b242c',
+    roughness: 0.28,
+    metalness: 0.16,
+    envMapIntensity: 0.32,
+  });
+  const waterDrumMat = new THREE.MeshStandardMaterial({ color: '#244d6e', roughness: 0.55 });
+  const splashMat = new THREE.MeshStandardMaterial({ color: '#583b30', roughness: 0.94 });
+  const clayPotMat = new THREE.MeshStandardMaterial({ color: '#6b3e2e', roughness: 0.86 });
+  const gatePillarMat = new THREE.MeshStandardMaterial({
+    color: '#7e3d28',
+    normalMap: texLib?.brickNormal ?? null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.9,
+  });
 
+  trackedMats.add(plinthStoneMat);
   trackedMats.add(trimMat);
   trackedMats.add(doorMat);
   trackedMats.add(jerryMat);
-  trackedMats.add(litWinMat);
+  trackedMats.add(shutterMat);
+  trackedMats.add(thatchMat);
   trackedMats.add(darkWinMat);
+  trackedMats.add(waterDrumMat);
+  trackedMats.add(splashMat);
+  trackedMats.add(clayPotMat);
+  trackedMats.add(gatePillarMat);
+
+  const trackAndReturnGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    trackedGeos.add(g);
+    return g;
+  };
+
+  // Shared sub-component geometries for neighbor homesteads
+  const postGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.055, 0.064, 2.08, 8));
+  const winGlassGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.72, 0.68, 0.06));
+  const winFrameGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.82, 0.78, 0.08));
+  const winShutterGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.16, 0.72, 0.06));
+  const winSillGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.88, 0.07, 0.14));
+  const doorFrameGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.86, 1.78, 0.09));
+  const doorLeafGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.74, 1.66, 0.06));
+  const benchSeatGeo = trackAndReturnGeo(new THREE.BoxGeometry(1.3, 0.08, 0.34));
+  const benchLegGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.1, 0.36, 0.3));
+  const jerryGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.26, 0.36, 0.18));
+  const drumGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.27, 0.28, 0.82, 14));
+  const clayPotGeo = trackAndReturnGeo(new THREE.SphereGeometry(0.17, 10, 8));
+  clayPotGeo.scale(1, 1.15, 1);
+  const railPostGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.045, 0.055, 0.92, 7));
+  const railBarGeo = trackAndReturnGeo(new THREE.BoxGeometry(2.4, 0.055, 0.045));
+  const gatePillarGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.32, 1.72, 0.32));
+  const gateCapGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.38, 0.07, 0.38));
+
+  // Secondary kitchen hut (pitched mabati roof + terrain-hugging foundation) & raised thatched granary (ekyagi)
+  const kitPlinthGeo = trackAndReturnGeo(new THREE.BoxGeometry(2.64, 0.86, 2.32));
+  const kitBodyGeo = trackAndReturnGeo(new THREE.BoxGeometry(2.4, 1.92, 2.1));
+  const kitRoofSlopeGeo = trackAndReturnGeo(new THREE.BoxGeometry(1.52, 0.045, 2.55));
+  const kitRidgeGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.18, 0.06, 2.58));
+  const kitDoorGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.64, 1.46, 0.06));
+  const granaryLegGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.048, 0.056, 0.88, 7));
+  const granaryDeckGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.92, 0.92, 0.08, 12));
+  const granaryBasketGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.76, 0.68, 0.88, 12));
+  const granaryThatchGeo = trackAndReturnGeo(new THREE.ConeGeometry(1.06, 0.78, 12));
+
+  const addNeighborWindow = (parent: THREE.Group, wx: number, wy: number, wz: number, rotY = 0) => {
+    const wg = new THREE.Group();
+    wg.position.set(wx, wy, wz);
+    wg.rotation.y = rotY;
+    const frame = new THREE.Mesh(winFrameGeo, trimMat);
+    wg.add(frame);
+    const glass = new THREE.Mesh(winGlassGeo, darkWinMat);
+    glass.position.z = 0.025;
+    wg.add(glass);
+    const sill = new THREE.Mesh(winSillGeo, plinthStoneMat);
+    sill.position.set(0, -0.4, 0.04);
+    wg.add(sill);
+    for (const sx of [-0.46, 0.46]) {
+      const sh = new THREE.Mesh(winShutterGeo, shutterMat);
+      sh.position.set(sx, 0, 0.03);
+      wg.add(sh);
+    }
+    parent.add(wg);
+  };
+
+  const makeGablePrismGeo = (halfW: number, height: number, depthZ: number) => {
+    const s = new THREE.Shape();
+    s.moveTo(-halfW, 0);
+    s.lineTo(halfW, 0);
+    s.lineTo(0, height);
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, { depth: depthZ, bevelEnabled: false });
+    g.translate(0, 0, -depthZ * 0.5);
+    return trackAndReturnGeo(g);
+  };
+
+  const gablePrism0 = makeGablePrismGeo(2.3, 0.96, 3.4);
+  const gablePrism1 = makeGablePrismGeo(2.5, 1.04, 3.6);
+  const gablePrism2 = makeGablePrismGeo(1.6, 0.98, 4.8);
+  const kitGablePrism = makeGablePrismGeo(1.2, 0.52, 2.1);
 
   const neighborShadeTrees: Array<{ x: number; z: number; scale: number; variant: number }> = [];
 
   for (let hIdx = 0; hIdx < NEIGHBORHOOD_COMPOUNDS.length; hIdx++) {
     const h = NEIGHBORHOOD_COMPOUNDS[hIdx];
+    const archetype = hIdx % 3;
     const wallMat = new THREE.MeshStandardMaterial({
       color: h.wallColor,
+      normalMap: texLib?.plasterNormal ?? null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.9,
       metalness: 0.02,
     });
     const roofMat = new THREE.MeshStandardMaterial({
       color: h.roofColor,
+      normalMap: texLib?.mabatiNormal ?? null,
+      normalScale: new THREE.Vector2(0.95, 0.95),
       roughness: 0.56,
       metalness: 0.42,
     });
@@ -1023,55 +1158,295 @@ export function buildDistantWorldSurroundings(options: {
     const house = new THREE.Group();
     house.name = `NeighborHomestead_${h.id}`;
 
-    const plinth = new THREE.Mesh(housePlinthGeo, trimMat);
-    plinth.position.y = 0.18;
-    house.add(plinth);
+    if (archetype === 0) {
+      // Archetype 0: Stylized Ugandan Gabled Veranda Bungalow (wide facade, pitched ridge & front awning)
+      const plinth = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(5.1, 1.06, 4.4)), plinthStoneMat);
+      plinth.position.set(0, -0.16, 0.35);
+      house.add(plinth);
 
-    const body = new THREE.Mesh(houseBodyGeo, wallMat);
-    body.position.y = 1.35;
-    house.add(body);
+      const body = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(4.6, 2.38, 3.4)), wallMat);
+      body.position.set(0, 1.54, 0);
+      house.add(body);
 
-    const roof = new THREE.Mesh(houseRoofGeo, roofMat);
-    roof.position.y = 3.16;
-    house.add(roof);
+      const skirt = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(4.65, 0.24, 3.44)), splashMat);
+      skirt.position.set(0, 0.47, 0);
+      house.add(skirt);
 
-    for (const px of [-1.75, 1.75]) {
-      const post = new THREE.Mesh(housePostGeo, trimMat);
-      post.position.set(px, 1.25, 1.86);
-      house.add(post);
+      const gable = new THREE.Mesh(gablePrism0, wallMat);
+      gable.position.set(0, 2.73, 0);
+      house.add(gable);
+
+      // Pitched gable roof slopes along Z ridge + timber fascia trim
+      const slopeAng = Math.atan2(0.96, 2.3);
+      const slopeSpan = 2.88;
+      for (const side of [-1, 1]) {
+        const slope = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(slopeSpan, 0.045, 4.15)), roofMat);
+        slope.position.set(
+          side * Math.cos(slopeAng) * (slopeSpan * 0.5),
+          3.69 - Math.sin(slopeAng) * (slopeSpan * 0.5),
+          0
+        );
+        slope.rotation.z = -side * slopeAng;
+        house.add(slope);
+
+        const fascia = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(0.05, 0.12, 4.16)), trimMat);
+        fascia.position.set(side * 2.66, 2.54, 0);
+        house.add(fascia);
+      }
+      const ridge = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(0.24, 0.07, 4.2)), roofMat);
+      ridge.position.set(0, 3.72, 0);
+      house.add(ridge);
+
+      // Front veranda overhang + timber posts
+      const awning = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(4.95, 0.04, 1.28)), roofMat);
+      awning.position.set(0, 2.38, 2.18);
+      awning.rotation.x = 0.24;
+      house.add(awning);
+
+      for (const px of [-2.1, 0.0, 2.1]) {
+        const post = new THREE.Mesh(postGeo, trimMat);
+        post.position.set(px, 1.28, 2.35);
+        house.add(post);
+      }
+
+      const dFrame = new THREE.Mesh(doorFrameGeo, trimMat);
+      dFrame.position.set(0, 1.22, 1.71);
+      house.add(dFrame);
+      const door = new THREE.Mesh(doorLeafGeo, doorMat);
+      door.position.set(0, 1.18, 1.73);
+      house.add(door);
+
+      addNeighborWindow(house, -1.35, 1.62, 1.71, 0);
+      addNeighborWindow(house, 1.35, 1.62, 1.71, 0);
+      addNeighborWindow(house, -2.31, 1.62, 0.0, -Math.PI / 2);
+      addNeighborWindow(house, 2.31, 1.62, 0.0, Math.PI / 2);
+    } else if (archetype === 1) {
+      // Archetype 1: Twin-Gable Ugandan Family House with projecting porch bay & rainwater drum
+      const plinth = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(5.35, 1.06, 4.5)), plinthStoneMat);
+      plinth.position.set(0, -0.16, 0.28);
+      house.add(plinth);
+
+      const body = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(5.0, 2.42, 3.6)), wallMat);
+      body.position.set(0, 1.56, 0);
+      house.add(body);
+
+      const gable = new THREE.Mesh(gablePrism1, wallMat);
+      gable.position.set(0, 2.77, 0);
+      house.add(gable);
+
+      const slopeAng = Math.atan2(1.04, 2.5);
+      const slopeSpan = 3.12;
+      for (const side of [-1, 1]) {
+        const slope = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(slopeSpan, 0.045, 4.35)), roofMat);
+        slope.position.set(
+          side * Math.cos(slopeAng) * (slopeSpan * 0.5),
+          3.81 - Math.sin(slopeAng) * (slopeSpan * 0.5),
+          0
+        );
+        slope.rotation.z = -side * slopeAng;
+        house.add(slope);
+
+        const fascia = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(0.05, 0.12, 4.36)), trimMat);
+        fascia.position.set(side * 2.86, 2.57, 0);
+        house.add(fascia);
+      }
+      const ridge = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(0.24, 0.07, 4.4)), roofMat);
+      ridge.position.set(0, 3.84, 0);
+      house.add(ridge);
+
+      // Projecting center porch hood & timber columns
+      const porchRoof = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(2.35, 0.04, 1.45)), roofMat);
+      porchRoof.position.set(0, 2.46, 2.28);
+      porchRoof.rotation.x = 0.22;
+      house.add(porchRoof);
+      for (const px of [-0.96, 0.96]) {
+        const post = new THREE.Mesh(postGeo, trimMat);
+        post.position.set(px, 1.3, 2.45);
+        house.add(post);
+      }
+
+      const dFrame = new THREE.Mesh(doorFrameGeo, trimMat);
+      dFrame.position.set(0, 1.24, 1.81);
+      house.add(dFrame);
+      const door = new THREE.Mesh(doorLeafGeo, doorMat);
+      door.position.set(0, 1.2, 1.83);
+      house.add(door);
+
+      addNeighborWindow(house, -1.62, 1.66, 1.81, 0);
+      addNeighborWindow(house, 1.62, 1.66, 1.81, 0);
+      addNeighborWindow(house, 0.0, 1.66, -1.81, Math.PI);
+
+      const drum = new THREE.Mesh(drumGeo, waterDrumMat);
+      drum.position.set(-2.68, 0.44, 1.92);
+      house.add(drum);
+    } else {
+      // Archetype 2: Extended Country Homestead Cottage with deep shaded eaves & timber posts
+      const plinth = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(5.1, 1.06, 4.0)), plinthStoneMat);
+      plinth.position.set(0, -0.16, 0.25);
+      house.add(plinth);
+
+      const body = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(4.8, 2.28, 3.2)), wallMat);
+      body.position.set(0, 1.46, 0);
+      house.add(body);
+
+      const gable = new THREE.Mesh(gablePrism2, wallMat);
+      gable.rotation.y = Math.PI / 2;
+      gable.position.set(0, 2.6, 0);
+      house.add(gable);
+
+      const slopeAng = Math.atan2(0.98, 1.6);
+      const slopeSpan = 2.38;
+      for (const side of [-1, 1]) {
+        const slope = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(5.55, 0.045, slopeSpan)), roofMat);
+        slope.position.set(
+          0,
+          3.58 - Math.sin(slopeAng) * (slopeSpan * 0.5),
+          side * Math.cos(slopeAng) * (slopeSpan * 0.5)
+        );
+        slope.rotation.x = side * slopeAng;
+        house.add(slope);
+
+        const fascia = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(5.56, 0.12, 0.05)), trimMat);
+        fascia.position.set(0, 2.38, side * 2.02);
+        house.add(fascia);
+      }
+      const ridge = new THREE.Mesh(trackAndReturnGeo(new THREE.BoxGeometry(5.6, 0.07, 0.24)), roofMat);
+      ridge.position.set(0, 3.61, 0);
+      house.add(ridge);
+
+      for (const px of [-2.15, -0.75, 0.75, 2.15]) {
+        const post = new THREE.Mesh(postGeo, trimMat);
+        post.position.set(px, 1.24, 2.08);
+        house.add(post);
+      }
+
+      const dFrame = new THREE.Mesh(doorFrameGeo, trimMat);
+      dFrame.position.set(-0.35, 1.18, 1.61);
+      house.add(dFrame);
+      const door = new THREE.Mesh(doorLeafGeo, doorMat);
+      door.position.set(-0.35, 1.14, 1.63);
+      house.add(door);
+
+      addNeighborWindow(house, 1.25, 1.56, 1.61, 0);
+      addNeighborWindow(house, -1.55, 1.56, 1.61, 0);
+      addNeighborWindow(house, 2.41, 1.56, 0, Math.PI / 2);
     }
 
-    const door = new THREE.Mesh(doorGeo, doorMat);
-    door.position.set(0, 1.02, 1.71);
-    house.add(door);
-
-    const wMat = h.warmLit ? litWinMat : darkWinMat;
-    for (const wx of [-1.2, 1.2]) {
-      const w = new THREE.Mesh(houseWinGeo, wMat);
-      w.position.set(wx, 1.48, 1.71);
-      house.add(w);
-    }
-
+    // Shared foreground homestead details (bench + yellow jerrycan + clay water pot)
     const bench = new THREE.Mesh(benchSeatGeo, doorMat);
-    bench.position.set(-1.15, 0.4, 2.35);
+    bench.position.set(-1.35, 0.44, 2.65);
     house.add(bench);
-    for (const bx of [-1.62, -0.68]) {
+    for (const bx of [-1.82, -0.88]) {
       const bLeg = new THREE.Mesh(benchLegGeo, trimMat);
-      bLeg.position.set(bx, 0.19, 2.35);
+      bLeg.position.set(bx, 0.22, 2.65);
       house.add(bLeg);
     }
     const jerry = new THREE.Mesh(jerryGeo, jerryMat);
-    jerry.position.set(1.38, 0.22, 2.15);
+    jerry.position.set(1.55, 0.24, 2.45);
     jerry.rotation.y = 0.4;
     house.add(jerry);
 
+    const pot = new THREE.Mesh(clayPotGeo, clayPotMat);
+    pot.position.set(1.12, 0.2, 2.24);
+    house.add(pot);
+
+    // Secondary outbuilding: Pitched-roof kitchen hut OR raised thatched granary (grounded at exact world XZ!)
+    const cosR = Math.cos(h.rotY);
+    const sinR = Math.sin(h.rotY);
+    const toWorldXZ = (lx: number, lz: number): [number, number] => [
+      h.x + lx * cosR + lz * sinR,
+      h.z - lx * sinR + lz * cosR,
+    ];
+
+    const outLocalX = hIdx % 2 === 0 ? -4.2 : 4.2;
+    const outLocalZ = -1.6;
+    const [owx, owz] = toWorldXZ(outLocalX, outLocalZ);
+    const outGroup = new THREE.Group();
+    if (hIdx % 2 === 0) {
+      const kPlinth = new THREE.Mesh(kitPlinthGeo, plinthStoneMat);
+      kPlinth.position.y = -0.32;
+      outGroup.add(kPlinth);
+      const kBody = new THREE.Mesh(kitBodyGeo, wallMat);
+      kBody.position.y = 0.96;
+      outGroup.add(kBody);
+      const kGable = new THREE.Mesh(kitGablePrism, wallMat);
+      kGable.position.y = 1.92;
+      outGroup.add(kGable);
+      const kAng = Math.atan2(0.52, 1.2);
+      for (const side of [-1, 1]) {
+        const ks = new THREE.Mesh(kitRoofSlopeGeo, roofMat);
+        ks.position.set(side * Math.cos(kAng) * 0.76, 2.44 - Math.sin(kAng) * 0.76, 0);
+        ks.rotation.z = -side * kAng;
+        outGroup.add(ks);
+      }
+      const kRidge = new THREE.Mesh(kitRidgeGeo, roofMat);
+      kRidge.position.y = 2.46;
+      outGroup.add(kRidge);
+      const kDoor = new THREE.Mesh(kitDoorGeo, doorMat);
+      kDoor.position.set(0, 0.74, 1.06);
+      outGroup.add(kDoor);
+    } else {
+      for (const [lx, lz] of [
+        [-0.55, -0.55],
+        [0.55, -0.55],
+        [-0.55, 0.55],
+        [0.55, 0.55],
+      ]) {
+        const leg = new THREE.Mesh(granaryLegGeo, trimMat);
+        leg.position.set(lx, 0.20, lz);
+        outGroup.add(leg);
+      }
+      const gDeck = new THREE.Mesh(granaryDeckGeo, trimMat);
+      gDeck.position.y = 0.66;
+      outGroup.add(gDeck);
+      const gBasket = new THREE.Mesh(granaryBasketGeo, shutterMat);
+      gBasket.position.y = 1.12;
+      outGroup.add(gBasket);
+      const gThatch = new THREE.Mesh(granaryThatchGeo, thatchMat);
+      gThatch.position.y = 1.9;
+      outGroup.add(gThatch);
+    }
+    outGroup.position.set(owx, groundHeightAt(owx, owz) - 0.04, owz);
+    outGroup.rotation.y = h.rotY + (hIdx % 2 === 0 ? 0.18 : 0);
+
+    // Rustic eucalyptus split-rail yard fence border on side of compound
+    const railLocalX = hIdx % 2 === 0 ? 4.2 : -4.2;
+    const [rwx, rwz] = toWorldXZ(railLocalX, 1.2);
+    const fenceGroup = new THREE.Group();
+    for (const rx of [-1.1, 0, 1.1]) {
+      const rp = new THREE.Mesh(railPostGeo, trimMat);
+      rp.position.set(rx, 0.44, 0);
+      fenceGroup.add(rp);
+    }
+    for (const ry of [0.36, 0.68]) {
+      const rb = new THREE.Mesh(railBarGeo, trimMat);
+      rb.position.set(0, ry, 0);
+      fenceGroup.add(rb);
+    }
+    fenceGroup.position.set(rwx, groundHeightAt(rwx, rwz) - 0.04, rwz);
+    fenceGroup.rotation.y = h.rotY + Math.PI * 0.48;
+
+    // Brick compound entrance pillars framing footpath arrival
+    const [gwx, gwz] = toWorldXZ(0, 4.95);
+    const gatePostsGroup = new THREE.Group();
+    for (const side of [-1.05, 1.05]) {
+      const pil = new THREE.Mesh(gatePillarGeo, gatePillarMat);
+      pil.position.set(side, 0.50, 0);
+      gatePostsGroup.add(pil);
+      const cap = new THREE.Mesh(gateCapGeo, plinthStoneMat);
+      cap.position.set(side, 1.38, 0);
+      gatePostsGroup.add(cap);
+    }
+    gatePostsGroup.position.set(gwx, groundHeightAt(gwx, gwz) - 0.04, gwz);
+    gatePostsGroup.rotation.y = h.rotY;
+
     house.position.set(h.x, groundHeightAt(h.x, h.z) - 0.04, h.z);
     house.rotation.y = h.rotY;
-    if (h.z < -10) {
-      kampalaNorthGroup.add(house);
-    } else {
-      kampalaPropsGroup.add(house);
-    }
+    const neighborGroup = h.z < -10 ? kampalaNorthGroup : kampalaPropsGroup;
+    neighborGroup.add(house);
+    neighborGroup.add(outGroup);
+    neighborGroup.add(fenceGroup);
+    neighborGroup.add(gatePostsGroup);
 
     for (let t = 0; t < 2; t++) {
       const ang = h.rotY + Math.PI * (0.72 + t * 0.56);
@@ -1089,8 +1464,141 @@ export function buildDistantWorldSurroundings(options: {
     }
   }
 
-  // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (Kampala Hills r = 55..138m)
   const perimeterInstancedTrees: THREE.InstancedMesh[] = [];
+
+  // Layer C: Clustered Distant Rural Hillside Hamlets (4 Ugandan ridge clusters, gabled roofs, 2 InstancedMesh batches)
+  const farCottageSpecs: Array<{ x: number; z: number; yaw: number; scale: number; wallHex: string; roofHex: string }> = [];
+  const farWallPalette = ['#dfd0ba', '#d5c1a6', '#e4d6c1', '#ccb699'];
+  const farRoofPalette = ['#873b29', '#707779', '#6e3426', '#7b6859'];
+  const farHamletCenters: Array<[number, number, number]> = [
+    [82, -48, 6],   // North-East ridge hamlet
+    [-76, -54, 5],  // North-West hillside hamlet
+    [76, 56, 6],    // South-East hill cluster
+    [-68, 62, 5],   // South-West valley cluster
+  ];
+  farHamletCenters.forEach(([hcx, hcz, count], hIdx) => {
+    for (let k = 0; k < count; k++) {
+      const seed = hIdx * 101 + k * 23;
+      const ang = (k / count) * Math.PI * 2 + hash(seed * 7) * 0.55;
+      const dist = 6.5 + hash(seed * 13) * 18.0;
+      const fx = hcx + Math.cos(ang) * dist;
+      const fz = hcz + Math.sin(ang) * dist;
+      if (isInsideAnyCleanCompound(fx, fz, 7.0) || isOnMurramRoad(fx, fz, 4.0)) continue;
+      farCottageSpecs.push({
+        x: fx,
+        z: fz,
+        yaw: Math.atan2(-fx, -fz) + (hash(seed * 19) - 0.5) * 0.85,
+        scale: 0.88 + hash(seed * 29) * 0.28,
+        wallHex: farWallPalette[(hIdx + k) % farWallPalette.length],
+        roofHex: farRoofPalette[(hIdx + k) % farRoofPalette.length],
+      });
+    }
+  });
+
+  if (farCottageSpecs.length > 0) {
+    const farPlinthGeo = trackAndReturnGeo(new THREE.BoxGeometry(4.28, 1.15, 3.28));
+    const farBodyGeo = trackAndReturnGeo(new THREE.BoxGeometry(4.0, 2.2, 3.0));
+    const farRoofShape = new THREE.Shape();
+    farRoofShape.moveTo(-2.62, 0);
+    farRoofShape.lineTo(2.62, 0);
+    farRoofShape.lineTo(0, 1.12);
+    farRoofShape.closePath();
+    const farRoofGeo = trackAndReturnGeo(
+      new THREE.ExtrudeGeometry(farRoofShape, { depth: 3.92, bevelEnabled: false })
+    );
+    farRoofGeo.translate(0, 0, -1.96);
+
+    // Merged timber door, 4 wall windows, and roof ridge beam so distant cottages look complete from all angles
+    const trimParts: THREE.BufferGeometry[] = [];
+    const fDoor = new THREE.BoxGeometry(0.78, 1.56, 0.10);
+    fDoor.translate(0, 0.80, 1.51);
+    trimParts.push(fDoor);
+    for (const wx of [-1.24, 1.24]) {
+      const fw = new THREE.BoxGeometry(0.62, 0.62, 0.08);
+      fw.translate(wx, 1.26, 1.51);
+      trimParts.push(fw);
+      const rw = new THREE.BoxGeometry(0.62, 0.62, 0.08);
+      rw.translate(wx, 1.26, -1.51);
+      trimParts.push(rw);
+    }
+    for (const sx of [-2.01, 2.01]) {
+      const sw = new THREE.BoxGeometry(0.08, 0.62, 0.68);
+      sw.translate(sx, 1.26, 0);
+      trimParts.push(sw);
+    }
+    const fRidge = new THREE.BoxGeometry(0.24, 0.09, 3.96);
+    fRidge.translate(0, 3.30, 0);
+    trimParts.push(fRidge);
+    const farTrimGeo = trackAndReturnGeo(mergeGeometries(trimParts, false));
+    for (const tp of trimParts) tp.dispose();
+
+    const farBodyMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      normalMap: texLib?.plasterNormal ?? null,
+      roughness: 0.92,
+    });
+    const farRoofMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      normalMap: texLib?.mabatiNormal ?? null,
+      roughness: 0.64,
+      metalness: 0.32,
+      envMapIntensity: 0.55,
+    });
+    trackedMats.add(farBodyMat);
+    trackedMats.add(farRoofMat);
+
+    const buildFarBatch = (specs: typeof farCottageSpecs, target: THREE.Group, tag: string) => {
+      if (specs.length === 0) return;
+      const plinthIm = new THREE.InstancedMesh(farPlinthGeo, plinthStoneMat, specs.length);
+      const bodyIm = new THREE.InstancedMesh(farBodyGeo, farBodyMat, specs.length);
+      const roofIm = new THREE.InstancedMesh(farRoofGeo, farRoofMat, specs.length);
+      const trimIm = new THREE.InstancedMesh(farTrimGeo, trimMat, specs.length);
+      plinthIm.name = `FarHillsideCottagePlinths_${tag}`;
+      bodyIm.name = `FarHillsideCottageBodies_${tag}`;
+      roofIm.name = `FarHillsideCottageRoofs_${tag}`;
+      trimIm.name = `FarHillsideCottageTrim_${tag}`;
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      specs.forEach((s, idx) => {
+        const y = groundHeightAt(s.x, s.z) - 0.12;
+        dummy.rotation.set(0, s.yaw, 0);
+        dummy.scale.setScalar(s.scale);
+
+        dummy.position.set(s.x, y - 0.28 * s.scale, s.z);
+        dummy.updateMatrix();
+        plinthIm.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(s.x, y + 1.1 * s.scale, s.z);
+        dummy.updateMatrix();
+        bodyIm.setMatrixAt(idx, dummy.matrix);
+        bodyIm.setColorAt(idx, col.set(s.wallHex));
+
+        dummy.position.set(s.x, y + 2.18 * s.scale, s.z);
+        dummy.updateMatrix();
+        roofIm.setMatrixAt(idx, dummy.matrix);
+        roofIm.setColorAt(idx, col.set(s.roofHex));
+
+        dummy.position.set(s.x, y, s.z);
+        dummy.updateMatrix();
+        trimIm.setMatrixAt(idx, dummy.matrix);
+      });
+      for (const im of [plinthIm, bodyIm, roofIm, trimIm]) {
+        im.instanceMatrix.needsUpdate = true;
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        im.computeBoundingSphere();
+        if (im.boundingSphere) im.boundingSphere.radius += 2.4;
+        im.castShadow = false;
+        im.receiveShadow = false;
+        target.add(im);
+        perimeterInstancedTrees.push(im);
+      }
+    };
+
+    buildFarBatch(farCottageSpecs.filter((s) => s.z >= -10), kampalaPropsGroup, 'S');
+    buildFarBatch(farCottageSpecs.filter((s) => s.z < -10), kampalaNorthGroup, 'N');
+  }
+
+  // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (Kampala Hills r = 55..138m)
   const treeProtos = getProceduralOakTreePrototypes(options.maxAnisotropy);
   const southByChunk = new Map<string, { varIdx: number; mats: THREE.Matrix4[] }>();
   const northByChunk = new Map<string, { varIdx: number; mats: THREE.Matrix4[] }>();
@@ -1120,10 +1628,19 @@ export function buildDistantWorldSurroundings(options: {
 
   for (let i = 0; i < 64; i++) {
     const ang = (i / 64) * Math.PI * 2 + hash(i * 41) * 0.24;
-    const rad = 54.0 + hash(i * 43) * 82.0;
+    const rad = 54.0 + hash(i * 43) * 96.0;
     const tx = Math.cos(ang) * rad;
     const tz = Math.sin(ang) * rad;
     if (isInsideAnyCleanCompound(tx, tz, 3.0) || isOnMurramRoad(tx, tz, 2.2)) continue;
+    let hitsFarHamlet = false;
+    for (let fc = 0; fc < farCottageSpecs.length; fc++) {
+      const f = farCottageSpecs[fc];
+      if ((tx - f.x) * (tx - f.x) + (tz - f.z) * (tz - f.z) < 20.25) {
+        hitsFarHamlet = true;
+        break;
+      }
+    }
+    if (hitsFarHamlet) continue;
 
     const ty = groundHeightAt(tx, tz) - 0.18;
     const height = 6.2 + hash(i * 53) * 4.2;
@@ -1143,6 +1660,7 @@ export function buildDistantWorldSurroundings(options: {
       mats.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
+      if (im.boundingSphere) im.boundingSphere.radius += 1.6;
       im.castShadow = false;
       im.receiveShadow = false;
       kampalaPropsGroup.add(im);
@@ -1158,6 +1676,7 @@ export function buildDistantWorldSurroundings(options: {
       mats.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
+      if (im.boundingSphere) im.boundingSphere.radius += 1.6;
       im.castShadow = false;
       im.receiveShadow = false;
       kampalaNorthGroup.add(im);

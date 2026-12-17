@@ -1515,7 +1515,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
           <div className="pt-2 border-t border-[#FAF3E8]/10 flex items-center justify-between text-[11px]">
             <span className="text-[#E5D3BE]/75">
               {selectedSlot === 'prop'
-                ? 'Active Courtyard Prop (Kampala Compound only)'
+                ? 'Active Courtyard Prop (Village Compound only)'
                 : selectedSlot === 'surface'
                   ? 'Active Courtyard Surface'
                   : 'Active River Stone (Ejjinja)'}

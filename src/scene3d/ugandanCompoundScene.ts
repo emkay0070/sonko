@@ -224,72 +224,72 @@ interface AtmosphereConfig {
 
 const ATMOSPHERE_CONFIGS: Record<AtmosphereKey, AtmosphereConfig> = {
   morning: {
-    elevationDeg: 27,
-    azimuthDeg: 112,
-    sunColor: '#ffe7c4',
-    sunIntensity: 2.85,
-    skyColor: '#98c4e8',
-    groundBounce: '#8d482d',
-    hemiIntensity: 0.95,
-    fillIntensity: 0.42,
-    fillColor: '#b7d2eb',
-    fogColor: '#d9d0c1',
-    fogDensity: 0.0085,
-    exposure: 1.02,
-    turbidity: 4.5,
-    rayleigh: 1.6,
-    envIntensity: 0.48,
+    elevationDeg: 25,
+    azimuthDeg: 115,
+    sunColor: '#ffe1b5',
+    sunIntensity: 3.05,
+    skyColor: '#91c2eb',
+    groundBounce: '#9e4b2b',
+    hemiIntensity: 1.02,
+    fillIntensity: 0.44,
+    fillColor: '#bdd8f2',
+    fogColor: '#ead9be',
+    fogDensity: 0.0034,
+    exposure: 1.04,
+    turbidity: 4.1,
+    rayleigh: 1.55,
+    envIntensity: 0.44,
   },
   midday: {
-    elevationDeg: 58,
-    azimuthDeg: 155,
-    sunColor: '#fff5e4',
-    sunIntensity: 3.25,
-    skyColor: '#8ebee8',
-    groundBounce: '#934b30',
-    hemiIntensity: 1.05,
-    fillIntensity: 0.42,
-    fillColor: '#b7d2eb',
-    fogColor: '#ded6c9',
-    fogDensity: 0.0068,
-    exposure: 0.98,
-    turbidity: 3.4,
-    rayleigh: 1.25,
-    envIntensity: 0.48,
+    elevationDeg: 38,
+    azimuthDeg: 162,
+    sunColor: '#ffe6bf',
+    sunIntensity: 3.3,
+    skyColor: '#82bae9',
+    groundBounce: '#a8502e',
+    hemiIntensity: 1.1,
+    fillIntensity: 0.46,
+    fillColor: '#c2dbf3',
+    fogColor: '#ecdcc3',
+    fogDensity: 0.0029,
+    exposure: 1.02,
+    turbidity: 3.8,
+    rayleigh: 1.4,
+    envIntensity: 0.42,
   },
   afternoon: {
-    elevationDeg: 25,
-    azimuthDeg: 215,
-    sunColor: '#ffdfb0',
-    sunIntensity: 3.15,
-    skyColor: '#7eb6e6',
-    groundBounce: '#8d482d',
-    hemiIntensity: 1.0,
-    fillIntensity: 0.46,
-    fillColor: '#b7d4ee',
-    fogColor: '#d9c5ae',
-    fogDensity: 0.0072,
-    exposure: 1.03,
+    elevationDeg: 23,
+    azimuthDeg: 214,
+    sunColor: '#ffd49c',
+    sunIntensity: 3.25,
+    skyColor: '#7cb5e8',
+    groundBounce: '#ab512c',
+    hemiIntensity: 1.06,
+    fillIntensity: 0.48,
+    fillColor: '#c3daf4',
+    fogColor: '#edd2ae',
+    fogDensity: 0.0030,
+    exposure: 1.05,
     turbidity: 4.8,
-    rayleigh: 1.75,
-    envIntensity: 0.52,
+    rayleigh: 1.8,
+    envIntensity: 0.43,
   },
   golden: {
-    elevationDeg: 14,
-    azimuthDeg: 235,
-    sunColor: '#ffbf73',
-    sunIntensity: 2.7,
-    skyColor: '#a6b6d4',
-    groundBounce: '#7a3821',
-    hemiIntensity: 0.85,
-    fillIntensity: 0.36,
-    fillColor: '#b4c2df',
-    fogColor: '#d4b596',
-    fogDensity: 0.0105,
-    exposure: 1.08,
-    turbidity: 7.2,
-    rayleigh: 2.6,
-    envIntensity: 0.44,
+    elevationDeg: 15,
+    azimuthDeg: 234,
+    sunColor: '#ffba68',
+    sunIntensity: 2.95,
+    skyColor: '#a2b7db',
+    groundBounce: '#934123',
+    hemiIntensity: 0.94,
+    fillIntensity: 0.38,
+    fillColor: '#bac8e6',
+    fogColor: '#e5c095',
+    fogDensity: 0.0044,
+    exposure: 1.09,
+    turbidity: 6.8,
+    rayleigh: 2.5,
+    envIntensity: 0.42,
   },
   overcast: {
     elevationDeg: 40,
@@ -319,7 +319,7 @@ const ATMOSPHERE_CONFIGS: Record<AtmosphereKey, AtmosphereConfig> = {
     fillIntensity: 0.25,
     fillColor: '#485d8e',
     fogColor: '#151829',
-    fogDensity: 0.018,
+    fogDensity: 0.0145,
     exposure: 0.88,
     turbidity: 2.0,
     rayleigh: 0.35,
@@ -527,7 +527,7 @@ export function mountUgandanCompoundScene(
 
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 520);
+  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1400);
   camera.position.set(...CAMERA_PRESETS.lobby_home.pos);
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -543,26 +543,76 @@ export function mountUgandanCompoundScene(
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.48;
+  scene.environmentIntensity = 0.42;
   pmremGenerator.dispose();
 
-  // Physical Atmospheric Equatorial Sky
+  // Physical Atmospheric Equatorial Sky (scaled cleanly past outer hills, with below-horizon mist blend)
   const sky = new Sky();
-  sky.scale.setScalar(450);
+  sky.scale.setScalar(1100);
   scene.add(sky);
 
   const skyUniforms = sky.material.uniforms;
-  skyUniforms['mieCoefficient'].value = 0.0045;
-  skyUniforms['mieDirectionalG'].value = 0.82;
+  skyUniforms['mieCoefficient'].value = 0.0042;
+  skyUniforms['mieDirectionalG'].value = 0.84;
+  const skyHorizonFogColor = new THREE.Color(ATMOSPHERE_CONFIGS.midday.fogColor);
+  const skyCloudSunColor = new THREE.Color('#fff1d4');
+  const skyCloudShadeColor = new THREE.Color('#d2c0b8');
+  skyUniforms['uSkyHorizonFog'] = { value: skyHorizonFogColor };
+  skyUniforms['uCloudTime'] = { value: 0 };
+  skyUniforms['uCloudCover'] = { value: 1.0 };
+  skyUniforms['uCloudSunDir'] = { value: new THREE.Vector3(0.4, 0.5, -0.7).normalize() };
+  skyUniforms['uCloudSunColor'] = { value: skyCloudSunColor };
+  skyUniforms['uCloudShadeColor'] = { value: skyCloudShadeColor };
+  sky.material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSkyHorizonFog = skyUniforms['uSkyHorizonFog'];
+    shader.uniforms.uCloudTime = skyUniforms['uCloudTime'];
+    shader.uniforms.uCloudCover = skyUniforms['uCloudCover'];
+    shader.uniforms.uCloudSunDir = skyUniforms['uCloudSunDir'];
+    shader.uniforms.uCloudSunColor = skyUniforms['uCloudSunColor'];
+    shader.uniforms.uCloudShadeColor = skyUniforms['uCloudShadeColor'];
+    shader.fragmentShader =
+      `uniform vec3 uSkyHorizonFog;\n` +
+      `uniform float uCloudTime;\n` +
+      `uniform float uCloudCover;\n` +
+      `uniform vec3 uCloudSunDir;\n` +
+      `uniform vec3 uCloudSunColor;\n` +
+      `uniform vec3 uCloudShadeColor;\n` +
+      `float _skyHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n` +
+      `float _skyNoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); vec2 u = f*f*(3.0-2.0*f); return mix(mix(_skyHash(i), _skyHash(i+vec2(1.0,0.0)), u.x), mix(_skyHash(i+vec2(0.0,1.0)), _skyHash(i+vec2(1.0,1.0)), u.x), u.y); }\n` +
+      `float _skyFbm(vec2 p){ float v = 0.0; float a = 0.5; for(int i = 0; i < 4; i++){ v += a * _skyNoise(p); p = p * 2.07 + vec2(13.1, 7.7); a *= 0.5; } return v; }\n` +
+      shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `
+        vec3 _skyDir = normalize(vWorldPosition - cameraPosition);
+        if (_skyDir.y > 0.01 && uCloudCover > 0.01) {
+          vec2 _cUv = _skyDir.xz / (_skyDir.y + 0.19) * 0.85 + vec2(uCloudTime * 0.008, uCloudTime * 0.003);
+          float _cShape = _skyFbm(_cUv * 1.15);
+          float _cDetail = _skyFbm(_cUv * 2.6 + vec2(4.2, -2.7));
+          float _cDensity = smoothstep(0.50, 0.78, _cShape * 0.72 + _cDetail * 0.28);
+          float _cHorizonFade = smoothstep(0.02, 0.24, _skyDir.y);
+          float _cSunDot = clamp(dot(_skyDir, normalize(uCloudSunDir)) * 0.5 + 0.5, 0.0, 1.0);
+          float _cSunRim = pow(_cSunDot, 3.0) * 0.45 + smoothstep(0.35, 0.85, _cDetail) * 0.35;
+          vec3 _cColor = mix(uCloudShadeColor, uCloudSunColor, clamp(0.45 + _cSunRim, 0.0, 1.0));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, _cColor, _cDensity * _cHorizonFade * 0.68 * uCloudCover);
+        }
+        float _belowHorizon = 1.0 - smoothstep(-0.045, 0.055, _skyDir.y);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uSkyHorizonFog, _belowHorizon);
+        #include <dithering_fragment>
+        `
+      );
+  };
+  sky.material.customProgramCacheKey = () => 'sonko-sky-clouds-horizon-v2';
 
   const fog = new THREE.FogExp2(
-    ATMOSPHERE_CONFIGS.afternoon.fogColor,
-    ATMOSPHERE_CONFIGS.afternoon.fogDensity
+    ATMOSPHERE_CONFIGS.midday.fogColor,
+    ATMOSPHERE_CONFIGS.midday.fogDensity
   );
   scene.fog = fog;
+  scene.background = fog.color;
+  renderer.setClearColor(fog.color, 1);
 
-  // 3-Point Natural African Daylight Rig (1024px standard / 1536px High quality for crisp, fast PCF shadows)
-  const sunLight = new THREE.DirectionalLight('#fff5e4', 3.25);
+  // 3-Point Natural African Daylight Rig (soft animated-film shadows)
+  const sunLight = new THREE.DirectionalLight('#fff0d6', 3.3);
   sunLight.castShadow = !isSoftwareGl && shadowsEnabledSetting;
   const computeTargetShadowSize = (scale: number) =>
     isSoftwareGl ? 1024 : scale >= 1.5 ? 1536 : 1024;
@@ -576,8 +626,8 @@ export function mountUgandanCompoundScene(
   sunLight.shadow.camera.bottom = -12.5;
   sunLight.shadow.camera.updateProjectionMatrix();
   sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.02;
-  sunLight.shadow.radius = 1.75;
+  sunLight.shadow.normalBias = 0.022;
+  sunLight.shadow.radius = 2.4;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -640,6 +690,7 @@ export function mountUgandanCompoundScene(
     isSoftwareGl,
     shadowsEnabled: () => shadowsEnabledSetting,
     maxAnisotropy: maxAniso,
+    textures,
   });
   worldGroup.add(distantWorld.group);
 
@@ -936,7 +987,24 @@ export function mountUgandanCompoundScene(
       const theta = THREE.MathUtils.degToRad(cfg.azimuthDeg);
       _sunVec.setFromSphericalCoords(1, phi, theta);
       skyUniforms['sunPosition'].value.copy(_sunVec);
+      skyUniforms['uCloudSunDir'].value.copy(_sunVec);
       sunLight.position.copy(sunLight.target.position).addScaledVector(_sunVec, 24);
+    }
+
+    skyUniforms['uCloudCover'].value =
+      key === 'night' ? 0.0 : key === 'overcast' ? 0.45 * (1 - dim * 0.4) : Math.max(0.25, 1.0 - dim * 0.55);
+    if (key === 'golden') {
+      skyCloudSunColor.set('#ffd9a0');
+      skyCloudShadeColor.set('#c49888');
+    } else if (key === 'afternoon' || key === 'morning') {
+      skyCloudSunColor.set('#fff0d2');
+      skyCloudShadeColor.set('#d5beb2');
+    } else if (key === 'lakeside') {
+      skyCloudSunColor.set('#fffaf0');
+      skyCloudShadeColor.set('#c8d9e8');
+    } else {
+      skyCloudSunColor.set('#fff3db');
+      skyCloudShadeColor.set('#d2c5bd');
     }
 
     skyUniforms['turbidity'].value = THREE.MathUtils.lerp(
@@ -959,6 +1027,9 @@ export function mountUgandanCompoundScene(
     fog.color
       .set(cfg.fogColor)
       .lerp(_weatherFogTarget, Math.min(0.78, dim * 0.48 + mist * 0.36 + rain * 0.18));
+    skyHorizonFogColor.copy(fog.color);
+    scene.background = fog.color;
+    renderer.setClearColor(fog.color, 1);
     const mistSurge = 1.0 + mist * 1.15 + rain * 0.45 + dim * 0.18;
     lastBaseFogDensity = cfg.fogDensity * mistSurge;
     const gustHazePulse =
@@ -1133,9 +1204,12 @@ export function mountUgandanCompoundScene(
   // Solid architectural & homestead circle colliders for Walk Avatar mode (slatted gate z=[2.6, 5.1] stays open!)
   const WALK_SOLID_BOXES = [
     { minX: -9.9, maxX: -4.1, minZ: -6.5, maxZ: 2.4 }, // Main house & veranda
-    { minX: -6.5, maxX: 7.75, minZ: -8.85, maxZ: -8.35 }, // North brick wall
+    { minX: -10.5, maxX: -6.8, minZ: -8.3, maxZ: -5.4 }, // Attached kitchen & store wing
+    { minX: -5.25, maxX: -3.9, minZ: 2.1, maxZ: 3.45 }, // Rainwater tank & masonry stand
+    { minX: -7.0, maxX: 7.75, minZ: -8.85, maxZ: -8.35 }, // North brick wall
     { minX: 7.38, maxX: 7.82, minZ: -8.7, maxZ: 2.6 }, // East wall north of gate
     { minX: 7.38, maxX: 7.82, minZ: 5.1, maxZ: 9.9 }, // East wall south of gate
+    { minX: -7.05, maxX: 0.35, minZ: 8.75, maxZ: 9.15 }, // South-west rustic wood garden fence
   ];
 
   const resolveWalkCollisions = (px: number, pz: number): [number, number] => {
@@ -1961,6 +2035,7 @@ export function mountUgandanCompoundScene(
     const tWind0 = performance.now();
     if (!isPerformanceStressed || frameIndex % 2 === 0) {
       updateGlobalTreeWind(accumulatedWindTime, visualWindStrength, smoothedWindDirX, smoothedWindDirZ);
+      skyUniforms['uCloudTime'].value = accumulatedWindTime;
     }
     const tWind1 = performance.now();
 

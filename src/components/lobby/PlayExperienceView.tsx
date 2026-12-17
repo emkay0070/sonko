@@ -55,7 +55,6 @@ import heroActionImg from '../../assets/images/hero_sonko_fortnite_action_179723
 import courtyardPlayImg from '../../assets/images/hero_sonko_courtyard_play_1795599933272.jpg';
 import compoundBackdropImg from '../../assets/images/sonko_courtyard_backdrop_1794906695971.jpg';
 import stoneEmblemImg from '../../assets/images/sonko_emblem_stone_1794906695885.jpg';
-import kampalaWorldImg from '../../assets/images/world_kampala_compound_1795885425928.jpg';
 import entebbeWorldImg from '../../assets/images/world_entebbe_lakeshore_1795599934486.jpg';
 import ndereWorldImg from '../../assets/images/world_ndere_lanterns_1795599935013.jpg';
 
@@ -267,7 +266,7 @@ export function PlayExperienceView({
         meta: '4 Players · Cranes vs Waves',
         description:
           'Join Kato against Amina & Mugisha in tactical team play where partners defend shared Houses.',
-        image: kampalaWorldImg,
+        image: courtyardPlayImg,
         mode: 'TEAM_2V2',
         launchLabel: 'Start 2v2 Teams',
         supportsPrep: true,

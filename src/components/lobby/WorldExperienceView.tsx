@@ -135,7 +135,7 @@ const HERITAGE_ENTRIES: HeritageEntry[] = [
     image: stoneEmblemImg,
     imageCaption: 'Carved river-stone emblem paired with warm red murram soil',
     relatedPlaceId: 'kampala_compound',
-    relatedPlaceLabel: 'Kampala Compound',
+    relatedPlaceLabel: 'Village Compound',
     rulesLink: true,
   },
   {
@@ -181,7 +181,7 @@ const HERITAGE_ENTRIES: HeritageEntry[] = [
     basisLabel: 'Artistic Setting',
     title: 'Five Ugandan Courtyards',
     lead:
-      'SONKO connects five regional spaces—Kampala Compound, Primary Schoolyard, Entebbe Lakeside, Trading Centre, and Ndere Festival—each reflecting distinct daily light, foliage, and playing conditions.',
+      'SONKO connects five regional spaces—Village Compound, Primary Schoolyard, Entebbe Lakeside, Trading Centre, and Ndere Festival—each reflecting distinct daily light, foliage, and playing conditions.',
     adaptationNoteLabel: 'Design Transparency',
     adaptationNote:
       'These environments are artistic 3D interpretations created for atmosphere and gameplay variety rather than exact architectural reconstructions of specific historical locations.',

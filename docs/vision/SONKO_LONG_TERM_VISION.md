@@ -78,7 +78,7 @@ A multi-tiered structure mirroring how real sports grow in Uganda—from schooly
 One of Sonko's most distinctive ambitions is closing the loop between **digital gameplay** and **physical Ugandan life**.
 
 ### Clearly Established vs. Proposed Possibilities
-- **Established in Current Product:** Digital preservation of Ejjinja rules and terminology (`/how-to-play`), faithful architectural/environmental representation (`PHOTOREALISM_WORLD_REFERENCE.md`), and low-barrier free access (browser + offline PWA).
+- **Established in Current Product:** Digital preservation of Ejjinja rules and terminology (`/how-to-play`), faithful architectural/environmental representation (`CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md`), and low-barrier free access (browser + offline PWA).
 - **Proposed Long-Term Impact Pathways (`PLANNED / SPECULATIVE`):**
   1. **Real-World Traditional Sports Competitions:** Hosting live physical Sonko and Kisenda community tournaments in Kampala, Entebbe, Jinja, and regional hubs—where digital qualifiers or promotional brackets connect directly to real chalk courts on murram ground.
   2. **Schools & Educational Institutions:** Partnering with primary and secondary schools to pair physical break-time heritage sports clubs with digital practice/rule guides, celebrating Ugandan cultural heritage alongside standard school athletics.

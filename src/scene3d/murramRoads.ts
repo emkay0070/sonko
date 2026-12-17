@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GROUND_FBM_GLSL, terrainFbm2D } from './environmentFoundation';
 import { CompoundTextureLibrary } from './pbrTextures';
 
 export interface MurramRoadPathSpec {
@@ -23,14 +24,21 @@ export interface NeighborhoodCompoundSpec {
 }
 
 export const MAIN_COMPOUND_CLEAN_BOX = {
-  minX: -14.8,
-  maxX: 11.6,
-  minZ: -13.6,
-  maxZ: 14.0,
+  minX: -10.55,
+  maxX: 7.72,
+  minZ: -8.68,
+  maxZ: 9.75,
 };
 
-export const MAIN_COMPOUND_CLEAN_RADIUS = 17.5;
-export const MAIN_COMPOUND_TREE_MIN_RADIUS = 23.0;
+export const MAIN_COMPOUND_GATE_CORRIDOR = {
+  minX: 7.3,
+  maxX: 10.6,
+  minZ: 2.1,
+  maxZ: 5.6,
+};
+
+export const MAIN_COMPOUND_CLEAN_RADIUS = 10.2;
+export const MAIN_COMPOUND_TREE_MIN_RADIUS = 19.5;
 
 export const NEIGHBORHOOD_COMPOUNDS: NeighborhoodCompoundSpec[] = [
   {
@@ -39,8 +47,8 @@ export const NEIGHBORHOOD_COMPOUNDS: NeighborhoodCompoundSpec[] = [
     x: 38.5,
     z: 10.5,
     rotY: -2.28,
-    cleanRadius: 9.5,
-    yardRadius: 7.4,
+    cleanRadius: 8.6,
+    yardRadius: 5.8,
     benchY: 1.55,
     wallColor: '#e8d8c3',
     roofColor: '#8f3b28',
@@ -52,8 +60,8 @@ export const NEIGHBORHOOD_COMPOUNDS: NeighborhoodCompoundSpec[] = [
     x: 47.0,
     z: -26.5,
     rotY: -1.12,
-    cleanRadius: 9.2,
-    yardRadius: 7.2,
+    cleanRadius: 8.4,
+    yardRadius: 5.6,
     benchY: 2.35,
     wallColor: '#dfd0bc',
     roofColor: '#6f777a',
@@ -65,8 +73,8 @@ export const NEIGHBORHOOD_COMPOUNDS: NeighborhoodCompoundSpec[] = [
     x: -14.0,
     z: 48.0,
     rotY: 2.82,
-    cleanRadius: 9.6,
-    yardRadius: 7.6,
+    cleanRadius: 8.8,
+    yardRadius: 6.0,
     benchY: 2.05,
     wallColor: '#e5d5bf',
     roofColor: '#7c3222',
@@ -78,8 +86,8 @@ export const NEIGHBORHOOD_COMPOUNDS: NeighborhoodCompoundSpec[] = [
     x: -46.5,
     z: 16.0,
     rotY: 1.38,
-    cleanRadius: 9.2,
-    yardRadius: 7.3,
+    cleanRadius: 8.4,
+    yardRadius: 5.7,
     benchY: 2.65,
     wallColor: '#d8c5ae',
     roofColor: '#8f3b28',
@@ -91,8 +99,8 @@ export const NEIGHBORHOOD_COMPOUNDS: NeighborhoodCompoundSpec[] = [
     x: -18.0,
     z: -46.5,
     rotY: 0.34,
-    cleanRadius: 9.2,
-    yardRadius: 7.2,
+    cleanRadius: 8.4,
+    yardRadius: 5.6,
     benchY: 2.45,
     wallColor: '#e8d8c3',
     roofColor: '#6f777a',
@@ -147,6 +155,8 @@ export const MURRAM_ROAD_PATHS: MurramRoadPathSpec[] = [
       [56.0, 9.5],
       [74.0, 14.0],
       [94.0, 18.5],
+      [116.0, 23.0],
+      [136.0, 27.5],
     ],
   },
   {
@@ -158,6 +168,8 @@ export const MURRAM_ROAD_PATHS: MurramRoadPathSpec[] = [
       [-58.0, 18.0],
       [-76.0, 22.0],
       [-94.0, 26.0],
+      [-116.0, 31.0],
+      [-136.0, 36.0],
     ],
   },
   {
@@ -168,6 +180,70 @@ export const MURRAM_ROAD_PATHS: MurramRoadPathSpec[] = [
       [-12.5, 43.5],
       [-12.0, 62.0],
       [-8.0, 84.0],
+      [-2.5, 108.0],
+      [4.0, 134.0],
+    ],
+  },
+  {
+    id: 'north_ridge_spur',
+    label: 'North Ridge Track',
+    halfWidth: 1.32,
+    points: [
+      [15.0, -48.0],
+      [16.5, -68.0],
+      [19.0, -92.0],
+      [22.5, -124.0],
+    ],
+  },
+  // Connecting village footpaths into every neighboring homestead yard
+  {
+    id: 'footpath_east_homestead',
+    label: 'Path to Ssalongo Yard',
+    halfWidth: 0.72,
+    points: [
+      [29.8, 8.6],
+      [33.2, 7.6],
+      [35.4, 7.9],
+    ],
+  },
+  {
+    id: 'footpath_northeast_ridge',
+    label: 'Path to Nakato Yard',
+    halfWidth: 0.72,
+    points: [
+      [45.0, -21.0],
+      [44.4, -23.1],
+      [44.6, -25.1],
+    ],
+  },
+  {
+    id: 'footpath_south_valley',
+    label: 'Path to Kiggundu Yard',
+    halfWidth: 0.72,
+    points: [
+      [-12.5, 43.5],
+      [-12.7, 44.4],
+      [-13.0, 45.4],
+    ],
+  },
+  {
+    id: 'footpath_west_hillside',
+    label: 'Path to Musoke Yard',
+    halfWidth: 0.72,
+    points: [
+      [-42.5, 16.0],
+      [-41.8, 16.8],
+      [-41.2, 17.0],
+    ],
+  },
+  {
+    id: 'footpath_north_ridge',
+    label: 'Path to Namono Yard',
+    halfWidth: 0.72,
+    points: [
+      [-16.0, -41.5],
+      [-16.1, -41.6],
+      [-16.2, -41.4],
     ],
   },
 ];
@@ -259,9 +335,19 @@ export function isInsideAnyCleanCompound(x: number, z: number, extraPad = 0): bo
   ) {
     return true;
   }
-  const rMain = MAIN_COMPOUND_CLEAN_RADIUS + extraPad;
-  if (x * x + z * z < rMain * rMain) {
+  if (
+    x >= MAIN_COMPOUND_GATE_CORRIDOR.minX - extraPad * 0.5 &&
+    x <= MAIN_COMPOUND_GATE_CORRIDOR.maxX + extraPad * 0.5 &&
+    z >= MAIN_COMPOUND_GATE_CORRIDOR.minZ - extraPad * 0.5 &&
+    z <= MAIN_COMPOUND_GATE_CORRIDOR.maxZ + extraPad * 0.5
+  ) {
     return true;
+  }
+  if (extraPad > 1.2) {
+    const rMain = MAIN_COMPOUND_CLEAN_RADIUS + extraPad;
+    if (x * x + z * z < rMain * rMain) {
+      return true;
+    }
   }
   for (const h of NEIGHBORHOOD_COMPOUNDS) {
     const dx = x - h.x;
@@ -275,9 +361,14 @@ export function isInsideAnyCleanCompound(x: number, z: number, extraPad = 0): bo
 }
 
 /**
- * Computes neighborhood yard blend (weight 0..1 and target bench height) for flat homestead pads.
+ * Computes neighborhood yard blend (weight 0..1 and target bench height) for flat homestead pads
+ * seamlessly conforming to the surrounding hillside elevation (avoiding artificial pits or mesas).
  */
-export function getNeighborhoodBenchGrade(x: number, z: number): {
+export function getNeighborhoodBenchGrade(
+  x: number,
+  z: number,
+  rawHillSampler?: (hx: number, hz: number) => number
+): {
   weight: number;
   benchY: number;
   yardWeight: number;
@@ -287,20 +378,23 @@ export function getNeighborhoodBenchGrade(x: number, z: number): {
   let targetY = 0;
   for (const h of NEIGHBORHOOD_COMPOUNDS) {
     const d = Math.hypot(x - h.x, z - h.z);
-    if (d < h.cleanRadius + 4.0) {
-      const innerR = h.yardRadius * 0.78;
+    const outerGradeR = h.cleanRadius + 9.0;
+    if (d < outerGradeR) {
+      const innerR = h.yardRadius * 0.9;
       const w =
         d <= innerR
           ? 1
-          : Math.max(0, 1 - THREE.MathUtils.smoothstep(d, innerR, h.cleanRadius + 4.0));
+          : Math.max(0, 1 - THREE.MathUtils.smoothstep(d, innerR, outerGradeR));
       if (w > maxW) {
         maxW = w;
-        targetY = h.benchY;
+        targetY = rawHillSampler ? rawHillSampler(h.x, h.z) : h.benchY;
       }
+      const noiseEdge = (terrainFbm2D(x * 0.24 + 4.7, z * 0.24 - 2.9, 2, 319) - 0.5) * 2.0;
+      const edgeR = h.yardRadius * 0.88 + noiseEdge;
       const yw =
-        d <= h.yardRadius * 0.86
+        d <= edgeR * 0.58
           ? 1
-          : Math.max(0, 1 - THREE.MathUtils.smoothstep(d, h.yardRadius * 0.86, h.yardRadius + 1.4));
+          : Math.max(0, 1 - THREE.MathUtils.smoothstep(d, edgeR * 0.58, edgeR + 2.2));
       if (yw > maxYardW) {
         maxYardW = yw;
       }
@@ -343,7 +437,7 @@ export function buildMurramRoadSystem(
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadAlbedo,
     normalMap: roadNormal,
-    normalScale: new THREE.Vector2(1.45, 1.45),
+    normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: roadRough,
     roughness: 0.94,
     metalness: 0.02,
@@ -352,11 +446,37 @@ export function buildMurramRoadSystem(
     polygonOffsetFactor: -1.5,
     polygonOffsetUnits: -2,
   });
+  roadMat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec3 vRoadWorldPos;\n` +
+      shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `
+        #include <worldpos_vertex>
+        vRoadWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        `
+      );
+    shader.fragmentShader =
+      `varying vec3 vRoadWorldPos;\n` +
+      GROUND_FBM_GLSL +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+        #include <color_fragment>
+        float rFbm = sFbm3(vRoadWorldPos.xz * 0.18 + vec2(1.4, -2.9));
+        float rDet = sNoise2D(vRoadWorldPos.xz * 0.65 - vec2(3.1, 1.7));
+        vec3 dryTrack = vec3(1.06, 1.03, 0.96);
+        vec3 dampRut = vec3(0.86, 0.80, 0.76);
+        diffuseColor.rgb *= mix(dryTrack, dampRut, smoothstep(0.3, 0.75, rFbm * 0.65 + rDet * 0.35) * 0.52);
+        `
+      );
+  };
+  roadMat.customProgramCacheKey = () => 'sonko-murram-road-fbm-v1';
   mats.push(roadMat);
 
-  const cRoadCenter = new THREE.Color('#c87654'); // Compacted warm laterite crown
-  const cRoadRut = new THREE.Color('#9f5238'); // Worn darker wheel/foot tracks
-  const cRoadShoulder = new THREE.Color('#7a4b32'); // Dusty grass-edge shoulder blend
+  const cRoadCenter = new THREE.Color('#c57d5a'); // Compacted warm laterite crown
+  const cRoadRut = new THREE.Color('#a45b3e'); // Worn darker wheel/foot tracks
+  const cRoadShoulder = new THREE.Color('#7f6043'); // Soft grass-edge dusty soil transition
   const cTmp = new THREE.Color();
 
   // 1. Build continuous terrain-conforming road ribbons (5 cross-section verts for crowned wheel ruts!)
@@ -369,7 +489,7 @@ export function buildMurramRoadSystem(
     );
     const totalLen = curve.getLength();
     const steps = Math.max(36, Math.round(totalLen * 1.45));
-    const crossOffsets = [-1.18, -0.58, 0.0, 0.58, 1.18];
+    const crossOffsets = [-1.22, -0.58, 0.0, 0.58, 1.22];
     const colsPerRow = crossOffsets.length;
 
     const positions = new Float32Array((steps + 1) * colsPerRow * 3);
@@ -400,8 +520,8 @@ export function buildMurramRoadSystem(
         const wz = p.z + side.z * road.halfWidth * frac;
         const gy = heightAt(wx, wz);
 
-        // Outer shoulder tucks into terrain (-0.015m) so there is zero sharp edge step; center sits +0.022m proud
-        const edgeSink = Math.abs(frac) > 1.0 ? -0.018 : frac === 0 ? 0.028 : 0.018;
+        // Outer shoulder tucks smoothly below turf plane (-0.032m) so edges dissolve without hard ribbons
+        const edgeSink = Math.abs(frac) > 1.0 ? -0.032 : frac === 0 ? 0.024 : 0.014;
         const wy = gy + edgeSink * gateFade;
 
         const vIdx = i * colsPerRow + c;
@@ -409,7 +529,7 @@ export function buildMurramRoadSystem(
         positions[vIdx * 3 + 1] = wy;
         positions[vIdx * 3 + 2] = wz;
 
-        uvs[vIdx * 2] = (frac + 1.18) * 0.65;
+        uvs[vIdx * 2] = (frac + 1.22) * 0.62;
         uvs[vIdx * 2 + 1] = distAlong * 0.42;
 
         if (Math.abs(frac) > 1.0) {
@@ -449,46 +569,8 @@ export function buildMurramRoadSystem(
     group.add(mesh);
   }
 
-  // 2. Clean swept red-murram yards around each neighboring homestead compound
-  for (const home of NEIGHBORHOOD_COMPOUNDS) {
-    const radSegs = 28;
-    const rings = 3;
-    const geo = new THREE.CircleGeometry(home.yardRadius, radSegs);
-    geo.rotateX(-Math.PI / 2);
-    // Replace flat disk with ringed conformed disk for flush terrain perimeter
-    geo.dispose();
-
-    const ringGeo = new THREE.RingGeometry(0.01, home.yardRadius, radSegs, rings);
-    ringGeo.rotateX(-Math.PI / 2);
-    const pos = ringGeo.attributes.position as THREE.BufferAttribute;
-    const uv = ringGeo.attributes.uv as THREE.BufferAttribute;
-    const cols = new Float32Array(pos.count * 3);
-
-    for (let i = 0; i < pos.count; i++) {
-      const lx = pos.getX(i);
-      const lz = pos.getZ(i);
-      const wx = home.x + lx;
-      const wz = home.z + lz;
-      const dist = Math.hypot(lx, lz);
-      const edgeT = THREE.MathUtils.smoothstep(dist, home.yardRadius * 0.72, home.yardRadius);
-      const gy = heightAt(wx, wz);
-      pos.setXYZ(i, wx, gy + THREE.MathUtils.lerp(0.024, -0.018, edgeT), wz);
-      uv.setXY(i, wx * 0.42, wz * 0.42);
-      cTmp.copy(cRoadCenter).lerp(cRoadShoulder, edgeT * 0.82);
-      cols[i * 3] = cTmp.r;
-      cols[i * 3 + 1] = cTmp.g;
-      cols[i * 3 + 2] = cTmp.b;
-    }
-    ringGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    ringGeo.computeVertexNormals();
-    geos.push(ringGeo);
-
-    const yardMesh = new THREE.Mesh(ringGeo, roadMat);
-    yardMesh.name = `NeighborCleanYard_${home.id}`;
-    yardMesh.receiveShadow = true;
-    yardMesh.castShadow = false;
-    group.add(yardMesh);
-  }
+  // Note: Neighboring homestead clean murram yards are now blended organically directly inside
+  // the terrain & perimeter skirt splatting shaders (zero separate red circle overlays).
 
   return {
     group,
