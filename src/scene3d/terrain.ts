@@ -181,8 +181,8 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   const cWear = new THREE.Color('#f5dfcd'); // Sunlit compacted dust along court
   const cLeafAO = new THREE.Color('#8e5d46'); // Warm umber leaf-litter shade under mango tree
   const cWallAO = new THREE.Color('#8c604a'); // Warm contact shadow along veranda & brick walls
-  const cMeadowTint = new THREE.Color('#dce5c4'); // Warm sunlit modulation where lush grass albedo splats
-  const cForestFloor = new THREE.Color('#b4c09c'); // Subtle shade under outer canopy trees
+  const cMeadowTint = new THREE.Color('#e8f4cc'); // Plush sunlit modulation where emerald lawn turf splats
+  const cForestFloor = new THREE.Color('#b0cc8c'); // Soft mossy shade under outer canopy trees
   const tmpColor = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -234,7 +234,7 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
     const outSouth = z - MAIN_COMPOUND_CLEAN_BOX.maxZ;
     const outEdge = Math.max(outEast, outWest, outNorth, outSouth);
     if (outEdge > 0) {
-      vegFactor = Math.min(1, outEdge / 2.1);
+      vegFactor = Math.min(1, outEdge / 1.65);
       // Keep gate corridor outside the slatted gate swept murram leading onto village_spine
       const gateDistX = Math.max(
         MAIN_COMPOUND_GATE_CORRIDOR.minX - x,
@@ -261,8 +261,8 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
         vegFactor *= 1 - bench.yardWeight;
       }
       const deepForest = Math.min(1, Math.max(0, (Math.hypot(x, z) - 16.0) / 10));
-      tmpColor.lerp(cMeadowTint, vegFactor * 0.72);
-      tmpColor.lerp(cForestFloor, vegFactor * deepForest * 0.35);
+      tmpColor.lerp(cMeadowTint, vegFactor * 0.78);
+      tmpColor.lerp(cForestFloor, vegFactor * deepForest * 0.30);
     }
 
     vegMasks[i] = vegFactor;
@@ -327,11 +327,11 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
           ${
             hasGrassSplat
               ? `
-          float edgeNoise = (_kFbm - 0.5) * 0.28 + (_kDet - 0.5) * 0.16;
-          _kGrassMask = clamp(smoothstep(0.08, 0.74, vVegMask + edgeNoise), 0.0, 1.0);
+          float edgeNoise = (_kFbm - 0.5) * 0.24 + (_kDet - 0.5) * 0.14;
+          _kGrassMask = clamp(smoothstep(0.06, 0.64, vVegMask + edgeNoise), 0.0, 1.0);
           if (_kGrassMask > 0.01) {
-            vec3 grassTurf = texture2D(uGrassAlbedo, vMurramWorldPos.xz * 0.28).rgb;
-            grassTurf *= mix(vec3(0.86, 0.89, 0.81), vec3(1.08, 1.05, 0.93), _kFbm * 0.65 + _kDet * 0.35);
+            vec3 grassTurf = texture2D(uGrassAlbedo, vMurramWorldPos.xz * 0.30).rgb;
+            grassTurf *= mix(vec3(0.88, 0.96, 0.84), vec3(1.12, 1.12, 0.95), _kFbm * 0.65 + _kDet * 0.35);
             // Warm dark soil rim right along grass/clay border
             float soilBorder = _kGrassMask * (1.0 - _kGrassMask) * 4.0;
             diffuseColor.rgb *= mix(1.0, 0.86, soilBorder * 0.38);
@@ -356,8 +356,8 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
             hasGrassSplat
               ? `
           if (_kGrassMask > 0.02) {
-            vec3 gN = texture2D(uGrassNormal, vMurramWorldPos.xz * 0.28).xyz * 2.0 - 1.0;
-            normal = normalize(mix(normal, normalize(normal + vec3(gN.x, 0.0, gN.y) * 0.48), _kGrassMask));
+            vec3 gN = texture2D(uGrassNormal, vMurramWorldPos.xz * 0.30).xyz * 2.0 - 1.0;
+            normal = normalize(mix(normal, normalize(normal + vec3(gN.x, 0.0, gN.y) * 0.42), _kGrassMask));
           }
           `
               : ''
@@ -383,7 +383,7 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
         );
   };
   innerMat.customProgramCacheKey = () =>
-    hasGrassSplat ? 'sonko-murram-grass-splat-v7-opt' : 'sonko-murram-macro-v6-opt';
+    hasGrassSplat ? 'sonko-murram-grass-splat-v8-opt' : 'sonko-murram-macro-v6-opt';
 
   const innerMesh = new THREE.Mesh(innerGeo, innerMat);
   innerMesh.name = 'MurramCourtyardGround';
@@ -407,7 +407,7 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
     normalAt: groundNormalAt,
     vegBlendAt: (x, z) => {
       const dist = Math.hypot(x, z);
-      const baseVeg = Math.min(1, Math.max(0, (dist - 16) / 9));
+      const baseVeg = Math.min(1, Math.max(0, (dist - 16) / 8));
       const bench = getNeighborhoodBenchGrade(x, z, sampleRawHillCached);
       return bench.yardWeight > 0 ? baseVeg * (1 - bench.yardWeight) : baseVeg;
     },
@@ -421,14 +421,14 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
     hillsidePatchwork: true,
     dryEarthColor: '#bf7c5b',
     slopeClayColor: '#ad6d4e',
-    grassTintColor: '#d4dec2',
-    farHazeColor: '#a2b28b',
+    grassTintColor: '#e2efc4',
+    farHazeColor: '#98bc7c',
     murramAlbedo: textures.courtyardAlbedo,
     murramNormal: textures.courtyardNormal,
     grassAlbedo: textures.grassAlbedo,
     grassNormal: textures.grassNormal,
     wetnessUniform: weatherWetnessUniform,
-    customCacheKey: hasGrassSplat ? 'sonko-kampala-hills-splat-v5' : 'sonko-kampala-hills-v4',
+    customCacheKey: hasGrassSplat ? 'sonko-kampala-hills-splat-v6' : 'sonko-kampala-hills-v4',
   });
   const outerMesh = kampalaSkirt.mesh;
   group.add(outerMesh);

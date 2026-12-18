@@ -417,10 +417,10 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
           ${
             hasGrass
               ? `
-          vec3 turfTex = texture2D(uGrassAlbedo, vSkirtWorldPos.xz * 0.28).rgb;
+          vec3 turfTex = texture2D(uGrassAlbedo, vSkirtWorldPos.xz * 0.30).rgb;
           float edgeNoise = (nMacro - 0.5) * 0.24 + (nMed - 0.5) * 0.14;
           float effectiveSkirtVeg = clamp(vSkirtVeg * (1.0 - yardCleanMask), 0.0, 1.0);
-          float gMask = clamp(smoothstep(0.06, 0.74, effectiveSkirtVeg + edgeNoise), 0.0, 1.0);
+          float gMask = clamp(smoothstep(0.05, 0.64, effectiveSkirtVeg + edgeNoise), 0.0, 1.0);
           vec3 blendedGround = mix(soilTex, turfTex, gMask);
           `
               : `
@@ -431,7 +431,7 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
           ${patchworkGlsl}
           // Subtle laterite corridor tint along outer track extensions & organic soil rim around neighbor yards
           blendedGround = mix(blendedGround, soilTex * vec3(0.90, 0.84, 0.78), max(vSkirtRoad * 0.65, yardCleanMask * 0.35));
-          blendedGround *= mix(vec3(0.88, 0.91, 0.83), vec3(1.10, 1.06, 0.94), nMacro * 0.65 + nMed * 0.35);
+          blendedGround *= mix(vec3(0.90, 0.96, 0.85), vec3(1.12, 1.12, 0.95), nMacro * 0.65 + nMed * 0.35);
           diffuseColor.rgb *= blendedGround;
           diffuseColor.rgb *= mix(1.0, 0.7, uWeatherWetness * 0.78);
           `
@@ -440,7 +440,7 @@ export function buildRegionalHorizonSkirt(opts: RegionalSkirtOptions): {
   material.customProgramCacheKey = () =>
     (opts.customCacheKey ??
       (hasGrass ? `sonko-skirt-splat-${opts.name}` : `sonko-skirt-soil-${opts.name}`)) +
-    `-y${yardCount}-p${usePatchwork ? 1 : 0}-v3`;
+    `-y${yardCount}-p${usePatchwork ? 1 : 0}-v4`;
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = opts.name;

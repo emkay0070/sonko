@@ -1172,10 +1172,6 @@ export function mountUgandanCompoundScene(
   syncVenueAtmosphere();
   applyTerrainWeatherWetness(terrainGroup, smoothedWetness);
 
-  if (!isSoftwareGl) {
-    renderer.compile(scene, camera);
-  }
-
   // Camera Preset, Interactive Gameplay Tracking & Dual Walk/Drone Open-World State
   let activePreset: CompoundCameraPreset = 'lobby_home';
   let currentLobbyPreview: LobbyPreviewState | undefined = options.initialCosmetics.lobbyPreview;
@@ -3183,7 +3179,7 @@ export function mountUgandanCompoundScene(
     }
   }, 14000);
 
-  void Promise.allSettled(initialAssetPromises).then(() => {
+  void Promise.allSettled(initialAssetPromises).then(async () => {
     if (loadTimeoutId !== null) {
       window.clearTimeout(loadTimeoutId);
       loadTimeoutId = null;
@@ -3191,11 +3187,20 @@ export function mountUgandanCompoundScene(
     if (disposed) return;
     if (!isSoftwareGl) {
       try {
-        renderer.compile(scene, camera);
+        if (typeof renderer.compileAsync === 'function') {
+          await renderer.compileAsync(scene, camera);
+        } else {
+          renderer.compile(scene, camera);
+        }
       } catch {
-        // Safe shader pre-warm fallback
+        try {
+          renderer.compile(scene, camera);
+        } catch {
+          // Safe shader pre-warm fallback
+        }
       }
     }
+    if (disposed) return;
     loadTracker.completeTask('shader_compile');
     requestAnimationFrame(() => {
       if (!disposed) {

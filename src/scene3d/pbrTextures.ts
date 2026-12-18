@@ -431,8 +431,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     configureTexture(new THREE.CanvasTexture(chCanvas), maxAnisotropy, true, false)
   );
 
-  // 3. Village Homestead Soft Limewash Plaster (512x512 seamless without repeating tiled red bands)
-  const pSize = 512;
+  // 3. Village Homestead Soft Limewash Plaster (256x256 seamless — 4x faster startup)
+  const pSize = 256;
   const pCanvas = document.createElement('canvas');
   pCanvas.width = pSize;
   pCanvas.height = pSize;
@@ -534,8 +534,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   const brickNormal = track(buildNormalFromHeight(bHeight, bSize, 3.0, maxAnisotropy));
   const brickRoughness = track(buildRoughnessFromField(bRough, bSize, maxAnisotropy));
 
-  // 5. Corrugated Galvanized Mabati Iron Roof Sheet (512x512 sinusoidal normal + oxidized patina)
-  const rSize = 512;
+  // 5. Corrugated Galvanized Mabati Iron Roof Sheet (256x256 sinusoidal normal + oxidized patina)
+  const rSize = 256;
   const rCanvas = document.createElement('canvas');
   rCanvas.width = rSize;
   rCanvas.height = rSize;
@@ -583,8 +583,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   const mabatiNormal = track(buildNormalFromHeight(rHeight, rSize, 3.2, maxAnisotropy));
   const mabatiRoughness = track(buildRoughnessFromField(rRough, rSize, maxAnisotropy));
 
-  // 6. Mango Tree Fissured Bark (512x512)
-  const kSize = 512;
+  // 6. Mango Tree Fissured Bark (256x256)
+  const kSize = 256;
   const kCanvas = document.createElement('canvas');
   kCanvas.width = kSize;
   kCanvas.height = kSize;
@@ -625,8 +625,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   );
   const barkNormal = track(buildNormalFromHeight(kHeight, kSize, 4.6, maxAnisotropy));
 
-  // 7. Weathered Hardwood Timber (512x512)
-  const tSize = 512;
+  // 7. Weathered Hardwood Timber (256x256)
+  const tSize = 256;
   const tCanvas = document.createElement('canvas');
   tCanvas.width = tSize;
   tCanvas.height = tSize;
@@ -768,59 +768,59 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     configureTexture(new THREE.CanvasTexture(mlCanvas), maxAnisotropy, true, false)
   );
 
-  // 10. Broad East African Banana Leaf with lush emerald-to-chartreuse warmth & subtle wind notches (256x512 RGBA)
+  // 10. Broad East African Banana Leaf with lush emerald-to-chartreuse warmth & subtle wind notches (256x256 RGBA)
   const blCanvas = document.createElement('canvas');
   blCanvas.width = 256;
-  blCanvas.height = 512;
+  blCanvas.height = 256;
   const blCtx = blCanvas.getContext('2d')!;
-  blCtx.clearRect(0, 0, 256, 512);
+  blCtx.clearRect(0, 0, 256, 256);
 
-  const blGrad = blCtx.createLinearGradient(0, 512, 256, 0);
+  const blGrad = blCtx.createLinearGradient(0, 256, 256, 0);
   blGrad.addColorStop(0, '#366f20');
   blGrad.addColorStop(0.5, '#59942d');
   blGrad.addColorStop(1, '#8bc13d');
   blCtx.fillStyle = blGrad;
 
   blCtx.beginPath();
-  blCtx.moveTo(128, 504);
-  blCtx.bezierCurveTo(30, 405, 16, 178, 118, 14);
-  blCtx.lineTo(138, 14);
-  blCtx.bezierCurveTo(240, 178, 226, 405, 128, 504);
+  blCtx.moveTo(128, 252);
+  blCtx.bezierCurveTo(30, 202, 16, 89, 118, 7);
+  blCtx.lineTo(138, 7);
+  blCtx.bezierCurveTo(240, 89, 226, 202, 128, 252);
   blCtx.closePath();
   blCtx.fill();
 
   // Central thick warm chartreuse midrib
   blCtx.strokeStyle = '#b4d05c';
-  blCtx.lineWidth = 7;
+  blCtx.lineWidth = 6;
   blCtx.beginPath();
-  blCtx.moveTo(128, 508);
-  blCtx.lineTo(128, 18);
+  blCtx.moveTo(128, 254);
+  blCtx.lineTo(128, 9);
   blCtx.stroke();
 
   // Parallel veins + gentle narrow curved wind slits along leaf margin
   blCtx.strokeStyle = 'rgba(170, 208, 86, 0.42)';
-  blCtx.lineWidth = 1.4;
-  for (let y = 50; y < 470; y += 16) {
+  blCtx.lineWidth = 1.2;
+  for (let y = 25; y < 235; y += 9) {
     blCtx.beginPath();
     blCtx.moveTo(128, y);
-    blCtx.lineTo(24, y - 14);
+    blCtx.lineTo(24, y - 7);
     blCtx.moveTo(128, y);
-    blCtx.lineTo(232, y - 14);
+    blCtx.lineTo(232, y - 7);
     blCtx.stroke();
   }
   blCtx.save();
   blCtx.globalCompositeOperation = 'destination-out';
   const splits = [
-    [22, 134, 86, 148],
-    [16, 258, 78, 268],
-    [234, 178, 170, 192],
-    [228, 326, 174, 338],
+    [22, 67, 86, 74],
+    [16, 129, 78, 134],
+    [234, 89, 170, 96],
+    [228, 163, 174, 169],
   ];
   for (const [x1, y1, x2, y2] of splits) {
     blCtx.beginPath();
-    blCtx.moveTo(x1, y1 - 2.2);
-    blCtx.quadraticCurveTo((x1 + x2) * 0.5, (y1 + y2) * 0.5 - 3, x2, y2);
-    blCtx.quadraticCurveTo((x1 + x2) * 0.5, (y1 + y2) * 0.5 + 3, x1, y1 + 3.2);
+    blCtx.moveTo(x1, y1 - 1.3);
+    blCtx.quadraticCurveTo((x1 + x2) * 0.5, (y1 + y2) * 0.5 - 1.8, x2, y2);
+    blCtx.quadraticCurveTo((x1 + x2) * 0.5, (y1 + y2) * 0.5 + 1.8, x1, y1 + 1.8);
     blCtx.closePath();
     blCtx.fill();
   }
@@ -830,9 +830,9 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     configureTexture(new THREE.CanvasTexture(blCanvas), maxAnisotropy, true, false)
   );
 
-  // Normal & waxy cuticle roughness maps for Banana Leaf (256x512 matching bananaLeafMap)
+  // Normal & waxy cuticle roughness maps for Banana Leaf (256x256 matching bananaLeafMap)
   const blW = 256;
-  const blH = 512;
+  const blH = 256;
   const blHeight = new Float32Array(blW * blH);
   const blRough = new Float32Array(blW * blH);
   for (let y = 0; y < blH; y++) {
@@ -921,7 +921,7 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   }
   const grassTuftNormal = track(buildNormalFromHeight(grHeight, 256, 2.8, maxAnisotropy));
 
-  // 11B. Seamless 512x512 Ugandan Kikuyu / Savannah Turf Ground PBR Set (Terrain Splatting)
+  // 11B. Seamless 512x512 Lush Cinematic-Stylized Emerald Turf PBR Set (Terrain Splatting)
   const tgSize = 512;
   const tgCanvas = document.createElement('canvas');
   tgCanvas.width = tgSize;
@@ -940,29 +940,20 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
       const clump = fbmTile(u, v, 12, 3, 541);
       const weaveA = smoothNoiseTile(u * 2.0, v * 0.85, 48, 577);
       const weaveB = smoothNoiseTile(u * 0.85, v * 2.0, 48, 613);
-      const straw = fbmTile(u, v, 10, 2, 647);
-      const soilGap = smoothNoiseTile(u, v, 64, 683);
+      const warmSun = fbmTile(u, v, 8, 2, 647);
 
       const blade = weaveA * 0.52 + weaveB * 0.48;
-      const dryBlend = Math.max(0, Math.min(1, (straw - 0.56) * 2.4));
-      const soilSpeck = soilGap < 0.14 ? (0.14 - soilGap) * 3.8 : 0;
+      const sunPatch = Math.max(0, Math.min(1, (warmSun - 0.52) * 2.2));
 
       const idxPix = y * tgSize + x;
-      tgHeight[idxPix] = clump * 0.36 + blade * 0.44 + macro * 0.2 - soilSpeck * 0.32;
-      tgRough[idxPix] = THREE.MathUtils.clamp(0.84 + dryBlend * 0.08 + (1 - blade) * 0.06, 0.74, 0.96);
+      tgHeight[idxPix] = clump * 0.36 + blade * 0.46 + macro * 0.18;
+      tgRough[idxPix] = THREE.MathUtils.clamp(0.82 + sunPatch * 0.05 + (1 - blade) * 0.06, 0.74, 0.94);
 
-      const microJitter = (tgRng() - 0.5) * 1.8;
-      // Warm-olive East African turf + golden savanna blades + subtle red-earth specks
-      let r = 72 + macro * 15 + clump * 20 + blade * 15 + dryBlend * 42 + microJitter;
-      let g = 98 + macro * 18 + clump * 25 + blade * 18 + dryBlend * 22 + microJitter;
-      let b = 38 + macro * 8 + clump * 10 + blade * 7 + dryBlend * 12 + microJitter * 0.5;
-
-      if (soilSpeck > 0.04) {
-        const sm = Math.min(0.30, soilSpeck);
-        r = THREE.MathUtils.lerp(r, 128, sm);
-        g = THREE.MathUtils.lerp(g, 71, sm);
-        b = THREE.MathUtils.lerp(b, 45, sm);
-      }
+      const microJitter = (tgRng() - 0.5) * 1.4;
+      // Plush emerald-to-chartreuse stylized lawn turf harmonized directly with 3D grass clumps
+      const r = 48 + macro * 18 + clump * 22 + blade * 16 + sunPatch * 22 + microJitter;
+      const g = 98 + macro * 22 + clump * 28 + blade * 20 + sunPatch * 18 + microJitter;
+      const b = 26 + macro * 9 + clump * 11 + blade * 7 + sunPatch * 6 + microJitter * 0.5;
 
       const idx = idxPix * 4;
       tgImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
@@ -973,15 +964,19 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   }
   tgCtx.putImageData(tgImg, 0, 0);
 
-  // Overdraw subtle woven surface grass strokes wrapped across tile edges for crisp ground readability
+  // Overdraw soft painterly emerald & sunlit chartreuse blade strokes for plush ground depth
   for (let i = 0; i < 650; i++) {
     const bx = tgRng() * tgSize;
     const by = tgRng() * tgSize;
     const len = 7 + tgRng() * 11;
     const ang = tgRng() * Math.PI * 2;
-    const dry = tgRng() > 0.74;
-    tgCtx.strokeStyle = dry ? 'rgba(176, 152, 74, 0.28)' : tgRng() > 0.45 ? 'rgba(116, 154, 54, 0.30)' : 'rgba(54, 82, 26, 0.26)';
-    tgCtx.lineWidth = 1.2 + tgRng() * 1.1;
+    const sunlit = tgRng() > 0.64;
+    tgCtx.strokeStyle = sunlit
+      ? 'rgba(138, 188, 60, 0.34)'
+      : tgRng() > 0.38
+        ? 'rgba(84, 146, 44, 0.32)'
+        : 'rgba(38, 76, 20, 0.28)';
+    tgCtx.lineWidth = 1.3 + tgRng() * 1.2;
     const dx = Math.cos(ang) * len;
     const dy = Math.sin(ang) * len;
     for (const ox of [-tgSize, 0, tgSize]) {
@@ -998,11 +993,11 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   const grassAlbedo = track(
     configureTexture(new THREE.CanvasTexture(tgCanvas), maxAnisotropy, true, true)
   );
-  const grassNormal = track(buildNormalFromHeight(tgHeight, tgSize, 1.55, maxAnisotropy));
+  const grassNormal = track(buildNormalFromHeight(tgHeight, tgSize, 1.35, maxAnisotropy));
   const grassRoughness = track(buildRoughnessFromField(tgRough, tgSize, maxAnisotropy));
 
-  // 12. Anatomical 512x512 Body Skin Micro-Pore Normal & Roughness Maps (matches HeadSkin neck seam = 0.62)
-  const skSize = 512;
+  // 12. Anatomical 256x256 Body Skin Micro-Pore Normal & Roughness Maps (matches HeadSkin neck seam = 0.62)
+  const skSize = 256;
   const skHeight = new Float32Array(skSize * skSize);
   const skRough = new Float32Array(skSize * skSize);
 
@@ -1028,8 +1023,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   const skinNormal = track(buildNormalFromHeight(skHeight, skSize, 1.55, maxAnisotropy));
   const skinRoughness = track(buildRoughnessFromField(skRough, skSize, maxAnisotropy));
 
-  // 13. Natural Type-4 Tightly Coiled Hair Normal Map (512x512 seamless)
-  const hrSize = 512;
+  // 13. Natural Type-4 Tightly Coiled Hair Normal Map (256x256 seamless)
+  const hrSize = 256;
   const hrHeight = new Float32Array(hrSize * hrSize);
   for (let y = 0; y < hrSize; y++) {
     const v = y / hrSize;
@@ -1043,8 +1038,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   }
   const hairNormal = track(buildNormalFromHeight(hrHeight, hrSize, 4.2, maxAnisotropy));
 
-  // 14. Woven Cotton / Twill Normal Map (512x512 seamless)
-  const ctSize = 512;
+  // 14. Woven Cotton / Twill Normal Map (256x256 seamless)
+  const ctSize = 256;
   const ctHeight = new Float32Array(ctSize * ctSize);
   for (let y = 0; y < ctSize; y++) {
     const v = y / ctSize;
