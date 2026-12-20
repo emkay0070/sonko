@@ -109,13 +109,15 @@ export function createHeadSkinTextures(
   lipHex: string,
   dna: FacialDNA,
   anisotropy: number,
-  isSoftwareGl = false
+  isSoftwareGl = false,
+  compactMobile = false
 ): HeadSkinTextureBundle {
-  const cacheKey = `${skinHex}|${lipHex}|${dna.undertoneWarmth.toFixed(3)}|${dna.cheekFlush.toFixed(3)}|${dna.freckleDensity.toFixed(3)}|${dna.lipPigmentDepth.toFixed(3)}|${anisotropy}|${isSoftwareGl ? 1 : 0}`;
+  const texTier = compactMobile ? 256 : 512;
+  const cacheKey = `${skinHex}|${lipHex}|${dna.undertoneWarmth.toFixed(3)}|${dna.cheekFlush.toFixed(3)}|${dna.freckleDensity.toFixed(3)}|${dna.lipPigmentDepth.toFixed(3)}|${anisotropy}|${isSoftwareGl ? 1 : 0}|${texTier}`;
   const cached = headSkinTextureCache.get(cacheKey);
   if (cached) return cached;
 
-  const size = isSoftwareGl ? 512 : 1024;
+  const size = texTier;
   const scaleF = size / 1024;
 
   const canvas = document.createElement('canvas');

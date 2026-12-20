@@ -10,7 +10,10 @@ import {
   WeatherMode,
 } from './types';
 
+export type PlayableRulesetId = 'traditional_sonko_v1' | 'digital_classic_10' | 'digital_quick_5';
+
 export interface SavedMatchPreferences {
+  rulesetId: PlayableRulesetId;
   mode: PlayMode;
   difficulty: Difficulty;
   modifiers: ChallengeModifiers;
@@ -21,7 +24,13 @@ export interface SavedMatchPreferences {
   weatherMode: WeatherMode;
 }
 
-const MATCH_PREFS_STORAGE_KEY = 'sonko_match_prefs_v1';
+const MATCH_PREFS_STORAGE_KEY = 'sonko_match_prefs_v2';
+
+const VALID_RULESETS: ReadonlyArray<PlayableRulesetId> = [
+  'traditional_sonko_v1',
+  'digital_classic_10',
+  'digital_quick_5',
+];
 
 const VALID_MODES: ReadonlyArray<PlayMode> = [
   'VS_BOT',
@@ -50,6 +59,7 @@ const VALID_WEATHER_MODES: ReadonlyArray<WeatherMode> = [
 ];
 
 export const DEFAULT_MATCH_PREFERENCES: SavedMatchPreferences = {
+  rulesetId: 'traditional_sonko_v1',
   mode: 'VS_BOT',
   difficulty: 'NORMAL',
   modifiers: createDefaultModifiers(),
@@ -59,6 +69,13 @@ export const DEFAULT_MATCH_PREFERENCES: SavedMatchPreferences = {
   period: 'auto',
   weatherMode: 'auto',
 };
+
+function sanitizeRulesetId(raw: unknown): PlayableRulesetId {
+  if (typeof raw === 'string' && VALID_RULESETS.includes(raw as PlayableRulesetId)) {
+    return raw as PlayableRulesetId;
+  }
+  return DEFAULT_MATCH_PREFERENCES.rulesetId;
+}
 
 function sanitizePlace(raw: unknown): WorldPlaceId {
   if (typeof raw === 'string' && WORLD_PLACES.some((p) => p.id === raw)) {
@@ -100,7 +117,9 @@ export function loadMatchPreferences(): SavedMatchPreferences {
     };
   }
   try {
-    const raw = window.localStorage.getItem(MATCH_PREFS_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(MATCH_PREFS_STORAGE_KEY) ??
+      window.localStorage.getItem('sonko_match_prefs_v1');
     if (!raw) {
       return {
         ...DEFAULT_MATCH_PREFERENCES,
@@ -111,6 +130,7 @@ export function loadMatchPreferences(): SavedMatchPreferences {
     const place = sanitizePlace(parsed.place);
     const placeSpec = getPlaceSpec(place);
     return {
+      rulesetId: sanitizeRulesetId(parsed.rulesetId),
       mode: sanitizeMode(parsed.mode),
       difficulty: sanitizeDifficulty(parsed.difficulty),
       modifiers: sanitizeChallengeModifiers(parsed.modifiers),

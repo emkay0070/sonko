@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+import {
+  type ChalkSymbolId,
+  type CourtTopologySpec,
+  getRegionVisualLabelPoint,
+  type KiiyambiZoneSpec,
+  type Point2D,
+  type TraditionalHouseMarkingSpec,
+} from '../game/architecture/courtTopology';
 import { getStoneSpec, WorldPlaceId } from '../game/progression';
 import { CourtSize, CourtSquare, CourtVenueId, LandingPreviewMode, StencilId, StoneId, WeatherCondition } from '../game/types';
 import { WEATHER_SPECS } from '../game/weather';
@@ -23,6 +31,16 @@ export function worldToCourtNormalized(wx: number, wz: number): { nx: number; ny
     nx: 0.5 + (wx - COURT_WORLD_CENTER_X) / COURT_WORLD_WIDTH,
     ny: 0.5 + (wz - COURT_WORLD_CENTER_Z) / COURT_WORLD_LENGTH,
   };
+}
+
+export interface TraditionalCourtPreviewRenderData {
+  topology: CourtTopologySpec;
+  regionHouses: Record<string, TraditionalHouseMarkingSpec>;
+  kiiyambiZones?: KiiyambiZoneSpec[];
+  highlightRegionIds?: string[];
+  targetRegionId?: string | null;
+  foulRegionId?: string | null;
+  showStartAndExitMarkers?: boolean;
 }
 
 export interface CourtRenderSyncState {
@@ -55,6 +73,8 @@ export interface CourtRenderSyncState {
   aimPreviewMode?: LandingPreviewMode;
   aimArcFraction?: number;
   forceNight?: boolean;
+  /** Optional polygon-based Traditional SONKO / preview overlay; leaves digital mode 100% untouched when absent */
+  traditionalPreview?: TraditionalCourtPreviewRenderData | null;
 }
 
 interface DustParticle {
@@ -120,6 +140,8 @@ export class SonkoCourt3D {
   private cachedPlayerStencils: [StencilId | '', StencilId | ''] = ['', ''];
   private cachedHouseOwners: Array<0 | 1 | undefined> = [];
   private cachedHighlightSquareIds: number[] = [];
+  private cachedTraditionalSignature = '';
+  private cachedTradPreviewRef: TraditionalCourtPreviewRenderData | null = null;
 
   private puddlesInitialized = false;
   private cachedPuddleCourtSize: CourtSize | 0 = 0;
@@ -298,12 +320,12 @@ export class SonkoCourt3D {
 
     // 1. Dynamic Chalk Overlay Mesh conforming above terrain & court pad
     this.chalkCanvas = document.createElement('canvas');
-    this.chalkCanvas.width = 768;
-    this.chalkCanvas.height = 1536;
+    this.chalkCanvas.width = isSoftwareGl ? 384 : 512;
+    this.chalkCanvas.height = isSoftwareGl ? 768 : 1024;
     this.chalkCtx = this.chalkCanvas.getContext('2d')!;
     this.chalkTex = new THREE.CanvasTexture(this.chalkCanvas);
     this.chalkTex.colorSpace = THREE.SRGBColorSpace;
-    this.chalkTex.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
+    this.chalkTex.anisotropy = isSoftwareGl ? 1 : Math.min(8, Math.max(1, maxAnisotropy));
 
     const chalkGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH, COURT_WORLD_LENGTH, 28, 64);
     chalkGeo.rotateX(-Math.PI / 2);
@@ -318,13 +340,13 @@ export class SonkoCourt3D {
     this.chalkMat = new THREE.MeshStandardMaterial({
       map: this.chalkTex,
       transparent: true,
-      opacity: 0.98,
+      opacity: 0.78,
       roughness: 0.94,
       metalness: 0.0,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     this.chalkMesh = new THREE.Mesh(chalkGeo, this.chalkMat);
     this.chalkMesh.name = 'DynamicChalkCourtMesh';
@@ -332,7 +354,7 @@ export class SonkoCourt3D {
     this.chalkMesh.receiveShadow = true;
     this.group.add(this.chalkMesh);
 
-    // 2. Sculpted 3D Ejjinja River Stone
+    // 2. Sculpted 3D Ejjinja River Stone (rendered cleanly above court chalk)
     const sGeo = new THREE.CylinderGeometry(0.068, 0.074, 0.025, 22);
     sGeo.scale(1.18, 1.0, 0.94);
     this.stoneBodyMesh = new THREE.Mesh(
@@ -341,6 +363,7 @@ export class SonkoCourt3D {
     );
     this.stoneBodyMesh.castShadow = !isSoftwareGl;
     this.stoneBodyMesh.receiveShadow = true;
+    this.stoneBodyMesh.renderOrder = 5;
     this.stoneGroup.add(this.stoneBodyMesh);
 
     const motifGeo = new THREE.TorusGeometry(0.034, 0.0045, 8, 20);
@@ -350,7 +373,9 @@ export class SonkoCourt3D {
       new THREE.MeshBasicMaterial({ color: '#FBBF24' })
     );
     this.stoneMotifMesh.position.y = 0.013;
+    this.stoneMotifMesh.renderOrder = 5;
     this.stoneGroup.add(this.stoneMotifMesh);
+    this.stoneGroup.renderOrder = 5;
 
     const shGeo = new THREE.CircleGeometry(0.085, 16);
     shGeo.rotateX(-Math.PI / 2);
@@ -359,10 +384,11 @@ export class SonkoCourt3D {
       new THREE.MeshBasicMaterial({
         color: '#190a05',
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.36,
         depthWrite: false,
       })
     );
+    this.stoneShadowMesh.renderOrder = 4;
     this.group.add(this.stoneShadowMesh);
     this.group.add(this.stoneGroup);
 
@@ -764,9 +790,375 @@ export class SonkoCourt3D {
     }
   }
 
+  private computeTraditionalSignature(
+    preview: TraditionalCourtPreviewRenderData | null | undefined,
+    foulActive: boolean
+  ): string {
+    if (!preview) return 'none';
+    const houseKeys = Object.keys(preview.regionHouses).sort();
+    const houseSig = houseKeys
+      .map((k) => {
+        const h = preview.regionHouses[k];
+        return `${k}:${h.ownerId}:${h.initial}:${h.symbol}:${h.stencil ?? ''}:${h.isProtectedLoserHouse ? '1' : '0'}`;
+      })
+      .join('|');
+    const kiiSig = (preview.kiiyambiZones ?? [])
+      .map((z) => `${z.id}:${z.center.x.toFixed(3)},${z.center.y.toFixed(3)}`)
+      .join('|');
+    const hiSig = [...(preview.highlightRegionIds ?? [])].sort().join(',');
+    return `${preview.topology.id}#${preview.targetRegionId ?? ''}#${preview.foulRegionId ?? ''}#${foulActive ? '1' : '0'}#${preview.showStartAndExitMarkers ? '1' : '0'}#${hiSig}#${houseSig}#${kiiSig}`;
+  }
+
+  private drawChalkSymbol(
+    ctx: CanvasRenderingContext2D,
+    symbol: ChalkSymbolId,
+    cx: number,
+    cy: number,
+    radius: number,
+    strokeColor: string
+  ) {
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = strokeColor;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (symbol === 'diamond') {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - radius);
+      ctx.lineTo(cx + radius * 0.85, cy);
+      ctx.lineTo(cx, cy + radius);
+      ctx.lineTo(cx - radius * 0.85, cy);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (symbol === 'sun') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * radius * 0.62, cy + Math.sin(a) * radius * 0.62);
+        ctx.lineTo(cx + Math.cos(a) * radius * 1.0, cy + Math.sin(a) * radius * 1.0);
+        ctx.stroke();
+      }
+    } else if (symbol === 'waves') {
+      for (let row = -1; row <= 1; row++) {
+        const oy = cy + row * radius * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(cx - radius * 0.8, oy);
+        ctx.quadraticCurveTo(cx - radius * 0.35, oy - radius * 0.28, cx, oy);
+        ctx.quadraticCurveTo(cx + radius * 0.35, oy + radius * 0.28, cx + radius * 0.8, oy);
+        ctx.stroke();
+      }
+    } else if (symbol === 'chevron') {
+      for (let row = -0.5; row <= 0.5; row += 1) {
+        const oy = cy + row * radius * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(cx - radius * 0.72, oy + radius * 0.28);
+        ctx.lineTo(cx, oy - radius * 0.28);
+        ctx.lineTo(cx + radius * 0.72, oy + radius * 0.28);
+        ctx.stroke();
+      }
+    } else if (symbol === 'cross_bars') {
+      ctx.beginPath();
+      ctx.moveTo(cx - radius * 0.72, cy - radius * 0.25);
+      ctx.lineTo(cx + radius * 0.72, cy - radius * 0.25);
+      ctx.moveTo(cx - radius * 0.72, cy + radius * 0.25);
+      ctx.lineTo(cx + radius * 0.72, cy + radius * 0.25);
+      ctx.moveTo(cx - radius * 0.25, cy - radius * 0.72);
+      ctx.lineTo(cx - radius * 0.25, cy + radius * 0.72);
+      ctx.moveTo(cx + radius * 0.25, cy - radius * 0.72);
+      ctx.lineTo(cx + radius * 0.25, cy + radius * 0.72);
+      ctx.stroke();
+    } else {
+      // spiral
+      ctx.beginPath();
+      const turns = 2.1;
+      const steps = 26;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const ang = t * Math.PI * 2 * turns;
+        const r = t * radius * 0.92;
+        const px = cx + Math.cos(ang) * r;
+        const py = cy + Math.sin(ang) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawPolygonPath(
+    ctx: CanvasRenderingContext2D,
+    vertices: Point2D[],
+    W: number,
+    H: number
+  ) {
+    if (vertices.length === 0) return;
+    ctx.beginPath();
+    ctx.moveTo(vertices[0].x * W, vertices[0].y * H);
+    for (let i = 1; i < vertices.length; i++) {
+      ctx.lineTo(vertices[i].x * W, vertices[i].y * H);
+    }
+    ctx.closePath();
+  }
+
+  private drawTraditionalChalkBoard(
+    preview: TraditionalCourtPreviewRenderData,
+    foulActive: boolean
+  ) {
+    const ctx = this.chalkCtx;
+    const W = 768;
+    const H = 1536;
+    const scale = this.chalkCanvas.width / W;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const highlightSet = new Set(preview.highlightRegionIds ?? []);
+
+    // 1. Fill polygons (owned houses, target highlight, hop highlight, foul)
+    for (const region of preview.topology.regions) {
+      const house = preview.regionHouses[region.id];
+      const isTarget = preview.targetRegionId === region.id;
+      const isHighlight = highlightSet.has(region.id);
+      const isFoul = foulActive && preview.foulRegionId === region.id;
+
+      ctx.save();
+      this.drawPolygonPath(ctx, region.vertices, W, H);
+      ctx.clip();
+
+      if (house) {
+        ctx.fillStyle = house.color;
+        ctx.globalAlpha = house.isProtectedLoserHouse ? 0.25 : 0.3;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Compute bounding box for chalk stencil fill
+        let minX = Number.POSITIVE_INFINITY;
+        let maxX = Number.NEGATIVE_INFINITY;
+        let minY = Number.POSITIVE_INFINITY;
+        let maxY = Number.NEGATIVE_INFINITY;
+        for (const v of region.vertices) {
+          if (v.x * W < minX) minX = v.x * W;
+          if (v.x * W > maxX) maxX = v.x * W;
+          if (v.y * H < minY) minY = v.y * H;
+          if (v.y * H > maxY) maxY = v.y * H;
+        }
+        if (house.stencil) {
+          this.drawStencil(
+            ctx,
+            { x: minX, y: minY, w: Math.max(20, maxX - minX), h: Math.max(20, maxY - minY) },
+            house.stencil,
+            house.accentColor
+          );
+        }
+
+        if (house.isProtectedLoserHouse) {
+          ctx.strokeStyle = house.accentColor;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 7]);
+          this.drawPolygonPath(ctx, region.vertices, W, H);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      } else if (isTarget) {
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+        ctx.fill();
+      } else if (isHighlight) {
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.14)';
+        ctx.fill();
+      }
+      if (isFoul) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. Render Kiiyambi exterior semicircular chalk outlines (temporary grants only)
+    for (const zone of preview.kiiyambiZones ?? []) {
+      const cx = zone.center.x * W;
+      const cy = zone.center.y * H;
+      const rx = zone.radiusNormX * W;
+      const ry = zone.radiusNormY * H;
+
+      ctx.save();
+      ctx.beginPath();
+      if (zone.outwardNormalX < 0) {
+        ctx.ellipse(cx, cy, rx, ry, 0, Math.PI * 0.5, Math.PI * 1.5, false);
+      } else {
+        ctx.ellipse(cx, cy, rx, ry, 0, -Math.PI * 0.5, Math.PI * 0.5, false);
+      }
+      ctx.closePath();
+
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(48, 26, 12, 0.24)';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+      ctx.setLineDash([12, 8]);
+      ctx.lineWidth = 5.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const labelX = cx + zone.outwardNormalX * rx * 0.52;
+      ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(32, 16, 8, 0.38)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText('KIIYAMBI', labelX, cy);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+      ctx.fillText('KIIYAMBI', labelX, cy);
+      ctx.restore();
+    }
+
+    // 3. Draw chalk perimeter, dividers, and Central X diagonals blended naturally onto murram
+    for (const seg of preview.topology.lineSegments) {
+      const ax = seg.a.x * W;
+      const ay = seg.a.y * H;
+      const bx = seg.b.x * W;
+      const by = seg.b.y * H;
+
+      const baseW = seg.kind === 'perimeter' ? 7 : seg.kind === 'diagonal_x' ? 6 : 6;
+      ctx.strokeStyle = 'rgba(48, 26, 12, 0.22)';
+      ctx.lineWidth = baseW + 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      ctx.strokeStyle =
+        seg.kind === 'diagonal_x'
+          ? 'rgba(248, 238, 218, 0.78)'
+          : 'rgba(250, 242, 226, 0.82)';
+      ctx.lineWidth = baseW;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+
+    // Highlight active target, hop options, or foul borders cleanly
+    for (const region of preview.topology.regions) {
+      const isTarget = preview.targetRegionId === region.id;
+      const isHighlight = highlightSet.has(region.id);
+      const isFoul = foulActive && preview.foulRegionId === region.id;
+      if (!isTarget && !isHighlight && !isFoul) continue;
+
+      ctx.save();
+      this.drawPolygonPath(ctx, region.vertices, W, H);
+      ctx.strokeStyle = isFoul
+        ? 'rgba(248, 113, 113, 0.92)'
+        : isTarget
+          ? 'rgba(253, 224, 71, 0.88)'
+          : 'rgba(134, 239, 172, 0.82)';
+      ctx.lineWidth = isTarget || isFoul ? 6.5 : 4.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Region labels & Individual House Chalk Markings (smaller, softly etched into murram)
+    for (const region of preview.topology.regions) {
+      const center = getRegionVisualLabelPoint(region);
+      const cx = center.x * W;
+      const cy = center.y * H;
+      const house = preview.regionHouses[region.id];
+      const isTriangle = region.shape === 'triangle';
+      const isPair = Boolean(region.pairGroupId);
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(32, 16, 8, 0.34)';
+      ctx.lineJoin = 'round';
+
+      if (house) {
+        this.drawChalkSymbol(
+          ctx,
+          house.symbol,
+          cx,
+          cy + (isTriangle ? 6 : 4),
+          isTriangle ? 16 : 20,
+          house.accentColor
+        );
+        ctx.font = `800 ${isTriangle ? 22 : 26}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
+        ctx.lineWidth = 2.5;
+        ctx.strokeText(house.initial, cx, cy - (isTriangle ? 10 : 12));
+        ctx.fillStyle = 'rgba(255, 250, 240, 0.88)';
+        ctx.fillText(house.initial, cx, cy - (isTriangle ? 10 : 12));
+
+        ctx.font = `700 ${isTriangle ? 11 : 12}px "Plus Jakarta Sans", sans-serif`;
+        const tag = house.isProtectedLoserHouse ? `${region.label} · PROT` : `${region.label}`;
+        ctx.lineWidth = 2;
+        ctx.strokeText(tag, cx, cy + (isTriangle ? 22 : 25));
+        ctx.fillStyle = house.accentColor;
+        ctx.fillText(tag, cx, cy + (isTriangle ? 22 : 25));
+      } else {
+        ctx.font = `700 ${isTriangle ? 22 : isPair ? 25 : 28}px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif`;
+        ctx.lineWidth = 2.5;
+        ctx.strokeText(region.label, cx, cy);
+        ctx.fillStyle = preview.targetRegionId === region.id ? '#FEF08A' : 'rgba(250, 242, 226, 0.84)';
+        ctx.fillText(region.label, cx, cy);
+      }
+      ctx.restore();
+    }
+
+    // 5. Subtle Start chalk orientation marker
+    if (preview.showStartAndExitMarkers) {
+      const startAnchor = preview.topology.anchorZones.find((z) => z.kind === 'start_zone');
+      if (startAnchor) {
+        const sx = startAnchor.center.x * W;
+        const sy = startAnchor.center.y * H;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+        ctx.strokeStyle = 'rgba(250, 242, 226, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(sx - 76, sy - 20);
+        ctx.lineTo(sx + 76, sy - 20);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(32, 16, 8, 0.36)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText('START / EXIT', sx, sy + 4);
+        ctx.fillStyle = 'rgba(250, 242, 226, 0.72)';
+        ctx.fillText('START / EXIT', sx, sy + 4);
+        ctx.restore();
+      }
+    }
+
+    this.chalkTex.needsUpdate = true;
+  }
+
   private isBoardStateDirty(state: CourtRenderSyncState): boolean {
     if (!this.boardInitialized) return true;
     const foulActive = state.foulFlashTimer > 0.05;
+    if (
+      state.traditionalPreview &&
+      state.traditionalPreview === this.cachedTradPreviewRef &&
+      foulActive === this.cachedBoardFoulActive
+    ) {
+      return false;
+    }
+    const tradSig = this.computeTraditionalSignature(state.traditionalPreview, foulActive);
+    if (tradSig !== this.cachedTraditionalSignature) {
+      return true;
+    }
+    if (state.traditionalPreview) {
+      return false;
+    }
     if (
       state.courtSize !== this.cachedBoardCourtSize ||
       state.venue !== this.cachedBoardVenue ||
@@ -797,12 +1189,18 @@ export class SonkoCourt3D {
 
   private updateBoardStateCache(state: CourtRenderSyncState) {
     this.boardInitialized = true;
+    const foulActive = state.foulFlashTimer > 0.05;
+    this.cachedTradPreviewRef = state.traditionalPreview ?? null;
+    this.cachedTraditionalSignature = this.computeTraditionalSignature(
+      state.traditionalPreview,
+      foulActive
+    );
     this.cachedBoardCourtSize = state.courtSize;
     this.cachedBoardVenue = state.venue;
     this.cachedBoardSquaresRef = state.squares;
     this.cachedBoardTargetSquareId = state.targetSquareId;
     this.cachedBoardFoulSquareId = state.foulSquareId;
-    this.cachedBoardFoulActive = state.foulFlashTimer > 0.05;
+    this.cachedBoardFoulActive = foulActive;
     this.cachedPlayerColors[0] = state.playerColors[0];
     this.cachedPlayerColors[1] = state.playerColors[1];
     this.cachedPlayerAccents[0] = state.playerAccents[0];
@@ -821,9 +1219,16 @@ export class SonkoCourt3D {
     this.updateBoardStateCache(state);
     this.boardRedraws++;
 
+    if (state.traditionalPreview) {
+      this.drawTraditionalChalkBoard(state.traditionalPreview, state.foulFlashTimer > 0.05);
+      return;
+    }
+
     const ctx = this.chalkCtx;
-    const W = this.chalkCanvas.width;
-    const H = this.chalkCanvas.height;
+    const W = 768;
+    const H = 1536;
+    const scale = this.chalkCanvas.width / W;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
     // Subtle venue-tinted chalk court border line
@@ -878,15 +1283,19 @@ export class SonkoCourt3D {
         ctx.lineWidth = isTarget || isNextHop ? 14 : 11;
         ctx.stroke();
 
-        // EWAAKA label
-        ctx.shadowColor = 'rgba(20, 9, 4, 0.72)';
-        ctx.shadowBlur = 6;
-        ctx.fillStyle = '#FFFDF8';
-        ctx.font = '800 38px "Plus Jakarta Sans", sans-serif';
+        // EWAAKA label (crisp contrast stroke instead of expensive shadowBlur)
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        ctx.strokeStyle = 'rgba(20, 9, 4, 0.74)';
+        ctx.lineJoin = 'round';
+        ctx.font = '800 38px "Plus Jakarta Sans", sans-serif';
+        ctx.lineWidth = 5;
+        ctx.strokeText('EWAAKA', cx, py + ph * 0.48);
+        ctx.fillStyle = '#FFFDF8';
         ctx.fillText('EWAAKA', cx, py + ph * 0.48);
         ctx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+        ctx.lineWidth = 4;
+        ctx.strokeText(String(sq.id), cx, py + ph * 0.74);
         ctx.fillText(String(sq.id), cx, py + ph * 0.74);
         ctx.restore();
         continue;
@@ -932,23 +1341,27 @@ export class SonkoCourt3D {
       ctx.lineWidth = strokeW;
       ctx.strokeRect(px + 4, py + 4, pw - 8, ph - 8);
 
-      // Numeral inside square with subtle dark edge contrast
+      // Numeral inside square with crisp dark stroke backing
       ctx.save();
-      ctx.shadowColor = 'rgba(20, 9, 4, 0.72)';
-      ctx.shadowBlur = 6;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(20, 9, 4, 0.74)';
+      ctx.lineJoin = 'round';
+      ctx.font = '800 58px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif';
+      ctx.lineWidth = 6;
+      ctx.strokeText(String(sq.id), px + pw * 0.5, py + ph * 0.52);
       ctx.fillStyle =
         owner !== undefined
           ? '#FAF3E8'
           : isTarget
             ? '#FEF08A'
             : '#FFFDF8';
-      ctx.font = '800 58px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillText(String(sq.id), px + pw * 0.5, py + ph * 0.52);
 
       if (owner !== undefined) {
         ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(owner === 0 ? 'HOME 1' : 'HOME 2', px + pw * 0.5, py + ph * 0.8);
         ctx.fillStyle = state.playerAccents[owner];
         ctx.fillText(owner === 0 ? 'HOME 1' : 'HOME 2', px + pw * 0.5, py + ph * 0.8);
       }
@@ -1088,7 +1501,7 @@ export class SonkoCourt3D {
       this.lastAppliedPadColorHex = this.courtPadBaseColorHex;
       this.wetnessMaterialWrites++;
       this.puddleMat.opacity = 0.65 + this.wetnessSmoothed * 0.3;
-      this.chalkMat.opacity = 0.98 - this.wetnessSmoothed * 0.14;
+      this.chalkMat.opacity = 0.78 - this.wetnessSmoothed * 0.14;
       if (this.courtPadMesh.visible) {
         this.courtPadMat.roughness = THREE.MathUtils.lerp(0.9, 0.4, this.wetnessSmoothed);
         _padBaseColor
@@ -1246,9 +1659,9 @@ export class SonkoCourt3D {
         this.lastStonePlace = this.activePlace;
         const sw = courtNormalizedToWorld(state.stoneNx, state.stoneNy);
         const gy = groundHeightAt(sw.x, sw.z);
-        this.stoneGroup.position.set(sw.x, gy + 0.015 + state.stoneZLift, sw.z);
+        this.stoneGroup.position.set(sw.x, gy + 0.042 + state.stoneZLift, sw.z);
         this.stoneGroup.rotation.y = state.stoneRot;
-        this.stoneShadowMesh.position.set(sw.x, gy + 0.01, sw.z);
+        this.stoneShadowMesh.position.set(sw.x, gy + 0.027, sw.z);
         const sScale = Math.max(0.45, 1 - state.stoneZLift * 0.4);
         this.stoneShadowMesh.scale.setScalar(sScale);
       }

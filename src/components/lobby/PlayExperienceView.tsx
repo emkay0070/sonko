@@ -38,6 +38,7 @@ import {
   WorldPlaceId,
 } from '../../game/progression';
 import { PeriodPreset } from '../../game/settings';
+import type { PlayableRulesetId } from '../../game/matchPreferences';
 import {
   ChallengeModifierId,
   ChallengeModifiers,
@@ -83,6 +84,8 @@ interface ExperienceItem {
 }
 
 interface PlayExperienceViewProps {
+  selectedRulesetId: PlayableRulesetId;
+  onSelectRulesetId: (id: PlayableRulesetId) => void;
   selectedExperienceId: PlayExperienceId;
   onSelectExperienceId: (id: PlayExperienceId) => void;
   onPreviewExperienceChange?: (id: PlayExperienceId | null) => void;
@@ -148,6 +151,8 @@ export function getExperienceIdForMode(mode: PlayMode): PlayExperienceId {
 }
 
 export function PlayExperienceView({
+  selectedRulesetId,
+  onSelectRulesetId,
   selectedExperienceId,
   onSelectExperienceId,
   onPreviewExperienceChange,
@@ -175,6 +180,7 @@ export function PlayExperienceView({
   onOpenTourModal,
   onOpenOnlineLobby,
 }: PlayExperienceViewProps) {
+  const isTraditional = selectedRulesetId === 'traditional_sonko_v1';
   const [subView, setSubView] = useState<PlaySubView>('EXPERIENCES');
   const [returnFromCourtyard, setReturnFromCourtyard] = useState<'EXPERIENCES' | 'PREP'>(
     'EXPERIENCES'
@@ -214,13 +220,16 @@ export function PlayExperienceView({
       {
         id: 'quick_match',
         title: 'Quick Match',
-        kicker: 'Featured Mode',
-        meta: '1v1 · VS Amina · Instant Rules',
-        description:
-          'Classic courtyard match against Amina with live crosswinds, bounce physics, and House claims.',
+        kicker: isTraditional ? 'Primary · Traditional' : 'Digital Format',
+        meta: isTraditional
+          ? '1v1 · VS Namukasa AI · 9-Class X-Court'
+          : '1v1 · VS Amina · Instant Rules',
+        description: isTraditional
+          ? 'Authentic Ugandan Traditional SONKO: throw Ekyana, hop P1–S2, READY eyes-closed walk, and backward house-building.'
+          : 'Digital competition hopscotch match against Amina with live crosswinds, bounce physics, and House claims.',
         image: heroActionImg,
         mode: 'VS_BOT',
-        launchLabel: 'Launch Quick Match',
+        launchLabel: isTraditional ? 'Play Traditional SONKO' : 'Launch Quick Match',
         supportsPrep: true,
       },
       {
@@ -229,7 +238,7 @@ export function PlayExperienceView({
         kicker: 'Regional Circuit',
         meta: `${venuesConquered}/4 Stamps · Next: ${nextTourVenue.shortName}`,
         description:
-          'Travel Kampala, Entebbe, Jinja, and Ndere to challenge regional rivals and earn Cowrie multipliers.',
+          'Play Kampala, Entebbe, Jinja, and Ndere courtyards with either Traditional 9-Class X-Court or Digital rules.',
         image: compoundBackdropImg,
         mode: 'VS_BOT',
         launchLabel: `Play ${nextTourVenue.shortName}`,
@@ -237,14 +246,15 @@ export function PlayExperienceView({
       },
       {
         id: 'solo_practice',
-        title: 'Solo Practice',
+        title: isTraditional ? 'Solo vs AI' : 'Solo Practice',
         kicker: 'Skill & Mastery',
-        meta: '1 Player · Score & Aim Chase',
-        description:
-          'Sharpen your Ejjinja river-stone throws, single-foot balance, and streak mastery at your own pace.',
+        meta: isTraditional ? '1P vs Namukasa · Full Rules' : '1 Player · Score & Aim Chase',
+        description: isTraditional
+          ? 'Practice every phase of Traditional SONKO from P1 through READY and house building against fair AI.'
+          : 'Sharpen your Ejjinja river-stone throws, single-foot balance, and streak mastery at your own pace.',
         image: stoneEmblemImg,
         mode: 'SOLO',
-        launchLabel: 'Start Solo Run',
+        launchLabel: isTraditional ? 'Start Practice' : 'Start Solo Run',
         supportsPrep: true,
       },
       {
@@ -252,8 +262,9 @@ export function PlayExperienceView({
         title: 'Local Multiplayer',
         kicker: 'Same Device',
         meta: '2 Players · Pass & Play',
-        description:
-          'Share one screen in traditional turn-by-turn Sonko across your chosen courtyard and square count.',
+        description: isTraditional
+          ? 'Share one screen for authentic 2-player Traditional SONKO with Kiiyambi requests and personal houses.'
+          : 'Share one screen in digital turn-by-turn Sonko across your chosen courtyard and square count.',
         image: courtyardPlayImg,
         mode: 'TWO_PLAYER',
         launchLabel: 'Start 2P Match',
@@ -261,26 +272,32 @@ export function PlayExperienceView({
       },
       {
         id: 'team_2v2',
-        title: '2v2 Teams',
+        title: isTraditional ? '3-Player Local' : '2v2 Teams',
         kicker: 'Squad Courtyard',
-        meta: '4 Players · Cranes vs Waves',
-        description:
-          'Join Kato against Amina & Mugisha in tactical team play where partners defend shared Houses.',
+        meta: isTraditional ? '3 Players · Kato, Namukasa & Auma' : '4 Players · Cranes vs Waves',
+        description: isTraditional
+          ? 'Local 3-player Traditional SONKO pass-and-play where every house is individually owned and protected.'
+          : 'Join Kato against Amina & Mugisha in tactical team play where partners defend shared Houses.',
         image: courtyardPlayImg,
         mode: 'TEAM_2V2',
-        launchLabel: 'Start 2v2 Teams',
+        launchLabel: isTraditional ? 'Start 3P Match' : 'Start 2v2 Teams',
         supportsPrep: true,
       },
       {
         id: 'online_1v1',
         title: 'Online 1v1',
-        kicker: 'Live Courtyard Duel',
-        meta: isOnline ? '1v1 · Room Codes Ready' : 'Offline · Reconnect Required',
-        description:
-          'Host a 4-character invite room or join public matchmaking with synced wind and loadouts.',
+        kicker: isTraditional ? 'Digital Format Only' : 'Live Courtyard Duel',
+        meta: isTraditional
+          ? 'Traditional Online Coming Soon · Digital Ready'
+          : isOnline
+            ? '1v1 · Room Codes Ready'
+            : 'Offline · Reconnect Required',
+        description: isTraditional
+          ? 'Online rooms currently support Digital 5/10-Square only. Switch to Digital format to host or join live rooms.'
+          : 'Host a 4-character invite room or join public matchmaking with synced wind and loadouts.',
         image: entebbeWorldImg,
         mode: 'ONLINE_1V1',
-        launchLabel: 'Open Online Lobby',
+        launchLabel: isTraditional ? 'Digital Online Only' : 'Open Online Lobby',
         supportsPrep: true,
       },
       {
@@ -295,7 +312,7 @@ export function PlayExperienceView({
         supportsPrep: false,
       },
     ],
-    [isOnline, nextTourVenue.shortName, venuesConquered]
+    [isOnline, isTraditional, nextTourVenue.shortName, venuesConquered]
   );
 
   const activeExpIndex = Math.max(
@@ -328,6 +345,9 @@ export function PlayExperienceView({
       return;
     }
     if (activeExp.id === 'online_1v1' || selectedMode === 'ONLINE_1V1') {
+      if (isTraditional) {
+        return;
+      }
       onOpenOnlineLobby();
       return;
     }
@@ -405,45 +425,60 @@ export function PlayExperienceView({
   const isSoloMatch = activeExp.id === 'solo_practice';
 
   const essentialMatchSummary = useMemo(() => {
-    const courtSq = getCourtSizeLabel(selectedCourtSize, 'squares');
+    const courtSq = isTraditional
+      ? '9-Class X-Court'
+      : getCourtSizeLabel(selectedCourtSize, 'squares');
     const diffLabel = getDifficultyLabel(selectedDifficulty);
-    const modSuffix = activeModCount > 0 ? ` · ${activeModCount} Mods` : '';
+    const modSuffix = !isTraditional && activeModCount > 0 ? ` · ${activeModCount} Mods` : '';
 
     switch (activeExp.id) {
       case 'uganda_tour':
-        return `Stop: ${nextTourVenue.shortName} · ${courtSq} · ${diffLabel} AI${modSuffix}`;
+        return `Stop: ${nextTourVenue.shortName} · ${courtSq}${isTraditional ? ' · Traditional' : ` · ${diffLabel} AI${modSuffix}`}`;
       case 'solo_practice':
-        return `1P Mastery · ${courtSq} · ${diffLabel} Physics${modSuffix}`;
+        return isTraditional
+          ? `1P vs Namukasa AI · ${courtSq} · Traditional Rules`
+          : `1P Mastery · ${courtSq} · ${diffLabel} Physics${modSuffix}`;
       case 'local_multi':
-        return `2P Pass & Play · ${courtSq} · Standard Rules`;
+        return isTraditional
+          ? `2P Pass & Play · ${courtSq} · Traditional Rules`
+          : `2P Pass & Play · ${courtSq} · Standard Rules`;
       case 'team_2v2':
-        return `Cranes vs Waves · ${courtSq} · ${diffLabel} AI${modSuffix}`;
+        return isTraditional
+          ? `3P Local Match · ${courtSq} · Traditional Rules`
+          : `Cranes vs Waves · ${courtSq} · ${diffLabel} AI${modSuffix}`;
       case 'online_1v1':
-        return `${isOnline ? 'Online Ready' : 'Offline'} · ${courtSq} · ${diffLabel} Rules${modSuffix}`;
+        return isTraditional
+          ? 'Traditional Online Unavailable · Switch to Digital Format'
+          : `${isOnline ? 'Online Ready' : 'Offline'} · ${courtSq} · ${diffLabel} Rules${modSuffix}`;
       case 'kisenda':
         return 'Upcoming Traditional Mode · Courtyard Season';
       case 'quick_match':
       default:
-        return `VS Amina · ${courtSq} · ${diffLabel} AI${modSuffix}`;
+        return isTraditional
+          ? `VS Namukasa AI · ${courtSq} · Traditional Rules`
+          : `VS Amina · ${courtSq} · ${diffLabel} AI${modSuffix}`;
     }
   }, [
     activeExp.id,
     activeModCount,
     isOnline,
+    isTraditional,
     nextTourVenue.shortName,
     selectedCourtSize,
     selectedDifficulty,
   ]);
 
   const prepRulesSummary = useMemo(() => {
+    if (isTraditional) return 'Traditional · 9-Class X-Court';
     if (isLocalPassAndPlay) return `${getCourtSizeLabel(selectedCourtSize, 'full')} · Pass & Play`;
     return `${getCourtSizeLabel(selectedCourtSize, 'full')} · ${getDifficultyLabel(selectedDifficulty)}`;
-  }, [isLocalPassAndPlay, selectedCourtSize, selectedDifficulty]);
+  }, [isLocalPassAndPlay, isTraditional, selectedCourtSize, selectedDifficulty]);
 
   const prepRulesSubline = useMemo(() => {
+    if (isTraditional) return 'Authentic Ugandan rules · Any courtyard';
     if (isLocalPassAndPlay) return 'Equal physics · 1.0x Standard';
     return activeModCount > 0 ? `${activeModCount} Modifiers Active` : 'Standard Rules';
-  }, [activeModCount, isLocalPassAndPlay]);
+  }, [activeModCount, isLocalPassAndPlay, isTraditional]);
 
   return (
     <div className="relative flex-1 flex flex-col justify-between overflow-hidden pointer-events-none">
@@ -521,14 +556,35 @@ export function PlayExperienceView({
             aria-label="Play Experiences"
             className="pointer-events-auto flex flex-col gap-2 [@media(max-height:540px)]:gap-1"
           >
-            {/* Concise Heading Row — Non-repetitive */}
-            <div className="px-4 sm:px-8 lg:px-12 flex items-end justify-between gap-4">
-              <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-3xl [@media(max-height:540px)]:text-lg text-[#F5ECDD] tracking-tight leading-tight text-shadow-world truncate">
-                Choose Your Match
-              </h2>
-              <span className="hidden sm:inline text-xs text-[#A7C29B] text-shadow-world truncate">
-                {activeExp.meta}
-              </span>
+            {/* Concise Heading Row + Independent Format Selector */}
+            <div className="px-4 sm:px-8 lg:px-12 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div className="flex flex-col gap-1 min-w-0">
+                <h2 className="font-display font-extrabold text-xl sm:text-2xl lg:text-3xl [@media(max-height:540px)]:text-lg text-[#F5ECDD] tracking-tight leading-tight text-shadow-world truncate">
+                  {isTraditional ? 'Traditional SONKO' : 'Digital Competition'}
+                </h2>
+                <span className="hidden sm:inline text-xs text-[#A7C29B] text-shadow-world truncate">
+                  {activeExp.meta}
+                </span>
+              </div>
+              <div className="w-full sm:w-auto sm:min-w-[330px]">
+                <SegmentedControl
+                  options={[
+                    { id: 'traditional_sonko_v1' as PlayableRulesetId, label: 'Traditional · 9-Class' },
+                    { id: 'digital_classic_10' as PlayableRulesetId, label: 'Digital · 10-Sq' },
+                    { id: 'digital_quick_5' as PlayableRulesetId, label: 'Digital · 5-Sq' },
+                  ]}
+                  value={selectedRulesetId}
+                  onChange={(nextId) => {
+                    onSelectRulesetId(nextId);
+                    if (nextId === 'digital_classic_10') onSelectCourtSize(10);
+                    if (nextId === 'digital_quick_5') onSelectCourtSize(5);
+                  }}
+                  ariaLabel="Court Topology and Ruleset"
+                  variant="action"
+                  size="sm"
+                  containerClassName="grid-cols-3"
+                />
+              </div>
             </div>
 
             {/* Horizontal Experience Deck */}
@@ -875,23 +931,28 @@ export function PlayExperienceView({
                     )}
                   </div>
 
-                  {/* Panel B: Court Layout & Active Courtyard */}
+                  {/* Panel B: Court Layout & Active Courtyard (Independent) */}
                   <div className="w-[82vw] sm:w-[300px] md:w-auto shrink-0 snap-center rounded-xl bg-white/[0.04] border border-[#F5ECDD]/10 p-3.5 [@media(max-height:540px)]:p-2.5 flex flex-col justify-between gap-2.5">
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wider text-[#EFB342] mb-2">
-                        {COURT_SIZE_SECTION_LABEL}
+                        Court &amp; Ruleset
                       </div>
                       <SegmentedControl
-                        options={([10, 5] as const).map((sz) => ({
-                          id: sz,
-                          label: getCourtSizeLabel(sz, 'full'),
-                        }))}
-                        value={selectedCourtSize}
-                        onChange={onSelectCourtSize}
+                        options={[
+                          { id: 'traditional_sonko_v1' as PlayableRulesetId, label: 'Trad 9-X' },
+                          { id: 'digital_classic_10' as PlayableRulesetId, label: 'Dig 10' },
+                          { id: 'digital_quick_5' as PlayableRulesetId, label: 'Dig 5' },
+                        ]}
+                        value={selectedRulesetId}
+                        onChange={(nextId) => {
+                          onSelectRulesetId(nextId);
+                          if (nextId === 'digital_classic_10') onSelectCourtSize(10);
+                          if (nextId === 'digital_quick_5') onSelectCourtSize(5);
+                        }}
                         ariaLabel={COURT_SIZE_SECTION_LABEL}
                         variant="action"
                         size="sm"
-                        containerClassName="grid-cols-2"
+                        containerClassName="grid-cols-3"
                       />
                     </div>
 
@@ -1253,8 +1314,13 @@ export function PlayExperienceView({
                 ) : (
                   <button
                     type="button"
+                    disabled={activeExp.id === 'online_1v1' && isTraditional}
                     onClick={handleLaunchActiveExperience}
-                    className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-4 sm:px-5 rounded-xl text-xs sm:text-sm whitespace-nowrap inline-flex items-center gap-2 ${UI_CONTROL.primaryPlay}`}
+                    className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-4 sm:px-5 rounded-xl text-xs sm:text-sm whitespace-nowrap inline-flex items-center gap-2 ${
+                      activeExp.id === 'online_1v1' && isTraditional
+                        ? 'bg-white/10 border border-white/20 text-[#F5ECDD]/55 cursor-not-allowed'
+                        : UI_CONTROL.primaryPlay
+                    }`}
                   >
                     <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                     <span>{activeExp.launchLabel}</span>
@@ -1301,8 +1367,13 @@ export function PlayExperienceView({
 
                 <button
                   type="button"
+                  disabled={activeExp.id === 'online_1v1' && isTraditional}
                   onClick={handleLaunchActiveExperience}
-                  className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-4 sm:px-6 rounded-xl text-xs sm:text-sm whitespace-nowrap inline-flex items-center gap-2 ${UI_CONTROL.primaryPlay}`}
+                  className={`min-h-[40px] [@media(max-height:540px)]:min-h-[34px] px-4 sm:px-6 rounded-xl text-xs sm:text-sm whitespace-nowrap inline-flex items-center gap-2 ${
+                    activeExp.id === 'online_1v1' && isTraditional
+                      ? 'bg-white/10 border border-white/20 text-[#F5ECDD]/55 cursor-not-allowed'
+                      : UI_CONTROL.primaryPlay
+                  }`}
                 >
                   <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                   <span>{activeExp.launchLabel}</span>

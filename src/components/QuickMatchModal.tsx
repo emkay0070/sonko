@@ -42,7 +42,11 @@ import {
   WorldCard,
 } from './ui';
 
+import type { PlayableRulesetId } from '../game/matchPreferences';
+
 interface QuickMatchModalProps {
+  selectedRulesetId: PlayableRulesetId;
+  onSelectRulesetId: (id: PlayableRulesetId) => void;
   selectedMode: PlayMode;
   onSelectMode: (mode: PlayMode) => void;
   selectedDifficulty: Difficulty;
@@ -74,6 +78,8 @@ const PERIOD_OPTIONS: Array<{ id: PeriodPreset; label: string }> = [
 ];
 
 export function QuickMatchModal({
+  selectedRulesetId,
+  onSelectRulesetId,
   selectedMode,
   onSelectMode,
   selectedDifficulty,
@@ -93,6 +99,7 @@ export function QuickMatchModal({
   onStartMatch,
   onClose,
 }: QuickMatchModalProps) {
+  const isTraditional = selectedRulesetId === 'traditional_sonko_v1';
   const activeMode: Exclude<PlayMode, 'ONLINE_1V1'> =
     selectedMode === 'ONLINE_1V1' ? 'VS_BOT' : selectedMode;
   const activeModCount = countActiveModifiers(selectedModifiers);
@@ -119,6 +126,41 @@ export function QuickMatchModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 sm:p-7 flex flex-col gap-6">
+          {/* Court Topology & Ruleset (independent of Courtyard) */}
+          <div>
+            <SectionHeader
+              title="Game Format &amp; Court"
+              rightSlot={
+                <span className="text-[11px] text-[#E5D3BE]/65">
+                  Works on any courtyard
+                </span>
+              }
+              className="mb-2.5"
+            />
+            <SegmentedControl
+              options={[
+                { id: 'traditional_sonko_v1' as PlayableRulesetId, label: 'Traditional · 9-Class X' },
+                { id: 'digital_classic_10' as PlayableRulesetId, label: 'Digital · 10 Squares' },
+                { id: 'digital_quick_5' as PlayableRulesetId, label: 'Digital · 5 Squares' },
+              ]}
+              value={selectedRulesetId}
+              onChange={(nextId) => {
+                onSelectRulesetId(nextId);
+                if (nextId === 'digital_classic_10') onSelectCourtSize(10);
+                if (nextId === 'digital_quick_5') onSelectCourtSize(5);
+              }}
+              ariaLabel="Game Format and Court"
+              variant="light"
+              containerClassName="grid-cols-1 sm:grid-cols-3 gap-1.5"
+              buttonClassName="px-3 text-xs font-semibold"
+            />
+            <p className="mt-1.5 text-[11px] text-[#E5D3BE]/75">
+              {isTraditional
+                ? 'Authentic Ugandan rules: P1–P7 & S1–S2 X-Court, CHANGE LEG, READY eyes-closed walk, backward house-building throw, Kiiyambi & withdrawal.'
+                : 'Fast digital hopscotch competition format preserved separately for national and international play.'}
+            </p>
+          </div>
+
           {/* Mode */}
           <div>
             <SectionHeader title="Match Mode" className="mb-3" />

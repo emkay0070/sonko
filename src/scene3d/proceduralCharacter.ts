@@ -19,8 +19,9 @@ export function createProceduralChildCharacter(
   slot: ChildStyle,
   isSoftwareGl: boolean,
   textures?: CompoundTextureLibrary,
-  overrides?: Partial<CharacterGeneratorOptions>
+  overrides?: Partial<CharacterGeneratorOptions>,
+  compactMobile = false
 ): THREE.Group {
-  const generator = new CharacterGenerator(textures, isSoftwareGl);
+  const generator = new CharacterGenerator(textures, isSoftwareGl, compactMobile);
   return generator.generateChildSlot(slot, overrides);
 }

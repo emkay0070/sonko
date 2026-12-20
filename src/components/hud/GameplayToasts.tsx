@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Lightbulb, MessageSquareQuote, X } from 'lucide-react';
+import { Lightbulb, MessageSquareQuote, X } from 'lucide-react';
 import { DialogToastMode, InstructionToastMode } from '../../game/settings';
 import { HudSnapshot } from '../../game/types';
 import { sonkoVoice } from '../../game/voiceEngine';
@@ -41,7 +41,6 @@ export function GameplayToasts({
 
   const idleShownTurnKeyRef = useRef<string>('');
   const lastPhaseKeyRef = useRef<string>('');
-  const lastFoulRef = useRef<string | null>(null);
   const instructionHideTimerRef = useRef<number | null>(null);
   const dialogHideTimerRef = useRef<number | null>(null);
 
@@ -63,30 +62,6 @@ export function GameplayToasts({
       setInstructionToast((prev) => (prev?.tone === 'hint' ? null : prev));
     }
   }, [hud.screen, hud.isCharging, arrivalPlaying]);
-
-  // Brief foul toast whenever a new foul occurs
-  useEffect(() => {
-    if (hud.screen !== 'PLAYING') {
-      lastFoulRef.current = null;
-      return;
-    }
-    if (hud.foulReason && hud.foulReason !== lastFoulRef.current) {
-      lastFoulRef.current = hud.foulReason;
-      if (instructionHideTimerRef.current) {
-        window.clearTimeout(instructionHideTimerRef.current);
-      }
-      setInstructionToast({
-        key: Date.now(),
-        text: hud.foulReason,
-        tone: 'foul',
-      });
-      instructionHideTimerRef.current = window.setTimeout(() => {
-        setInstructionToast((prev) => (prev?.tone === 'foul' ? null : prev));
-      }, 2800);
-    } else if (!hud.foulReason) {
-      lastFoulRef.current = null;
-    }
-  }, [hud.foulReason, hud.screen]);
 
   // Animated instruction toast: 'idle_30s' (once after ~30s without tossing/acting), 'always', or 'off'
   useEffect(() => {
@@ -258,17 +233,9 @@ export function GameplayToasts({
           className="pointer-events-none fixed inset-x-0 bottom-28 sm:bottom-24 [@media(max-height:520px)]:bottom-20 z-20 flex justify-center px-4"
         >
           <div
-            className={`animate-sonko-toast pointer-events-auto max-w-md ${UI_SURFACE.hudGlass} rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-2.5 border ${
-              instructionToast.tone === 'foul'
-                ? 'border-red-400/50 text-red-200'
-                : 'border-amber-400/40 text-[#FAF3E8]'
-            }`}
+            className={`animate-sonko-toast pointer-events-auto max-w-md ${UI_SURFACE.hudGlass} rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-2.5 border border-amber-400/40 text-[#FAF3E8]`}
           >
-            {instructionToast.tone === 'foul' ? (
-              <AlertTriangle className="w-4 h-4 text-red-300 shrink-0" aria-hidden="true" />
-            ) : (
-              <Lightbulb className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
-            )}
+            <Lightbulb className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
             <span className="text-xs sm:text-sm font-medium leading-snug">
               {instructionToast.text}
             </span>

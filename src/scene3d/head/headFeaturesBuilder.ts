@@ -1105,8 +1105,8 @@ export function buildLandmarkHairstyle(
     polarExtent = 0.62,
     coverNape = false
   ): THREE.Mesh => {
-    const latSegs = 28;
-    const lonSegs = 60;
+    const latSegs = 16;
+    const lonSegs = 32;
     const cols = lonSegs + 1;
     const rows = latSegs + 1;
     const positions = new Float32Array(rows * cols * 3);
@@ -1195,7 +1195,8 @@ export function buildLandmarkHairstyle(
     capGeo.computeVertexNormals();
     const capMesh = new THREE.Mesh(capGeo, mats.hairCapMat);
     capMesh.name = 'HairScalpCap';
-    capMesh.castShadow = !isSoftwareGl;
+    capMesh.castShadow = false;
+    capMesh.userData.__noCastShadow = true;
     capMesh.receiveShadow = true;
     return capMesh;
   };
@@ -1239,7 +1240,7 @@ export function buildLandmarkHairstyle(
   if (hairStyle === 'fade') {
     const coilGeo = build3DCoilClusterGeometry(H);
     const seeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
-    const N_FADE = 280;
+    const N_FADE = 200;
     for (let i = 0; i < N_FADE; i++) {
       const h1 = hash2(i * 5 + 1, 17);
       const h2 = hash2(i * 7 + 3, 31);
@@ -1263,7 +1264,7 @@ export function buildLandmarkHairstyle(
         normal: surf.normal.clone(),
         spin: h1 * Math.PI * 2,
         tilt: (h2 - 0.5) * 0.45,
-        scale: (0.42 + topHeightBias * 0.30) * (0.85 + h3 * 0.3),
+        scale: (0.46 + topHeightBias * 0.32) * (0.85 + h3 * 0.3),
         tone: h2,
       });
     }
@@ -1271,7 +1272,8 @@ export function buildLandmarkHairstyle(
     const buildCapMeshFromGeo = (capGeo: THREE.BufferGeometry): THREE.Mesh => {
       const m = new THREE.Mesh(capGeo, mats.hairCapMat);
       m.name = 'HairScalpCap';
-      m.castShadow = !isSoftwareGl;
+      m.castShadow = false;
+      m.userData.__noCastShadow = true;
       m.receiveShadow = true;
       return m;
     };
@@ -1284,7 +1286,7 @@ export function buildLandmarkHairstyle(
     const buildFadeLodContent = (group: THREE.Group, subsetSeeds: typeof seeds) => {
       group.add(buildCapMeshFromGeo(fadeCapGeo));
       const tris = populateInstancedCoilsIntoGroup(group, 'FadeCoils', coilGeo, subsetSeeds);
-      group.userData.hairTriangles = tris + 3360; // Include scalp cap approx tris
+      group.userData.hairTriangles = tris + 1024; // Include scalp cap approx tris
     };
 
     buildFadeLodContent(lod0Group, seedsLOD0);
@@ -1298,7 +1300,7 @@ export function buildLandmarkHairstyle(
     const coreSeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
     const flyawaySeeds: Array<{ pos: THREE.Vector3; normal: THREE.Vector3; spin: number; tilt: number; scale: number; tone: number }> = [];
 
-    const N_COILS = 760;
+    const N_COILS = 520;
     for (let i = 0; i < N_COILS; i++) {
       const h1 = hash2(i * 7 + 1, 13);
       const h2 = hash2(i * 11 + 3, 29);
@@ -1332,12 +1334,12 @@ export function buildLandmarkHairstyle(
         normal: surf.normal.clone(),
         spin: h1 * Math.PI * 2,
         tilt: (h2 - 0.5) * 0.95,
-        scale: (0.82 + h3 * 0.34) * (0.76 + hairlineSoft * 0.28),
+        scale: (0.88 + h3 * 0.36) * (0.76 + hairlineSoft * 0.28),
         tone: h2,
       });
     }
 
-    const N_WISP = 180;
+    const N_WISP = 125;
     for (let i = 0; i < N_WISP; i++) {
       const h1 = hash2(i * 13 + 7, 59);
       const h2 = hash2(i * 19 + 11, 71);
@@ -1366,7 +1368,7 @@ export function buildLandmarkHairstyle(
         normal: dirVec.clone(),
         spin: h1 * Math.PI * 2,
         tilt: (h2 - 0.5) * 0.9,
-        scale: 0.65 + h3 * 0.38,
+        scale: 0.68 + h3 * 0.38,
         tone: h3,
       });
     }
@@ -1376,7 +1378,8 @@ export function buildLandmarkHairstyle(
     const buildCapMeshFromGeo = (capGeo: THREE.BufferGeometry): THREE.Mesh => {
       const m = new THREE.Mesh(capGeo, mats.hairCapMat);
       m.name = 'HairScalpCap';
-      m.castShadow = !isSoftwareGl;
+      m.castShadow = false;
+      m.userData.__noCastShadow = true;
       m.receiveShadow = true;
       return m;
     };
@@ -1386,7 +1389,7 @@ export function buildLandmarkHairstyle(
       group.add(buildCapMeshFromGeo(afroOuterCapGeo));
       const tris1 = populateInstancedCoilsIntoGroup(group, 'Afro3DCoils', coilGeo, coreSubset);
       const tris2 = populateInstancedCoilsIntoGroup(group, 'AfroWispyFlyaways', wispyGeo, wispSubset);
-      group.userData.hairTriangles = tris1 + tris2 + 6720;
+      group.userData.hairTriangles = tris1 + tris2 + 2048;
     };
 
     buildAfroLodContent(lod0Group, coreSeeds, flyawaySeeds);
@@ -1418,7 +1421,7 @@ export function buildLandmarkHairstyle(
       const puffCenter = puffAnchor.point.clone().addScaledVector(puffAnchor.normal, 0.0185 * H);
       sideConfigs.push({ puffCenter, bandPos, normal: puffAnchor.normal.clone() });
 
-      const N_PUFF = 160;
+      const N_PUFF = 115;
       for (let i = 0; i < N_PUFF; i++) {
         const h1 = hash2(i * 7 + (side > 0 ? 3 : 19), 23);
         const h2 = hash2(i * 11 + 5, 41);
@@ -1434,7 +1437,7 @@ export function buildLandmarkHairstyle(
           normal: dirVec.clone(),
           spin: h1 * Math.PI * 2,
           tilt: (h2 - 0.5) * 0.7,
-          scale: 0.74 + h3 * 0.36,
+          scale: 0.80 + h3 * 0.38,
           tone: h2,
         });
         if (i % 3 === 0) {
@@ -1444,7 +1447,7 @@ export function buildLandmarkHairstyle(
             normal: dirVec.clone(),
             spin: h2 * Math.PI * 2,
             tilt: (h3 - 0.5) * 0.8,
-            scale: 0.65 + h1 * 0.4,
+            scale: 0.68 + h1 * 0.4,
             tone: h3,
           });
         }
@@ -1454,7 +1457,8 @@ export function buildLandmarkHairstyle(
     const buildPuffsForLod = (group: THREE.Group, stride: number) => {
       const capMesh = new THREE.Mesh(puffsCapGeo, mats.hairCapMat);
       capMesh.name = 'HairScalpCap';
-      capMesh.castShadow = !isSoftwareGl;
+      capMesh.castShadow = false;
+      capMesh.userData.__noCastShadow = true;
       capMesh.receiveShadow = true;
       group.add(capMesh);
 
@@ -1462,7 +1466,8 @@ export function buildLandmarkHairstyle(
         const puffCore = new THREE.Mesh(puffCoreGeo, mats.hairCapMat);
         puffCore.name = 'HairPuffCore';
         puffCore.position.copy(sc.puffCenter);
-        puffCore.castShadow = !isSoftwareGl;
+        puffCore.castShadow = false;
+        puffCore.userData.__noCastShadow = true;
         group.add(puffCore);
 
         const band = new THREE.Mesh(bandGeo, mats.trimMat);
@@ -1475,7 +1480,7 @@ export function buildLandmarkHairstyle(
       const puffWisps = stride === 1 ? basePuffWisps : basePuffWisps.filter((_, idx) => idx % stride === 0);
       const t1 = populateInstancedCoilsIntoGroup(group, 'PuffsCoils', coilGeo, puffSeeds);
       const t2 = populateInstancedCoilsIntoGroup(group, 'AfroWispyFlyaways', wispyGeo, puffWisps);
-      group.userData.hairTriangles = t1 + t2 + 3360;
+      group.userData.hairTriangles = t1 + t2 + 1024;
     };
 
     buildPuffsForLod(lod0Group, 1);
@@ -1523,11 +1528,12 @@ export function buildLandmarkHairstyle(
     const buildBraidsForLod = (group: THREE.Group, stepSize: number) => {
       const capMesh = new THREE.Mesh(braidsCapGeo, mats.hairCapMat);
       capMesh.name = 'HairScalpCap';
-      capMesh.castShadow = !isSoftwareGl;
+      capMesh.castShadow = false;
+      capMesh.userData.__noCastShadow = true;
       capMesh.receiveShadow = true;
       group.add(capMesh);
 
-      let braidTris = 3360;
+      let braidTris = 1024;
       for (let i = -10; i <= 10; i += stepSize) {
         const item = cachedBraids.get(i);
         if (!item) continue;

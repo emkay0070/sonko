@@ -1,0 +1,888 @@
+import {
+  buildKiiyambiZoneForHouse,
+  buildTraditionalNineClassTopology,
+  type CourtTopologySpec,
+  evaluateTraditionalBackwardClaim,
+  type KiiyambiZoneSpec,
+  type Point2D,
+  type TraditionalHouseMarkingSpec,
+} from '../architecture/courtTopology';
+import type { ActiveKiiyambiGrant, KiiyambiGrantDuration } from '../architecture/rulesetRegistry';
+import {
+  DEFAULT_MATCH_BLOCKER_CONFIG,
+  type KiiyambiRequestRecord,
+  type MatchActionOutcome,
+  type MatchBlockerConfig,
+  type MatchCompletionResult,
+  type MatchParticipantRecord,
+  type MatchRankingEntry,
+  type TraditionalMatchScenarioSetup,
+  type TraditionalMatchState,
+} from './matchTypes';
+import { createTraditionalOrdinaryMatch, getNextUnclaimedOrdinaryClass } from './traditionalSonkoEngine';
+import { createTraditionalReadyState } from './traditionalReadyEngine';
+import type { TraditionalOrdinaryState } from './types';
+import type { TraditionalReadyState } from './readyTypes';
+
+export const TOTAL_TRADITIONAL_CLASSES = 9;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function getFarExitAnchor(topology: CourtTopologySpec): Point2D {
+  return (
+    topology.anchorZones.find((z) => z.kind === 'far_exit_zone')?.center ?? {
+      x: 0.5,
+      y: 0.035,
+    }
+  );
+}
+
+export function getActiveMatchParticipant(state: TraditionalMatchState): MatchParticipantRecord {
+  return state.participants[state.activeParticipantIndex] ?? state.participants[0];
+}
+
+function syncKiiyambiZonesIntoOrdinary(
+  ordinary: TraditionalOrdinaryState,
+  topology: CourtTopologySpec
+): TraditionalOrdinaryState {
+  const active = ordinary.participants[ordinary.activeParticipantIndex] ?? ordinary.participants[0];
+  const grants = ordinary.grantsByParticipant[active.participantId] ?? [];
+  const zones: KiiyambiZoneSpec[] = [];
+  for (const g of grants) {
+    if (g.remainingTraversals <= 0) continue;
+    const z = buildKiiyambiZoneForHouse(topology, g.obstructingRegionId, g.side);
+    if (z) zones.push(z);
+  }
+  return { ...ordinary, activeKiiyambiZones: zones };
+}
+
+function buildOrdinaryForActive(
+  state: Pick<
+    TraditionalMatchState,
+    'topology' | 'participants' | 'activeParticipantIndex' | 'houses' | 'config' | 'turnNumber'
+  >,
+  preservedGrants?: Record<string, ActiveKiiyambiGrant[]>
+): TraditionalOrdinaryState {
+  const ordered = [
+    state.participants[state.activeParticipantIndex],
+    ...state.participants.filter((_, i) => i !== state.activeParticipantIndex),
+  ];
+
+  const ord = createTraditionalOrdinaryMatch({
+    scenarioId: 'clean_court',
+    players: ordered,
+    preconfiguredHouses: { ...state.houses },
+    blockerConfig: state.config.ordinaryBlockers,
+  });
+
+  const grantsByParticipant: Record<string, ActiveKiiyambiGrant[]> = {};
+  for (const p of state.participants) {
+    const existing = preservedGrants?.[p.participantId] ?? [];
+    grantsByParticipant[p.participantId] = existing
+      .filter((g) => g.remainingTraversals > 0)
+      .map((g) => ({ ...g }));
+  }
+
+  return syncKiiyambiZonesIntoOrdinary(
+    {
+      ...ord,
+      turnNumber: state.turnNumber,
+      grantsByParticipant,
+    },
+    state.topology
+  );
+}
+
+function buildReadyForActive(
+  state: Pick<
+    TraditionalMatchState,
+    'topology' | 'participants' | 'activeParticipantIndex' | 'houses' | 'config'
+  >
+): TraditionalReadyState {
+  const active = state.participants[state.activeParticipantIndex];
+  const ordered = [
+    active,
+    ...state.participants.filter((_, i) => i !== state.activeParticipantIndex),
+  ];
+
+  return createTraditionalReadyState({
+    scenarioId: 'ready_clean_court',
+    players: ordered,
+    preconfiguredHouses: { ...state.houses },
+    config: {
+      agreedChanceAllowance: state.config.agreedChanceAllowance,
+      chanceAccountingMode: state.config.chanceAccountingMode,
+      completionVariant: state.config.readyCompletionVariant,
+      ...(state.config.readyBlockers ?? {}),
+    },
+    initialChancesRemaining:
+      state.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL'
+        ? active.sharedChancesRemaining
+        : state.config.agreedChanceAllowance,
+    initialPhase: 'READY_PREP_AIM',
+    initialVisibilityMode: 'FULL_SIGHT',
+  });
+}
+
+function cloneMatchState(state: TraditionalMatchState): TraditionalMatchState {
+  return {
+    ...state,
+    config: { ...state.config },
+    participants: state.participants.map((p) => ({
+      ...p,
+      ownedHouseIds: [...p.ownedHouseIds],
+    })),
+    houses: { ...state.houses },
+    ordinary: {
+      ...state.ordinary,
+      houses: { ...state.houses },
+      participants: state.ordinary.participants.map((p) => ({
+        ...p,
+        ownedHouseIds: [...p.ownedHouseIds],
+        completedTargetsThisTurn: [...p.completedTargetsThisTurn],
+      })),
+      grantsByParticipant: Object.fromEntries(
+        Object.entries(state.ordinary.grantsByParticipant).map(([k, v]) => [
+          k,
+          v.map((g) => ({ ...g })),
+        ])
+      ),
+      activeKiiyambiZones: state.ordinary.activeKiiyambiZones.map((z) => ({
+        ...z,
+        center: { ...z.center },
+      })),
+    },
+    ready: state.ready ? { ...state.ready, houses: { ...state.houses } } : null,
+    houseBuilding: state.houseBuilding
+      ? {
+          ...state.houseBuilding,
+          lastThrowPoint: state.houseBuilding.lastThrowPoint
+            ? { ...state.houseBuilding.lastThrowPoint }
+            : null,
+        }
+      : null,
+    kiiyambiRequests: state.kiiyambiRequests.map((r) => ({ ...r })),
+    completion: state.completion
+      ? {
+          ...state.completion,
+          winnerIds: [...state.completion.winnerIds],
+          rankings: state.completion.rankings.map((r) => ({
+            ...r,
+            ownedHouseIds: [...r.ownedHouseIds],
+          })),
+        }
+      : null,
+  };
+}
+
+function deriveOwnedIds(
+  houses: Record<string, TraditionalHouseMarkingSpec>,
+  participantId: string
+): string[] {
+  return Object.entries(houses)
+    .filter(([, h]) => h.ownerId === participantId)
+    .map(([regId]) => regId);
+}
+
+/**
+ * Compute backward over-shoulder throw landing point from outside far end (y ~ 0.035)
+ * back into the court (y increases toward START y ~ 0.88).
+ */
+export function computeBackwardHouseThrowPoint(
+  topology: CourtTopologySpec,
+  throwAngleOffset: number,
+  throwPower: number
+): Point2D {
+  const far = getFarExitAnchor(topology);
+  const topBound = topology.boundsNorm?.top ?? 0.09;
+  const bottomBound = topology.boundsNorm?.bottom ?? 0.88;
+  const spanY = bottomBound - topBound;
+  const clampedPower = clamp(throwPower, 0.05, 1.25);
+  const y = topBound + clampedPower * spanY;
+  const x = far.x + throwAngleOffset * 0.36;
+  return { x, y };
+}
+
+/**
+ * Evaluate documented victory & ranking rules (Section 10):
+ * 1. Only 1 eligible player remaining -> LAST_PLAYER_STANDING immediately (regardless of houses).
+ * 2. All 9 houses built -> rank eligible players only by house count descending;
+ *    equal highest eligible totals constitute a draw (no default tiebreaker).
+ * 3. Withdrawn players are excluded from winning even if they hold the most houses.
+ */
+export function evaluateMatchCompletion(
+  state: TraditionalMatchState
+): MatchCompletionResult | null {
+  const eligible = state.participants.filter((p) => !p.withdrawn);
+  const totalHousesClaimed = Object.keys(state.houses).length;
+
+  const buildRankings = (winnerSet: Set<string>): MatchRankingEntry[] => {
+    const eligibleSorted = [...eligible].sort(
+      (a, b) => b.ownedHouseIds.length - a.ownedHouseIds.length
+    );
+    const rankedEligible: MatchRankingEntry[] = [];
+    let currentRank = 1;
+    for (let i = 0; i < eligibleSorted.length; i++) {
+      const p = eligibleSorted[i];
+      if (i > 0 && p.ownedHouseIds.length < eligibleSorted[i - 1].ownedHouseIds.length) {
+        currentRank = i + 1;
+      }
+      rankedEligible.push({
+        participantId: p.participantId,
+        displayName: p.displayName,
+        initial: p.initial,
+        color: p.color,
+        houseCount: p.ownedHouseIds.length,
+        ownedHouseIds: [...p.ownedHouseIds],
+        eligible: true,
+        withdrawn: false,
+        rank: currentRank,
+        isWinner: winnerSet.has(p.participantId),
+      });
+    }
+    const withdrawnEntries: MatchRankingEntry[] = state.participants
+      .filter((p) => p.withdrawn)
+      .sort((a, b) => b.ownedHouseIds.length - a.ownedHouseIds.length)
+      .map((p) => ({
+        participantId: p.participantId,
+        displayName: p.displayName,
+        initial: p.initial,
+        color: p.color,
+        houseCount: p.ownedHouseIds.length,
+        ownedHouseIds: [...p.ownedHouseIds],
+        eligible: false,
+        withdrawn: true,
+        rank: null,
+        isWinner: false,
+      }));
+    return [...rankedEligible, ...withdrawnEntries];
+  };
+
+  if (eligible.length === 1) {
+    const sole = eligible[0];
+    const winnerSet = new Set([sole.participantId]);
+    return {
+      reason: 'LAST_PLAYER_STANDING',
+      winnerIds: [sole.participantId],
+      isDraw: false,
+      totalHousesClaimed,
+      rankings: buildRankings(winnerSet),
+      summaryMessage: `${sole.displayName} wins as the last eligible player remaining!`,
+    };
+  }
+
+  if (totalHousesClaimed >= TOTAL_TRADITIONAL_CLASSES && eligible.length > 0) {
+    const maxHouses = Math.max(...eligible.map((p) => p.ownedHouseIds.length));
+    const topPlayers = eligible.filter((p) => p.ownedHouseIds.length === maxHouses);
+    const winnerIds = topPlayers.map((p) => p.participantId);
+    const isDraw = topPlayers.length > 1;
+    const names = topPlayers.map((p) => p.displayName).join(' & ');
+    return {
+      reason: isDraw ? 'ALL_NINE_CLAIMED_DRAW' : 'ALL_NINE_CLAIMED_WINNER',
+      winnerIds,
+      isDraw,
+      totalHousesClaimed,
+      rankings: buildRankings(new Set(winnerIds)),
+      summaryMessage: isDraw
+        ? `All 9 houses claimed — Draw between ${names} (${maxHouses} houses each).`
+        : `All 9 houses claimed — ${names} wins with ${maxHouses} eligible house(s)!`,
+    };
+  }
+
+  return null;
+}
+
+export function createTraditionalMatchState(
+  setup: TraditionalMatchScenarioSetup
+): TraditionalMatchState {
+  const topology = buildTraditionalNineClassTopology();
+  const config: MatchBlockerConfig = {
+    ...DEFAULT_MATCH_BLOCKER_CONFIG,
+    ...(setup.config ?? {}),
+  };
+  const houses: Record<string, TraditionalHouseMarkingSpec> = {
+    ...(setup.preconfiguredHouses ?? {}),
+  };
+
+  const participants: MatchParticipantRecord[] = setup.players.map((p) => {
+    const ownedHouseIds = deriveOwnedIds(houses, p.participantId);
+    return {
+      ...p,
+      stoneId: p.stoneId ?? 'river_pebble',
+      withdrawn: Boolean(p.withdrawn),
+      ownedHouseIds,
+      nextTurnStartStage: 'ORDINARY',
+      sharedChancesRemaining: config.agreedChanceAllowance,
+      houseBuildingChancesRemaining:
+        typeof setup.initialHouseChancesRemaining === 'number'
+          ? Math.max(0, Math.min(3, setup.initialHouseChancesRemaining))
+          : config.agreedChanceAllowance,
+      totalHousesClaimed: ownedHouseIds.length,
+      invalidBackwardThrows: 0,
+    };
+  });
+
+  let activeParticipantIndex = setup.initialActivePlayerId
+    ? participants.findIndex((p) => p.participantId === setup.initialActivePlayerId)
+    : participants.findIndex((p) => !p.withdrawn);
+  if (activeParticipantIndex < 0) activeParticipantIndex = 0;
+
+  const active = participants[activeParticipantIndex];
+  const initialStage = setup.initialStage ?? 'ORDINARY';
+
+  const base: TraditionalMatchState = {
+    scenarioId: setup.scenarioId,
+    topology,
+    config,
+    participants,
+    activeParticipantIndex,
+    turnNumber: 1,
+    stage: initialStage,
+    houses,
+    ordinary: {} as TraditionalOrdinaryState,
+    ready: null,
+    houseBuilding: null,
+    kiiyambiRequests: [],
+    nextKiiyambiRequestId: 1,
+    completion: null,
+    statusMessage: `${active.displayName}'s turn.`,
+  };
+
+  base.ordinary = buildOrdinaryForActive(base);
+  if (initialStage === 'READY') {
+    base.ready = buildReadyForActive(base);
+    base.statusMessage = `${active.displayName} is in READY phase.`;
+  } else if (initialStage === 'HOUSE_BUILDING') {
+    const chances =
+      config.chancePoolMode === 'SHARED_POOL_PROVISIONAL'
+        ? active.sharedChancesRemaining
+        : active.houseBuildingChancesRemaining;
+    base.houseBuilding = {
+      activeParticipantId: active.participantId,
+      throwAngleOffset: 0,
+      throwPower: 0.45,
+      stoneInHand: true,
+      lastThrowPoint: null,
+      lastVerdict: null,
+      lastRegionId: null,
+      chancesRemaining: chances,
+      statusMessage: `${active.displayName}: throw Ekyana backwards from far end into an unclaimed class.`,
+    };
+    base.statusMessage = base.houseBuilding.statusMessage;
+  } else {
+    const nextTarget = getNextUnclaimedOrdinaryClass(houses, null);
+    base.statusMessage = nextTarget
+      ? `${active.displayName}'s ordinary turn — target ${nextTarget}.`
+      : `${active.displayName} has no unclaimed ordinary classes left — ready for READY.`;
+  }
+
+  return base;
+}
+
+export function updateMatchBlockerConfig(
+  state: TraditionalMatchState,
+  patch: Partial<MatchBlockerConfig>
+): TraditionalMatchState {
+  const next = cloneMatchState(state);
+  next.config = { ...next.config, ...patch };
+  return next;
+}
+
+export function setBackwardThrowParams(
+  state: TraditionalMatchState,
+  params: { throwAngleOffset?: number; throwPower?: number }
+): TraditionalMatchState {
+  if (state.stage !== 'HOUSE_BUILDING' || !state.houseBuilding) return state;
+  const next = cloneMatchState(state);
+  if (typeof params.throwAngleOffset === 'number') {
+    next.houseBuilding!.throwAngleOffset = clamp(params.throwAngleOffset, -0.95, 0.95);
+  }
+  if (typeof params.throwPower === 'number') {
+    next.houseBuilding!.throwPower = clamp(params.throwPower, 0.05, 1.2);
+  }
+  return next;
+}
+
+/**
+ * Sync an updated Phase 09C ordinary state back into the match wrapper.
+ */
+export function syncOrdinaryIntoMatch(
+  state: TraditionalMatchState,
+  ordinary: TraditionalOrdinaryState
+): TraditionalMatchState {
+  const next = cloneMatchState(state);
+  next.ordinary = syncKiiyambiZonesIntoOrdinary(
+    { ...ordinary, houses: { ...next.houses } },
+    next.topology
+  );
+  if (ordinary.phase === 'READY_PENDING') {
+    next.statusMessage = `${getActiveMatchParticipant(next).displayName} cleared ordinary play — proceed to READY.`;
+  } else {
+    next.statusMessage = ordinary.statusMessage;
+  }
+  return next;
+}
+
+/**
+ * Sync an updated Phase 09D READY state back into the match wrapper.
+ */
+export function syncReadyIntoMatch(
+  state: TraditionalMatchState,
+  ready: TraditionalReadyState
+): TraditionalMatchState {
+  const next = cloneMatchState(state);
+  next.ready = { ...ready, houses: { ...next.houses } };
+  const active = next.participants[next.activeParticipantIndex];
+  const rActive = ready.participants[ready.activeParticipantIndex];
+  if (rActive && next.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL') {
+    active.sharedChancesRemaining = rActive.chancesRemaining;
+  }
+  if (ready.phase === 'HOUSE_BUILDING_PENDING') {
+    next.statusMessage = `${active.displayName} completed READY — proceed to backward house building!`;
+  } else {
+    next.statusMessage = ready.statusMessage;
+  }
+  return next;
+}
+
+export function transitionMatchToReady(state: TraditionalMatchState): MatchActionOutcome {
+  if (state.stage === 'MATCH_COMPLETE') {
+    return { state, legal: false, message: 'Match is already complete.' };
+  }
+  const next = cloneMatchState(state);
+  next.stage = 'READY';
+  next.houseBuilding = null;
+  next.ready = buildReadyForActive(next);
+  // Cancel any pending ordinary Kiiyambi requests since Kiiyambi is forbidden in READY
+  for (const req of next.kiiyambiRequests) {
+    if (req.status === 'PENDING') {
+      req.status = 'CANCELLED';
+      req.reason = 'Forbidden during READY';
+    }
+  }
+  next.statusMessage = `${getActiveMatchParticipant(next).displayName} entered READY phase (no Kiiyambi permitted).`;
+  return { state: next, legal: true, message: next.statusMessage };
+}
+
+export function transitionMatchToHouseBuilding(state: TraditionalMatchState): MatchActionOutcome {
+  if (state.stage === 'MATCH_COMPLETE') {
+    return { state, legal: false, message: 'Match is already complete.' };
+  }
+  const next = cloneMatchState(state);
+  const active = next.participants[next.activeParticipantIndex];
+  const chances =
+    next.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL'
+      ? active.sharedChancesRemaining
+      : next.config.agreedChanceAllowance;
+  active.houseBuildingChancesRemaining = chances;
+  next.stage = 'HOUSE_BUILDING';
+  next.ready = null;
+  next.houseBuilding = {
+    activeParticipantId: active.participantId,
+    throwAngleOffset: 0,
+    throwPower: 0.45,
+    stoneInHand: true,
+    lastThrowPoint: null,
+    lastVerdict: null,
+    lastRegionId: null,
+    chancesRemaining: chances,
+    statusMessage: `${active.displayName}: throw Ekyana backwards from outside the far end.`,
+  };
+  next.statusMessage = next.houseBuilding.statusMessage;
+  return { state: next, legal: true, message: next.statusMessage };
+}
+
+/**
+ * Rotate turn to next eligible (non-withdrawn) player.
+ * Clears 'turn'-duration Kiiyambi grants while preserving all persistent house ownership.
+ */
+export function rotateMatchTurn(state: TraditionalMatchState): TraditionalMatchState {
+  const next = cloneMatchState(state);
+  const completion = evaluateMatchCompletion(next);
+  if (completion) {
+    next.stage = 'MATCH_COMPLETE';
+    next.completion = completion;
+    next.houseBuilding = null;
+    next.ready = null;
+    next.statusMessage = completion.summaryMessage;
+    return next;
+  }
+
+  const leaving = next.participants[next.activeParticipantIndex];
+  const keptGrants: Record<string, ActiveKiiyambiGrant[]> = {};
+  for (const [pid, list] of Object.entries(next.ordinary.grantsByParticipant)) {
+    keptGrants[pid] =
+      pid === leaving.participantId
+        ? list.filter((g) => g.duration !== 'turn' && g.remainingTraversals > 0)
+        : list.filter((g) => g.remainingTraversals > 0);
+  }
+
+  // Find next non-withdrawn player
+  let nextIdx = next.activeParticipantIndex;
+  for (let offset = 1; offset <= next.participants.length; offset++) {
+    const candidate = (next.activeParticipantIndex + offset) % next.participants.length;
+    if (!next.participants[candidate].withdrawn) {
+      nextIdx = candidate;
+      break;
+    }
+  }
+
+  next.activeParticipantIndex = nextIdx;
+  next.turnNumber += 1;
+  const incoming = next.participants[nextIdx];
+  incoming.sharedChancesRemaining = next.config.agreedChanceAllowance;
+  incoming.houseBuildingChancesRemaining = next.config.agreedChanceAllowance;
+
+  // Cancel stale pending Kiiyambi requests from previous turn
+  for (const req of next.kiiyambiRequests) {
+    if (req.status === 'PENDING') {
+      req.status = 'CANCELLED';
+      req.reason = 'Turn rotated';
+    }
+  }
+
+  next.ordinary = buildOrdinaryForActive(next, keptGrants);
+  if (incoming.nextTurnStartStage === 'READY') {
+    next.stage = 'READY';
+    next.ready = buildReadyForActive(next);
+    next.houseBuilding = null;
+    next.statusMessage = `Turn #${next.turnNumber}: ${incoming.displayName} resumes at READY (provisional house-exhaustion rule).`;
+  } else {
+    next.stage = 'ORDINARY';
+    next.ready = null;
+    next.houseBuilding = null;
+    const target = getNextUnclaimedOrdinaryClass(next.houses, null);
+    next.statusMessage = `Turn #${next.turnNumber}: ${incoming.displayName}'s ordinary turn (target: ${target ?? 'none'}).`;
+  }
+
+  return next;
+}
+
+/**
+ * Backward over-the-shoulder throw from outside the far end to build a house (Section 6).
+ * - Valid landing in an unclaimed class builds a house with personal marking and ENDS the turn.
+ * - Line, outside, or already-owned landing (including own house) is OFF:
+ *   consumes a chance and retries backward throw from far end while chances remain.
+ * - On chance exhaustion, sets nextTurnStartStage per isolated provisional config and rotates turn.
+ */
+export function resolveBackwardHouseThrow(
+  state: TraditionalMatchState,
+  explicitLandingPoint?: Point2D
+): MatchActionOutcome {
+  if (state.stage !== 'HOUSE_BUILDING' || !state.houseBuilding) {
+    return {
+      state,
+      legal: false,
+      message: 'Backward house-building throw is only available during HOUSE_BUILDING.',
+    };
+  }
+
+  const landingPoint =
+    explicitLandingPoint ??
+    computeBackwardHouseThrowPoint(
+      state.topology,
+      state.houseBuilding.throwAngleOffset,
+      state.houseBuilding.throwPower
+    );
+
+  const ownedIds = Object.keys(state.houses);
+  const claimEval = evaluateTraditionalBackwardClaim(
+    state.topology,
+    landingPoint,
+    ownedIds,
+    { stoneRadiusNorm: 0.011 }
+  );
+
+  const next = cloneMatchState(state);
+  const active = next.participants[next.activeParticipantIndex];
+  const hb = next.houseBuilding!;
+  hb.lastThrowPoint = landingPoint;
+  hb.lastVerdict = claimEval.verdict;
+  hb.lastRegionId = claimEval.regionId;
+  hb.stoneInHand = false;
+
+  if (claimEval.verdict === 'CLAIMABLE' && claimEval.regionId) {
+    const regionId = claimEval.regionId;
+    next.houses[regionId] = {
+      ownerId: active.participantId,
+      ownerLabel: active.displayName,
+      initial: active.initial,
+      symbol: active.symbol,
+      stencil: active.stencil,
+      color: active.color,
+      accentColor: active.accentColor,
+      isProtectedLoserHouse: false,
+    };
+    active.ownedHouseIds = deriveOwnedIds(next.houses, active.participantId);
+    active.totalHousesClaimed = active.ownedHouseIds.length;
+    active.nextTurnStartStage = 'ORDINARY';
+
+    const completion = evaluateMatchCompletion(next);
+    if (completion) {
+      next.stage = 'MATCH_COMPLETE';
+      next.completion = completion;
+      next.houseBuilding = null;
+      next.statusMessage = `${active.displayName} claimed ${regionId}! ${completion.summaryMessage}`;
+      return {
+        state: next,
+        legal: true,
+        claimedRegionId: regionId,
+        turnRotated: false,
+        matchCompleted: true,
+        message: next.statusMessage,
+      };
+    }
+
+    const rotated = rotateMatchTurn(next);
+    rotated.statusMessage = `${active.displayName} built house ${regionId}! Turn passes to ${getActiveMatchParticipant(rotated).displayName}.`;
+    return {
+      state: rotated,
+      legal: true,
+      claimedRegionId: regionId,
+      turnRotated: true,
+      matchCompleted: false,
+      message: rotated.statusMessage,
+    };
+  }
+
+  // Invalid backward throw -> OFF! Consume chance
+  active.invalidBackwardThrows += 1;
+  const remaining = Math.max(0, hb.chancesRemaining - 1);
+  hb.chancesRemaining = remaining;
+  active.houseBuildingChancesRemaining = remaining;
+  if (next.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL') {
+    active.sharedChancesRemaining = remaining;
+  }
+
+  const foulReason =
+    claimEval.verdict === 'LINE_FOUL'
+      ? 'touched a chalk line'
+      : claimEval.verdict === 'ALREADY_OWNED_FOUL'
+        ? `landed in already-owned house ${claimEval.regionId} (${next.houses[claimEval.regionId!]?.ownerLabel})`
+        : claimEval.verdict === 'UNCLAIMABLE_FOUL'
+          ? 'landed in an unclaimable region'
+          : 'landed outside the court';
+
+  if (remaining > 0) {
+    hb.stoneInHand = true;
+    hb.statusMessage = `OFF! Backward throw ${foulReason}. ${remaining} chance(s) left — retry from the far end (do not repeat READY).`;
+    next.statusMessage = hb.statusMessage;
+    return {
+      state: next,
+      legal: false,
+      claimedRegionId: null,
+      turnRotated: false,
+      message: hb.statusMessage,
+    };
+  }
+
+  // Chances exhausted — apply isolated provisional exhaustion rule (Section 6 & 13 item 1)
+  active.nextTurnStartStage =
+    next.config.houseExhaustionNextTurn === 'ORDINARY_P1_ALTERNATIVE' ? 'ORDINARY' : 'READY';
+  const rotated = rotateMatchTurn(next);
+  rotated.statusMessage = `OFF! Backward throw ${foulReason} — no chances left. ${active.displayName} will start next turn in ${active.nextTurnStartStage === 'READY' ? 'READY' : 'Ordinary play'}. Turn passes to ${getActiveMatchParticipant(rotated).displayName}.`;
+  return {
+    state: rotated,
+    legal: false,
+    claimedRegionId: null,
+    turnRotated: true,
+    message: rotated.statusMessage,
+  };
+}
+
+/**
+ * Voluntary Kiiyambi request during ordinary play (Section 8).
+ * Strictly forbidden in READY, against unclaimed/own houses, or against withdrawn owners.
+ */
+export function requestKiiyambi(
+  state: TraditionalMatchState,
+  obstructingRegionId: string,
+  side: 'left' | 'right',
+  duration: KiiyambiGrantDuration = state.config.defaultKiiyambiDuration
+): MatchActionOutcome {
+  if (state.stage !== 'ORDINARY') {
+    return {
+      state,
+      legal: false,
+      message:
+        state.stage === 'READY'
+          ? 'Kiiyambi assistance is strictly forbidden during READY.'
+          : 'Kiiyambi can only be requested during ordinary traversal.',
+    };
+  }
+
+  const requester = getActiveMatchParticipant(state);
+  const house = state.houses[obstructingRegionId];
+  if (!house) {
+    return { state, legal: false, message: `${obstructingRegionId} is not a conquered house.` };
+  }
+  if (house.ownerId === requester.participantId) {
+    return { state, legal: false, message: `You own ${obstructingRegionId}; no Kiiyambi needed.` };
+  }
+  const owner = state.participants.find((p) => p.participantId === house.ownerId);
+  if (!owner || owner.withdrawn || house.isProtectedLoserHouse) {
+    return {
+      state,
+      legal: false,
+      message: `Withdrawn player's protected house (${obstructingRegionId}) cannot grant Kiiyambi.`,
+    };
+  }
+
+  const next = cloneMatchState(state);
+  const req: KiiyambiRequestRecord = {
+    id: `kii_req_${next.nextKiiyambiRequestId++}`,
+    requesterParticipantId: requester.participantId,
+    ownerParticipantId: owner.participantId,
+    obstructingRegionId,
+    side,
+    duration,
+    status: 'PENDING',
+  };
+  next.kiiyambiRequests.push(req);
+  next.statusMessage = `${requester.displayName} requested Kiiyambi (${side}, ${duration}) beside ${owner.displayName}'s house ${obstructingRegionId}.`;
+  return { state: next, legal: true, message: next.statusMessage };
+}
+
+/**
+ * House owner responds to a pending Kiiyambi request (accept or refuse).
+ */
+export function respondToKiiyambiRequest(
+  state: TraditionalMatchState,
+  requestId: string,
+  accept: boolean
+): MatchActionOutcome {
+  const next = cloneMatchState(state);
+  const req = next.kiiyambiRequests.find((r) => r.id === requestId);
+  if (!req || req.status !== 'PENDING') {
+    return { state, legal: false, message: 'No matching pending Kiiyambi request found.' };
+  }
+  if (next.stage !== 'ORDINARY') {
+    req.status = 'CANCELLED';
+    req.reason = 'No longer in ordinary traversal';
+    return { state: next, legal: false, message: 'Kiiyambi cannot be granted outside ordinary play.' };
+  }
+
+  const owner = next.participants.find((p) => p.participantId === req.ownerParticipantId);
+  if (!owner || owner.withdrawn) {
+    req.status = 'CANCELLED';
+    req.reason = 'Owner has withdrawn';
+    return { state: next, legal: false, message: 'Withdrawn players cannot grant Kiiyambi.' };
+  }
+
+  if (!accept) {
+    req.status = 'REFUSED';
+    req.reason = 'Owner declined voluntary assistance';
+    next.statusMessage = `${owner.displayName} refused Kiiyambi beside ${req.obstructingRegionId}. Requester must hop the legal route or may withdraw.`;
+    return { state: next, legal: true, message: next.statusMessage };
+  }
+
+  req.status = 'ACCEPTED';
+  const existing = next.ordinary.grantsByParticipant[req.requesterParticipantId] ?? [];
+  const grant: ActiveKiiyambiGrant = {
+    grantorParticipantId: owner.participantId,
+    obstructingRegionId: req.obstructingRegionId,
+    side: req.side,
+    duration: req.duration,
+    remainingTraversals: 1,
+  };
+  const nextList = next.config.allowMultipleSimultaneousKiiyambi
+    ? [
+        ...existing.filter((g) => g.obstructingRegionId !== req.obstructingRegionId),
+        grant,
+      ]
+    : [grant];
+  next.ordinary.grantsByParticipant[req.requesterParticipantId] = nextList;
+  next.ordinary = syncKiiyambiZonesIntoOrdinary(next.ordinary, next.topology);
+  next.statusMessage = `${owner.displayName} GRANTED Kiiyambi (${req.side}, ${req.duration}) beside ${req.obstructingRegionId} (single-foot landing outside boundary only).`;
+  return { state: next, legal: true, message: next.statusMessage };
+}
+
+/**
+ * Permanent voluntary withdrawal (Section 10):
+ * - Disqualifies player from winning regardless of house count
+ * - Protects all of their houses as loser-marked forbidden landing zones
+ * - Cancels pending Kiiyambi grants/requests from/to them
+ * - Awards immediate LAST_PLAYER_STANDING victory if only 1 eligible player remains
+ */
+export function withdrawParticipant(
+  state: TraditionalMatchState,
+  participantId: string
+): MatchActionOutcome {
+  if (state.stage === 'MATCH_COMPLETE') {
+    return { state, legal: false, message: 'Match is already complete.' };
+  }
+  const next = cloneMatchState(state);
+  const targetIdx = next.participants.findIndex((p) => p.participantId === participantId);
+  if (targetIdx < 0) {
+    return { state, legal: false, message: 'Participant not found.' };
+  }
+  const player = next.participants[targetIdx];
+  if (player.withdrawn) {
+    return { state, legal: false, message: `${player.displayName} has already withdrawn.` };
+  }
+
+  player.withdrawn = true;
+
+  // Mark all conquered houses as protected loser houses
+  for (const [regId, house] of Object.entries(next.houses)) {
+    if (house.ownerId === participantId) {
+      next.houses[regId] = {
+        ...house,
+        ownerLabel: `${player.displayName} (Withdrawn)`,
+        isProtectedLoserHouse: true,
+      };
+    }
+  }
+
+  // Cancel any pending Kiiyambi requests involving withdrawn player & strip grants granted by them
+  for (const req of next.kiiyambiRequests) {
+    if (
+      req.status === 'PENDING' &&
+      (req.ownerParticipantId === participantId || req.requesterParticipantId === participantId)
+    ) {
+      req.status = 'CANCELLED';
+      req.reason = 'Participant withdrew permanently';
+    }
+  }
+  for (const pid of Object.keys(next.ordinary.grantsByParticipant)) {
+    next.ordinary.grantsByParticipant[pid] = next.ordinary.grantsByParticipant[pid].filter(
+      (g) => g.grantorParticipantId !== participantId
+    );
+  }
+  next.ordinary.houses = { ...next.houses };
+  next.ordinary.participants = next.ordinary.participants.map((op) =>
+    op.participantId === participantId ? { ...op, withdrawn: true } : op
+  );
+  next.ordinary = syncKiiyambiZonesIntoOrdinary(next.ordinary, next.topology);
+
+  const completion = evaluateMatchCompletion(next);
+  if (completion) {
+    next.stage = 'MATCH_COMPLETE';
+    next.completion = completion;
+    next.houseBuilding = null;
+    next.ready = null;
+    next.statusMessage = `${player.displayName} withdrew. ${completion.summaryMessage}`;
+    return {
+      state: next,
+      legal: true,
+      matchCompleted: true,
+      message: next.statusMessage,
+    };
+  }
+
+  if (targetIdx === next.activeParticipantIndex) {
+    const rotated = rotateMatchTurn(next);
+    rotated.statusMessage = `${player.displayName} withdrew permanently (houses protected). Turn passes to ${getActiveMatchParticipant(rotated).displayName}.`;
+    return {
+      state: rotated,
+      legal: true,
+      turnRotated: true,
+      message: rotated.statusMessage,
+    };
+  }
+
+  next.statusMessage = `${player.displayName} withdrew permanently. Their ${player.ownedHouseIds.length} house(s) remain protected and forbidden.`;
+  return { state: next, legal: true, message: next.statusMessage };
+}

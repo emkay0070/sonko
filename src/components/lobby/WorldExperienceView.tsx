@@ -10,6 +10,7 @@ import {
   Compass,
   Eye,
   Footprints,
+  Grid,
   MapPin,
   Play,
   Sliders,
@@ -19,6 +20,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import type { TraditionalCourtPreviewMode } from '../../game/architecture/traditionalPreviewPreset';
 import { Link } from '../../router';
 import {
   getPlaceSpec,
@@ -77,6 +79,9 @@ interface WorldExperienceViewProps {
   muted: boolean;
   onToggleMute: () => void;
   progression: ProgressionData;
+  traditionalPreviewMode: TraditionalCourtPreviewMode;
+  onTraditionalPreviewModeChange: (mode: TraditionalCourtPreviewMode) => void;
+  onOpenTraditionalSandbox?: () => void;
   onOpenAdvancedTools: () => void;
   onExploreWorld: () => void;
   onPlayHere: () => void;
@@ -231,6 +236,9 @@ export function WorldExperienceView({
   muted,
   onToggleMute,
   progression,
+  traditionalPreviewMode,
+  onTraditionalPreviewModeChange,
+  onOpenTraditionalSandbox,
   onOpenAdvancedTools,
   onExploreWorld,
   onPlayHere,
@@ -522,6 +530,75 @@ export function WorldExperienceView({
                 </div>
               )}
 
+              {/* Isolated Traditional 9-Class X-Court Preview Tray (Village Compound Only) */}
+              {selectedPlace === 'kampala_compound' && traditionalPreviewMode !== 'off' && (
+                <div
+                  role="region"
+                  aria-label="Traditional SONKO X-Court Isolated Preview"
+                  className="rounded-xl bg-[#121D18]/94 border border-[#EFB342]/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xl"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EFB342]">
+                      <Grid className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Traditional 9-Class X-Court Preview</span>
+                    </span>
+                    <span className="text-[11px] text-[#F5ECDD]/78">
+                      P1–P7 &amp; S1–S2 · Polygon X · Foundation Only (Non-Launchable)
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={traditionalPreviewMode === 'clean'}
+                      onClick={() => onTraditionalPreviewModeChange('clean')}
+                      className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${UI_CONTROL.focusRing} ${
+                        traditionalPreviewMode === 'clean'
+                          ? 'bg-[#EFB342] border-[#EFB342] text-[#18251F]'
+                          : 'bg-black/30 border-[#F5ECDD]/16 text-[#F5ECDD]/85 hover:text-[#F5ECDD]'
+                      }`}
+                    >
+                      Clean Chalk Court
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={traditionalPreviewMode === 'sample_features'}
+                      onClick={() => onTraditionalPreviewModeChange('sample_features')}
+                      className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${UI_CONTROL.focusRing} ${
+                        traditionalPreviewMode === 'sample_features'
+                          ? 'bg-[#EFB342] border-[#EFB342] text-[#18251F]'
+                          : 'bg-black/30 border-[#F5ECDD]/16 text-[#F5ECDD]/85 hover:text-[#F5ECDD]'
+                      }`}
+                    >
+                      Houses &amp; Kiiyambi Sample
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectCamera('overhead')}
+                      className={`min-h-[30px] px-2.5 py-1 rounded-lg border border-[#F5ECDD]/16 bg-black/30 text-[11px] font-semibold text-[#F5ECDD]/88 hover:text-[#F5ECDD] cursor-pointer transition-colors ${UI_CONTROL.focusRing}`}
+                    >
+                      Overhead View
+                    </button>
+                    {onOpenTraditionalSandbox && (
+                      <button
+                        type="button"
+                        onClick={onOpenTraditionalSandbox}
+                        className={`min-h-[30px] px-2.5 py-1 rounded-lg border border-emerald-400/50 bg-emerald-500/20 hover:bg-emerald-500/30 text-[11px] font-bold text-emerald-100 cursor-pointer transition-colors ${UI_CONTROL.focusRing}`}
+                      >
+                        Test Ordinary Play (Dev)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onTraditionalPreviewModeChange('off')}
+                      className={`min-h-[30px] px-2.5 py-1 rounded-lg border border-[#F5ECDD]/16 bg-white/[0.06] text-[11px] font-semibold text-[#F5ECDD]/85 hover:text-[#F5ECDD] cursor-pointer transition-colors ${UI_CONTROL.focusRing}`}
+                    >
+                      Exit Preview
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Primary slim scenic strip: Camera Vistas + Quick Toggles */}
               <div className="rounded-2xl bg-[#121D18]/88 border border-[#F5ECDD]/14 px-3 py-2 [@media(max-height:540px)]:py-1.5 flex items-center justify-between gap-2 shadow-xl">
                 <div
@@ -556,6 +633,30 @@ export function WorldExperienceView({
 
                 {/* Compact secondary toggles */}
                 <div className="flex items-center gap-1.5 shrink-0 border-l border-[#F5ECDD]/12 pl-2">
+                  {selectedPlace === 'kampala_compound' && (
+                    <button
+                      type="button"
+                      aria-pressed={traditionalPreviewMode !== 'off'}
+                      onClick={() => {
+                        if (traditionalPreviewMode === 'off') {
+                          onTraditionalPreviewModeChange('clean');
+                          onSelectCamera('courtyard');
+                        } else {
+                          onTraditionalPreviewModeChange('off');
+                        }
+                      }}
+                      title="Inspect Traditional 9-Class X-Court geometry on Village Compound"
+                      className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${UI_CONTROL.focusRing} ${
+                        traditionalPreviewMode !== 'off'
+                          ? 'bg-[#EFB342] border-[#EFB342] text-[#18251F]'
+                          : 'bg-white/[0.05] border-[#F5ECDD]/14 text-[#F5ECDD]/88 hover:bg-white/[0.1]'
+                      }`}
+                    >
+                      <Grid className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="hidden md:inline">Traditional X-Court</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     aria-expanded={exploreTray === 'places'}

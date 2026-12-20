@@ -90,6 +90,7 @@ export interface CharacterGeneratorOptions {
   facialDna?: Partial<FacialDNA> | string | number;
   wireframe?: boolean;
   isSoftwareGl?: boolean;
+  compactMobile?: boolean;
   textures?: CompoundTextureLibrary;
 }
 
@@ -222,13 +223,14 @@ function applySafeSkinnedCulling(mesh: THREE.SkinnedMesh, H: number): void {
  */
 function createUnifiedWholeBodySkinTexture(
   spec: CharacterVisualSpec,
-  anisotropy: number
+  anisotropy: number,
+  compactMobile = false
 ): THREE.CanvasTexture {
-  const key = `${spec.skinHex}|${anisotropy}`;
+  const size = compactMobile ? 256 : 512;
+  const key = `${spec.skinHex}|${anisotropy}|${size}`;
   const cached = bodySkinTexCache.get(key);
   if (cached) return cached;
 
-  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -274,24 +276,23 @@ function createUnifiedWholeBodySkinTexture(
   markAsSharedResource(tex);
   if (bodySkinTexCache.size > 24) bodySkinTexCache.clear();
   bodySkinTexCache.set(key, tex);
-  markAsSharedResource(tex);
-  if (outfitFabricTexCache.size > 24) outfitFabricTexCache.clear();
-  outfitFabricTexCache.set(key, tex);
   return tex;
 }
 
 /**
- * Generates high-resolution 512x512 anatomical Sclera + Iris Albedo AND matching Iris Stroma Normal Map.
+ * Generates anatomical Sclera + Iris Albedo AND matching Iris Stroma Normal Map.
  */
 function createRealIrisAndScleraMaps(
   irisHex: string,
-  anisotropy: number
+  anisotropy: number,
+  compactMobile = false
 ): { albedo: THREE.CanvasTexture; normalMap: THREE.DataTexture } {
-  const key = `${irisHex}|${anisotropy}`;
+  const size = compactMobile ? 256 : 512;
+  const key = `${irisHex}|${anisotropy}|${size}`;
   const cached = irisScleraTexCache.get(key);
   if (cached) return cached;
 
-  const size = 512;
+  const scaleF = size / 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -339,8 +340,8 @@ function createRealIrisAndScleraMaps(
   // 2. Multi-layered Iris Stroma + Limbal Ring + Collarette + Pupil
   const irisCol = new THREE.Color(irisHex);
   const isCoolIris = irisCol.b > irisCol.r * 1.08;
-  const irisR = 132;
-  const pupilR = 48;
+  const irisR = 132 * scaleF;
+  const pupilR = 48 * scaleF;
   const irisGrad = ctx.createRadialGradient(c, c, pupilR * 0.75, c, c, irisR);
   irisGrad.addColorStop(0, '#050404');
   irisGrad.addColorStop(0.39, isCoolIris ? '#0E1620' : '#120704');
@@ -370,9 +371,9 @@ function createRealIrisAndScleraMaps(
           ? 'rgba(168, 92, 36, 0.28)'
           : 'rgba(28, 12, 6, 0.34)';
     ctx.strokeStyle = warm;
-    ctx.lineWidth = 1.3 + hash2(i, 23) * 1.3;
-    const r0 = pupilR + 4 + hash2(i, 37) * 6;
-    const r1 = irisR - 8 - hash2(i, 43) * 8;
+    ctx.lineWidth = (1.3 + hash2(i, 23) * 1.3) * scaleF;
+    const r0 = pupilR + (4 + hash2(i, 37) * 6) * scaleF;
+    const r1 = irisR - (8 + hash2(i, 43) * 8) * scaleF;
     ctx.beginPath();
     ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
     ctx.quadraticCurveTo(
@@ -385,11 +386,11 @@ function createRealIrisAndScleraMaps(
   }
 
   ctx.strokeStyle = isCoolIris ? 'rgba(168, 196, 218, 0.34)' : 'rgba(226, 152, 78, 0.38)';
-  ctx.lineWidth = 2.0;
+  ctx.lineWidth = Math.max(1, 2.0 * scaleF);
   ctx.beginPath();
   for (let k = 0; k <= 64; k++) {
     const a = (k / 64) * Math.PI * 2;
-    const rr = 80 + Math.sin(a * 14) * 3.5 + (hash2(k, 61) - 0.5) * 3;
+    const rr = (80 + Math.sin(a * 14) * 3.5 + (hash2(k, 61) - 0.5) * 3) * scaleF;
     const px = c + Math.cos(a) * rr;
     const py = c + Math.sin(a) * rr;
     if (k === 0) ctx.moveTo(px, py);
@@ -419,9 +420,10 @@ function createRealIrisAndScleraMaps(
       const r = Math.hypot(dx, dy);
       if (r > pupilR && r < irisR) {
         const ang = Math.atan2(dy, dx);
-        const fiber = Math.sin(ang * 76 + Math.sin(r * 0.18) * 1.6) * 0.5 + 0.5;
-        const coll = Math.exp(-((r - 82) * (r - 82)) / 36) * 0.65;
-        const limbalSlope = smoothstep(irisR - 14, irisR, r) * 0.45;
+        const fiber = Math.sin(ang * 76 + Math.sin((r / scaleF) * 0.18) * 1.6) * 0.5 + 0.5;
+        const rNorm = r / scaleF;
+        const coll = Math.exp(-((rNorm - 82) * (rNorm - 82)) / 36) * 0.65;
+        const limbalSlope = smoothstep(irisR - 14 * scaleF, irisR, r) * 0.45;
         heightField[y * size + x] = fiber * 0.55 + coll + limbalSlope;
       } else {
         heightField[y * size + x] = 0.5;
@@ -516,24 +518,33 @@ function drawKitengeSunburst(
   ctx.fill();
 }
 
-function createOutfitFabricTexture(spec: CharacterVisualSpec): THREE.CanvasTexture {
-  const key = `${spec.pattern}|${spec.shirtHex}|${spec.trimHex}|${spec.secondaryPrintHex}`;
+function createOutfitFabricTexture(
+  spec: CharacterVisualSpec,
+  compactMobile = false
+): THREE.CanvasTexture {
+  const size = compactMobile ? 256 : 512;
+  const key = `${spec.pattern}|${spec.shirtHex}|${spec.trimHex}|${spec.secondaryPrintHex}|${size}`;
   const cached = outfitFabricTexCache.get(key);
   if (cached) return cached;
 
-  const size = 512;
+  const logicalSize = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
+  const isMottled = spec.pattern === 'hoodie_mottled';
+  if (!isMottled && size !== logicalSize) {
+    ctx.scale(size / logicalSize, size / logicalSize);
+  }
+  const drawSize = isMottled ? size : logicalSize;
 
   ctx.fillStyle = spec.shirtHex;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, drawSize, drawSize);
 
   if (spec.pattern === 'kitenge_cobalt' || spec.pattern === 'kitenge' || spec.pattern === 'kitenge_gold') {
     const cell = 128;
-    for (let gy = 0; gy < size; gy += cell) {
-      for (let gx = 0; gx < size; gx += cell) {
+    for (let gy = 0; gy < drawSize; gy += cell) {
+      for (let gx = 0; gx < drawSize; gx += cell) {
         const cx = gx + cell * 0.5;
         const cy = gy + cell * 0.5;
         ctx.strokeStyle = 'rgba(250, 243, 232, 0.34)';
@@ -570,19 +581,19 @@ function createOutfitFabricTexture(spec: CharacterVisualSpec): THREE.CanvasTextu
     // For Auma's sundress: vivid coral-crimson bodice upper half matching the artwork!
     if (spec.pattern === 'kitenge_gold') {
       ctx.fillStyle = '#DC2626';
-      ctx.fillRect(0, 0, size, size * 0.45);
+      ctx.fillRect(0, 0, drawSize, drawSize * 0.45);
       ctx.fillStyle = spec.shirtHex;
-      ctx.fillRect(0, size * 0.44, size, 12);
+      ctx.fillRect(0, drawSize * 0.44, drawSize, 12);
     }
 
     const drawBorder = (yPos: number, h: number) => {
       ctx.fillStyle = spec.secondaryPrintHex;
-      ctx.fillRect(0, yPos, size, h);
+      ctx.fillRect(0, yPos, drawSize, h);
       ctx.fillStyle = spec.trimHex;
-      ctx.fillRect(0, yPos + 4, size, 5);
-      ctx.fillRect(0, yPos + h - 9, size, 5);
+      ctx.fillRect(0, yPos + 4, drawSize, 5);
+      ctx.fillRect(0, yPos + h - 9, drawSize, 5);
       ctx.fillStyle = '#FAF3E8';
-      for (let x = 16; x < size; x += 32) {
+      for (let x = 16; x < drawSize; x += 32) {
         ctx.beginPath();
         ctx.moveTo(x, yPos + h * 0.25);
         ctx.lineTo(x + 10, yPos + h * 0.5);
@@ -592,13 +603,13 @@ function createOutfitFabricTexture(spec: CharacterVisualSpec): THREE.CanvasTextu
         ctx.fill();
       }
     };
-    drawBorder(size - 56, 48);
-    drawBorder(size * 0.44, 34);
+    drawBorder(drawSize - 56, 48);
+    drawBorder(drawSize * 0.44, 34);
     drawBorder(18, 30);
   } else if (spec.pattern === 'kitenge_orange') {
     const step = 64;
-    for (let y = 0; y < size; y += step) {
-      for (let x = 0; x < size; x += step) {
+    for (let y = 0; y < drawSize; y += step) {
+      for (let x = 0; x < drawSize; x += step) {
         const cx = x + step * 0.5;
         const cy = y + step * 0.5;
         ctx.fillStyle = spec.secondaryPrintHex;
@@ -623,17 +634,17 @@ function createOutfitFabricTexture(spec: CharacterVisualSpec): THREE.CanvasTextu
       }
     }
     ctx.fillStyle = spec.secondaryPrintHex;
-    ctx.fillRect(size * 0.5 - 12, 0, 24, size);
+    ctx.fillRect(drawSize * 0.5 - 12, 0, 24, drawSize);
     ctx.fillStyle = '#FAF3E8';
-    for (let by = 70; by < size - 40; by += 72) {
+    for (let by = 70; by < drawSize - 40; by += 72) {
       ctx.beginPath();
-      ctx.arc(size * 0.5, by, 5, 0, Math.PI * 2);
+      ctx.arc(drawSize * 0.5, by, 5, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (spec.pattern === 'kitenge_lime') {
     const step = 96;
-    for (let y = 0; y < size; y += step) {
-      for (let x = 0; x < size; x += step) {
+    for (let y = 0; y < drawSize; y += step) {
+      for (let x = 0; x < drawSize; x += step) {
         drawKitengeSunburst(
           ctx,
           x + step * 0.5,
@@ -689,13 +700,13 @@ function createOutfitFabricTexture(spec: CharacterVisualSpec): THREE.CanvasTextu
     ctx.putImageData(img, 0, 0);
   } else {
     ctx.fillStyle = spec.trimHex;
-    ctx.fillRect(0, 76, size, 28);
+    ctx.fillRect(0, 76, drawSize, 28);
   }
 
   if (spec.pattern !== 'hoodie_mottled') {
     ctx.fillStyle = 'rgba(0,0,0,0.035)';
-    for (let y = 0; y < size; y += 4) {
-      ctx.fillRect(0, y, size, 1);
+    for (let y = 0; y < drawSize; y += 4) {
+      ctx.fillRect(0, y, drawSize, 1);
     }
   }
 
@@ -704,6 +715,9 @@ function createOutfitFabricTexture(spec: CharacterVisualSpec): THREE.CanvasTextu
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.needsUpdate = true;
+  markAsSharedResource(tex);
+  if (outfitFabricTexCache.size > 24) outfitFabricTexCache.clear();
+  outfitFabricTexCache.set(key, tex);
   return tex;
 }
 
@@ -989,7 +1003,8 @@ function buildSculptedSkinnedSandal(
 export class CharacterGenerator {
   constructor(
     private textures?: CompoundTextureLibrary,
-    private isSoftwareGl = false
+    private isSoftwareGl = false,
+    private compactMobile = false
   ) {}
 
   public static resolveSkinToneHex(skinTone?: SkinTonePreset | string, fallback = '#683926'): string {
@@ -1042,6 +1057,8 @@ export class CharacterGenerator {
     const H = options.height ?? slotSpec.height;
     const build = vis.buildScale;
     const isSoftwareGl = options.isSoftwareGl ?? this.isSoftwareGl;
+    const compactMobile = options.compactMobile ?? this.compactMobile;
+    const isLowSpec = isSoftwareGl || compactMobile;
     const textures = options.textures ?? this.textures;
     const wf = Boolean(options.wireframe);
 
@@ -1054,23 +1071,24 @@ export class CharacterGenerator {
       vis.freckles
     );
 
-    const aniso = isSoftwareGl ? 1 : 8;
-    const skinTex = createUnifiedWholeBodySkinTexture(vis, aniso);
+    const aniso = isLowSpec ? 1 : 8;
+    const skinTex = createUnifiedWholeBodySkinTexture(vis, aniso, compactMobile);
     const headSkinBundle = createHeadSkinTextures(
       vis.skinHex,
       vis.lipHex,
       facialDna,
       aniso,
-      isSoftwareGl
+      isSoftwareGl,
+      compactMobile
     );
-    const outfitTex = createOutfitFabricTexture(vis);
+    const outfitTex = createOutfitFabricTexture(vis, compactMobile);
     const { albedo: irisTex, normalMap: irisNormalTex } = createRealIrisAndScleraMaps(
       vis.irisHex,
-      aniso
+      aniso,
+      compactMobile
     );
 
-    const skinSheenCol = new THREE.Color('#b85236');
-    const wholeBodySkinMat = new THREE.MeshPhysicalMaterial({
+    const wholeBodySkinMat = new THREE.MeshStandardMaterial({
       name: 'Skin',
       color: '#ffffff',
       map: skinTex,
@@ -1079,14 +1097,10 @@ export class CharacterGenerator {
       roughnessMap: textures?.skinRoughness ?? null,
       roughness: textures?.skinRoughness ? 1.0 : 0.66,
       metalness: 0.0,
-      sheen: 0.14,
-      sheenRoughness: 0.84,
-      sheenColor: skinSheenCol,
-      clearcoat: 0.0,
       envMapIntensity: 0.36,
       wireframe: wf,
     });
-    applyPixarSkinSSSShader(wholeBodySkinMat);
+    const skinSheenCol = new THREE.Color('#b85236');
 
     const headSkinMat = new THREE.MeshPhysicalMaterial({
       name: 'HeadSkin',
@@ -1113,18 +1127,15 @@ export class CharacterGenerator {
       wireframe: wf,
     });
 
-    const outfitMat = new THREE.MeshPhysicalMaterial({
+    const outfitMat = new THREE.MeshStandardMaterial({
       name: 'Outfit',
       color: '#ffffff',
       map: outfitTex,
       normalMap: textures?.cottonNormal ?? null,
       normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.92,
+      roughness: 0.90,
       metalness: 0.01,
-      sheen: vis.hoodie ? 0.12 : 0.30,
-      sheenRoughness: 0.84,
-      sheenColor: new THREE.Color(vis.hoodie ? '#8C3C1A' : '#fff2de'),
-      envMapIntensity: vis.hoodie ? 0.24 : 0.6,
+      envMapIntensity: vis.hoodie ? 0.24 : 0.55,
       wireframe: wf,
     });
 
@@ -1214,17 +1225,13 @@ export class CharacterGenerator {
       wireframe: wf,
     });
 
-    const corneaMat = new THREE.MeshPhysicalMaterial({
+    const corneaMat = new THREE.MeshStandardMaterial({
       name: 'EyeCornea',
       color: '#ffffff',
       transparent: true,
-      opacity: 0.08,
-      roughness: 0.02,
-      metalness: 0.0,
-      ior: 1.38,
-      reflectivity: 0.9,
-      clearcoat: 0.82,
-      clearcoatRoughness: 0.02,
+      opacity: 0.09,
+      roughness: 0.04,
+      metalness: 0.05,
       envMapIntensity: 1.25,
       depthWrite: false,
       wireframe: wf,
@@ -1395,7 +1402,7 @@ export class CharacterGenerator {
         lashMat,
         trimMat,
       },
-      isSoftwareGl
+      isLowSpec
     );
 
     // 6. UNIFIED SEAMLESS CLOTHING (Mottled Hoodie + Inner Collar, One-Piece Dress, OR Collared Shirt + Trousers/Shorts)
@@ -1563,7 +1570,7 @@ export class CharacterGenerator {
           obj.name === 'AfroWispyFlyaways' ||
           obj.name === 'EyeCornea' ||
           obj.name.endsWith('TearMeniscus');
-        obj.castShadow = !isSoftwareGl && !noCast;
+        obj.castShadow = !isLowSpec && !noCast;
         obj.receiveShadow = obj.name !== 'EyeCornea' && !obj.name.endsWith('TearMeniscus');
       }
     });

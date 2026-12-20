@@ -1,5 +1,6 @@
 import React from 'react';
-import { Camera, Eye, X } from 'lucide-react';
+import { Camera, Eye, Grid, X } from 'lucide-react';
+import type { TraditionalCourtPreviewMode } from '../game/architecture/traditionalPreviewPreset';
 import { CompoundCameraPreset } from './UgandanCompoundViewport';
 import { SectionHeader, UI_BORDER, UI_SURFACE } from './ui';
 
@@ -9,6 +10,10 @@ export interface AdvancedToolsModalProps {
   cameraPreset: CompoundCameraPreset;
   onSelectCamera: (cam: CompoundCameraPreset) => void;
   onInspectFullYard: () => void;
+  isVillageCompound?: boolean;
+  traditionalPreviewMode?: TraditionalCourtPreviewMode;
+  onTraditionalPreviewModeChange?: (mode: TraditionalCourtPreviewMode) => void;
+  onOpenTraditionalSandbox?: () => void;
 }
 
 const WORLD_CAMERAS: Array<{ id: CompoundCameraPreset; label: string }> = [
@@ -28,6 +33,10 @@ export function AdvancedToolsModal({
   cameraPreset,
   onSelectCamera,
   onInspectFullYard,
+  isVillageCompound = false,
+  traditionalPreviewMode = 'off',
+  onTraditionalPreviewModeChange,
+  onOpenTraditionalSandbox,
 }: AdvancedToolsModalProps) {
   if (!open) return null;
 
@@ -86,6 +95,64 @@ export function AdvancedToolsModal({
             })}
           </div>
         </div>
+
+        {/* Isolated Traditional SONKO Court Preview (Village Compound only) */}
+        {isVillageCompound && onTraditionalPreviewModeChange && (
+          <div className="pt-2 border-t border-[#F5ECDD]/10">
+            <SectionHeader
+              title="Traditional 9-Class X-Court Preview (Non-Launchable)"
+              icon={<Grid className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />}
+              variant="label"
+              className="mb-2 text-[#F5ECDD]/80 font-semibold"
+            />
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'off', label: 'Active Digital' },
+                  { id: 'clean', label: 'Clean X-Court' },
+                  { id: 'sample_features', label: 'Houses & Kiiyambi' },
+                ] as const
+              ).map((opt) => {
+                const active = traditionalPreviewMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      onTraditionalPreviewModeChange(opt.id);
+                      if (opt.id !== 'off') {
+                        onSelectCamera('courtyard');
+                      }
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer text-center truncate ${
+                      active
+                        ? 'bg-[#EFB342]/20 border-[#EFB342] text-[#F5ECDD] font-bold'
+                        : 'bg-white/[0.04] border-[#F5ECDD]/10 text-[#F5ECDD]/75 hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-[#F5ECDD]/60 leading-snug">
+              Isolated court geometry preview inside Village Compound showing P1–P7, S1–S2, central X triangles, chalk markings, and Kiiyambi zones.
+            </p>
+            {onOpenTraditionalSandbox && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenTraditionalSandbox();
+                }}
+                className="mt-2.5 w-full px-3 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-100 text-xs font-bold cursor-pointer transition-colors"
+              >
+                Open Traditional Ordinary Play Dev Sandbox (Village Compound)
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Quick Roam Link */}
         <div className="pt-2 border-t border-[#F5ECDD]/10 flex justify-between items-center">

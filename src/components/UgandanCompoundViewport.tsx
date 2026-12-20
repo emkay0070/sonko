@@ -66,6 +66,15 @@ import {
   UgandanCompoundController,
 } from '../scene3d/ugandanCompoundScene';
 import type { LobbyPreviewState } from '../scene3d/sonko3DGameEngine';
+import type {
+  TraditionalSandboxDriver,
+  TraditionalSandboxSnapshot,
+} from '../scene3d/traditionalSandboxDriver';
+
+export type {
+  TraditionalSandboxDriver,
+  TraditionalSandboxSnapshot,
+};
 
 export type {
   CharacterViewportPose,
@@ -114,6 +123,7 @@ export interface UgandanCompoundHandle {
     durationSec?: number,
     emoteMode?: 'EMOTE_LAUGH' | 'EMOTE_ANNOYED' | 'SIDELINE_CHEER'
   ) => void;
+  getTraditionalSandbox: () => TraditionalSandboxDriver | null;
 }
 
 interface UgandanCompoundViewportProps {
@@ -150,6 +160,7 @@ interface UgandanCompoundViewportProps {
   ) => void;
   onLoadProgress?: (info: SceneLoadProgress) => void;
   onReady?: () => void;
+  onTraditionalSandboxChange?: (snapshot: TraditionalSandboxSnapshot) => void;
 }
 
 interface StoredModelEntry {
@@ -236,8 +247,9 @@ function areGraphicsSettingsEqual(
   );
 }
 
-export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, UgandanCompoundViewportProps>(
-  function UgandanCompoundViewport(
+export const UgandanCompoundViewport = React.memo(
+  forwardRef<UgandanCompoundHandle, UgandanCompoundViewportProps>(
+    function UgandanCompoundViewport(
     {
       screen,
       pose = 'idle',
@@ -266,6 +278,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       onMatchComplete,
       onLoadProgress,
       onReady,
+      onTraditionalSandboxChange,
     },
     ref
   ) {
@@ -283,6 +296,8 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
     onLoadProgressRef.current = onLoadProgress;
     const onReadyRef = useRef(onReady);
     onReadyRef.current = onReady;
+    const onTraditionalSandboxChangeRef = useRef(onTraditionalSandboxChange);
+    onTraditionalSandboxChangeRef.current = onTraditionalSandboxChange;
     const onStudioAvailabilityChangeRef = useRef(onStudioAvailabilityChange);
     onStudioAvailabilityChangeRef.current = onStudioAvailabilityChange;
     const onArrivalPlayingChangeRef = useRef(onArrivalPlayingChange);
@@ -351,6 +366,9 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
       if (daylightProp && daylightProp !== 'auto') {
         ctrl.setDaylight(daylightProp);
       }
+      ctrl.traditionalSandbox.setCallbacks({
+        onSnapshot: (snap) => onTraditionalSandboxChangeRef.current?.(snap),
+      });
       lastAppliedGraphicsRef.current = graphicsSettings ? { ...graphicsSettings } : null;
       controllerRef.current = ctrl;
       return () => {
@@ -519,6 +537,7 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
         controllerRef.current?.setRoamPadVector(fwd, right, vert),
       interactCompanion: (slot, emotion, durationSec, emoteMode) =>
         controllerRef.current?.interactCompanion(slot, emotion, durationSec, emoteMode),
+      getTraditionalSandbox: () => controllerRef.current?.traditionalSandbox ?? null,
     }));
 
     // Fetch creator tools & curated manifest ONLY when creator tools are explicitly enabled
@@ -1849,5 +1868,5 @@ export const UgandanCompoundViewport = forwardRef<UgandanCompoundHandle, Ugandan
         )}
       </div>
     );
-  }
+  })
 );

@@ -354,7 +354,7 @@ function buildGrassClumpGeometry(variant: GrassVariantKey, isFarLod = false): TH
                 ? 0.036 + rng() * 0.014
                 : variant === 'broadleafWeed'
                   ? 0.038 + rng() * 0.016
-                  : 0.028 + rng() * 0.012) * (isFarLod ? 1.55 : 1.12);
+                  : 0.028 + rng() * 0.012) * (isFarLod ? 1.55 : 1.24);
     const bend =
       variant === 'microCreep'
         ? height * (0.45 + rng() * 0.35)
@@ -779,7 +779,7 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
     color: THREE.Color;
   }
 
-  // Partition grass into radial distance tiers (near < 15m LOD0, mid 15-34m LOD1, far >= 34m LOD1)
+  // Partition grass into radial distance tiers (near < 10.5m LOD0, mid 10.5-30m LOD1, far >= 30m LOD1)
   // AND angular wedges around origin so Three.js automatically frustum-culls out-of-view grass sectors.
   type GrassTier = 'near' | 'mid' | 'far';
   const SECTOR_COUNT_BY_TIER: Record<GrassTier, number> = {
@@ -835,7 +835,7 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
       }
 
       const rSq = it.x * it.x + it.z * it.z;
-      const tier: GrassTier = rSq < 15 * 15 ? 'near' : rSq < 34 * 34 ? 'mid' : 'far';
+      const tier: GrassTier = rSq < 10.5 * 10.5 ? 'near' : rSq < 30 * 30 ? 'mid' : 'far';
       const nSectors = SECTOR_COUNT_BY_TIER[tier];
       const angNorm = (Math.atan2(it.z, it.x) + Math.PI) / (Math.PI * 2);
       const sector = Math.min(nSectors - 1, Math.max(0, Math.floor(angNorm * nSectors)));

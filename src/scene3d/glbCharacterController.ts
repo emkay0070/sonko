@@ -47,7 +47,13 @@ export type CharacterActionMode =
   | 'VICTORY_DANCE'
   | 'WALK_STRIDE'
   | 'EMOTE_LAUGH'
-  | 'EMOTE_ANNOYED';
+  | 'EMOTE_ANNOYED'
+  | 'EYES_CLOSED_STEP'
+  | 'PEEK_OBSERVE'
+  | 'BACKWARD_THROW'
+  | 'HOUSE_MARK'
+  | 'SIDELINE_CLAP'
+  | 'DEFEAT_SLUMP';
 
 export interface CharacterPoseCommand {
   worldX: number;
@@ -65,6 +71,7 @@ export interface CharacterPoseCommand {
   actionTimer: number;
   stoneInHand: boolean;
   isClaimPose: boolean;
+  eyesClosed?: boolean;
   activeColor?: string;
   visible?: boolean;
 }
@@ -109,6 +116,10 @@ interface LoadedGLBSlot {
   modelHeight: number;
   walkBlend: number;
   distantAnimAccum?: number;
+  lastGroundX?: number;
+  lastGroundZ?: number;
+  lastGroundY?: number;
+  lastGroundPlace?: WorldPlaceId;
   isBuiltIn?: boolean;
   activeHairLod?: number;
   hairLodDistance?: number;
@@ -216,7 +227,8 @@ export class GLBCharacterController {
 
   constructor(
     private textures: CompoundTextureLibrary,
-    private isSoftwareGl: boolean
+    private isSoftwareGl: boolean,
+    private compactMobile = false
   ) {
     this.group.name = 'SonkoGLBCharacters';
     this.initSlotFloorMarkers();
@@ -227,7 +239,9 @@ export class GLBCharacterController {
     }
     this.builtInReadyPromise = (async () => {
       for (const spec of secondarySlots) {
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => window.setTimeout(resolve, this.compactMobile ? 16 : 0))
+        );
         if (this.disposed) return;
         this.installBuiltInSlot(spec.id, savedBuiltInApps[spec.id]);
       }
@@ -264,7 +278,7 @@ export class GLBCharacterController {
       clone.scale.multiplyScalar(0.62);
       clone.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
-          child.castShadow = !this.isSoftwareGl;
+          child.castShadow = !this.isSoftwareGl && !this.compactMobile;
           child.receiveShadow = true;
         }
       });
@@ -330,7 +344,13 @@ export class GLBCharacterController {
 
     this.clearSlot(slot, false);
 
-    const model = createProceduralChildCharacter(slot, this.isSoftwareGl, this.textures);
+    const model = createProceduralChildCharacter(
+      slot,
+      this.isSoftwareGl,
+      this.textures,
+      undefined,
+      this.compactMobile
+    );
     const wrapper = new THREE.Group();
     wrapper.name = `BuiltInActor_${slot}`;
     wrapper.add(model);
@@ -375,7 +395,7 @@ export class GLBCharacterController {
       new THREE.MeshStandardMaterial({ color: '#8A817C', roughness: 0.58, metalness: 0.06 })
     );
     handStoneMesh.scale.set(1.18, 1, 0.94);
-    handStoneMesh.castShadow = !this.isSoftwareGl;
+    handStoneMesh.castShadow = !this.isSoftwareGl && !this.compactMobile;
     handStoneSocket.add(handStoneMesh);
 
     if (bones.handR) {
@@ -526,7 +546,7 @@ export class GLBCharacterController {
     model.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         meshCount += 1;
-        child.castShadow = !this.isSoftwareGl;
+        child.castShadow = !this.isSoftwareGl && !this.compactMobile;
         child.receiveShadow = true;
         if ((child as THREE.SkinnedMesh).isSkinnedMesh) {
           child.frustumCulled = false;
@@ -877,24 +897,18 @@ export class GLBCharacterController {
         }
       }
 
-      if (entry.morphState && (!camPos || camDistSq <= 18 * 18)) {
-        updateGLBMorphAndBreath(
-          entry.morphState,
-          elapsed,
-          dt,
-          cmd?.emotion ?? 'neutral',
-          cmd?.speechIntensity ?? 0,
-          'auto',
-          { skipEyeSaccades: Boolean(camPos && camDistSq > 9 * 9) }
-        );
-      }
-
       const { bones, bindQuats } = entry;
       const t = elapsed + slotSpec.phase;
 
-      // Throttle distant (>30m) skeletal pose slerps & mixer stepping to ~15 Hz while keeping root smooth
+      // Throttle distant (>30m) and calm sideline (>5.5m) skeletal/morph updates while keeping active players at full rate
       let animDt = dt;
       let runSkeletalAnim = true;
+      const isCalmSideline =
+        !cmd ||
+        (cmd.mode === 'SIDELINE_IDLE' &&
+          cmd.emotion === 'neutral' &&
+          (cmd.speechIntensity ?? 0) <= 0.02 &&
+          !cmd.eyesClosed);
       if (camPos && camDistSq > 30 * 30) {
         const accum = (entry.distantAnimAccum ?? 0) + dt;
         if (accum < 0.066) {
@@ -904,8 +918,29 @@ export class GLBCharacterController {
           entry.distantAnimAccum = 0;
           animDt = accum;
         }
+      } else if (camPos && isCalmSideline && camDistSq > 5.5 * 5.5) {
+        const accum = (entry.distantAnimAccum ?? 0) + dt;
+        if (accum < 0.042) {
+          entry.distantAnimAccum = accum;
+          runSkeletalAnim = false;
+        } else {
+          entry.distantAnimAccum = 0;
+          animDt = accum;
+        }
       } else {
         entry.distantAnimAccum = 0;
+      }
+
+      if (entry.morphState && runSkeletalAnim && (!camPos || camDistSq <= 18 * 18)) {
+        updateGLBMorphAndBreath(
+          entry.morphState,
+          elapsed,
+          animDt,
+          cmd?.emotion ?? 'neutral',
+          cmd?.speechIntensity ?? 0,
+          cmd?.eyesClosed ? 'blink' : 'auto',
+          { skipEyeSaccades: Boolean(camPos && camDistSq > 9 * 9) || Boolean(cmd?.eyesClosed) }
+        );
       }
 
       if (!cmd) {
@@ -948,7 +983,21 @@ export class GLBCharacterController {
         ? Math.abs(Math.sin(t * (isDirectWalk ? 8.6 : 7.2))) *
           (isDirectWalk ? 0.032 : 0.028 * Math.min(1, moveDist * 2.2))
         : 0;
-      const gy = activeGroundHeightAt(entry.wrapper.position.x, entry.wrapper.position.z);
+      const curPosX = entry.wrapper.position.x;
+      const curPosZ = entry.wrapper.position.z;
+      let gy = entry.lastGroundY;
+      if (
+        gy === undefined ||
+        entry.lastGroundPlace !== this.activeWorldPlace ||
+        Math.abs(curPosX - (entry.lastGroundX ?? 1e9)) > 0.015 ||
+        Math.abs(curPosZ - (entry.lastGroundZ ?? 1e9)) > 0.015
+      ) {
+        gy = activeGroundHeightAt(curPosX, curPosZ);
+        entry.lastGroundX = curPosX;
+        entry.lastGroundZ = curPosZ;
+        entry.lastGroundY = gy;
+        entry.lastGroundPlace = this.activeWorldPlace;
+      }
       entry.wrapper.position.y = gy + cmd.zLift + walkStepBounce;
 
       entry.walkBlend = THREE.MathUtils.damp(
@@ -1095,7 +1144,7 @@ export class GLBCharacterController {
         const isAirborne = cmd.mode === 'HOP_TWO_FEET' && cmd.zLift > 0.015;
         const p = THREE.MathUtils.clamp(cmd.hopProgress, 0, 1);
         const airArc = isAirborne ? Math.sin(p * Math.PI) : 0;
-        const straddleAngle = isAirborne ? 0.3 + airArc * 0.12 : 0.36;
+        const straddleAngle = isAirborne ? 0.26 + airArc * 0.1 : 0.30;
         const kneeFlex = isAirborne ? 0.42 + airArc * 0.34 : 0.48;
         const thighFlex = isAirborne ? -0.22 - airArc * 0.18 : -0.25;
 
@@ -1248,6 +1297,106 @@ export class GLBCharacterController {
         applyBoneOffset(bones.thighR, bindQuats, -0.12, 0, -0.04, dt, 14);
         applyBoneOffset(bones.shinR, bindQuats, 0.24, 0, 0, dt, 14);
         applyBoneOffset(bones.footR, bindQuats, -0.12, 0, 0, dt, 14);
+      } else if (cmd.mode === 'EYES_CLOSED_STEP') {
+        // Cautious spatial-memory stance: hands slightly forward, calm upright spine, poised knees
+        const sway = Math.sin(t * 2.1) * 0.045;
+        setHipsOffset(0.035);
+        applyBoneOffset(bones.spine, bindQuats, 0.08, 0, sway, dt, 12);
+        applyBoneOffset(bones.chest, bindQuats, 0.05, 0, -sway * 0.5, dt, 12);
+        applyBoneOffset(bones.head, bindQuats, 0.06 + talkBob, Math.sin(t * 1.1) * 0.08, 0, dt, 12);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.52, 0, 0.34, dt, 12);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.68, 0, 0, dt, 12);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.52, 0, -0.34, dt, 12);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.68, 0, 0, dt, 12);
+        applyBoneOffset(bones.thighL, bindQuats, -0.16, 0, 0.08, dt, 12);
+        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 12);
+        applyBoneOffset(bones.footL, bindQuats, -0.16, 0, 0, dt, 12);
+        applyBoneOffset(bones.thighR, bindQuats, -0.16, 0, -0.08, dt, 12);
+        applyBoneOffset(bones.shinR, bindQuats, 0.32, 0, 0, dt, 12);
+        applyBoneOffset(bones.footR, bindQuats, -0.16, 0, 0, dt, 12);
+      } else if (cmd.mode === 'PEEK_OBSERVE') {
+        // Temporary look-around posture during permitted OPEN / MY HOUSE / verification peek
+        const scanYaw = Math.sin(t * 2.2) * 0.36;
+        setHipsOffset(0.05);
+        applyBoneOffset(bones.spine, bindQuats, 0.22, scanYaw * 0.35, 0, dt, 12);
+        applyBoneOffset(bones.chest, bindQuats, 0.12, scanYaw * 0.45, 0, dt, 12);
+        applyBoneOffset(bones.head, bindQuats, -0.12 + talkBob, scanYaw, 0, dt, 14);
+        applyBoneOffset(bones.upperArmL, bindQuats, 0.05, 0, 0.25, dt, 12);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.82, 0, -0.65, dt, 12);
+        applyBoneOffset(bones.upperArmR, bindQuats, 0.05, 0, -0.25, dt, 12);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.82, 0, 0.65, dt, 12);
+        applyBoneOffset(bones.thighL, bindQuats, -0.18, 0, 0.12, dt, 12);
+        applyBoneOffset(bones.shinL, bindQuats, 0.36, 0, 0, dt, 12);
+        applyBoneOffset(bones.footL, bindQuats, -0.18, 0, 0, dt, 12);
+        applyBoneOffset(bones.thighR, bindQuats, -0.18, 0, -0.12, dt, 12);
+        applyBoneOffset(bones.shinR, bindQuats, 0.36, 0, 0, dt, 12);
+        applyBoneOffset(bones.footR, bindQuats, -0.18, 0, 0, dt, 12);
+      } else if (cmd.mode === 'BACKWARD_THROW') {
+        // Over-the-shoulder backward house-building toss follow-through
+        const tossPower = THREE.MathUtils.clamp(cmd.aimPower, 0.1, 1.2);
+        setHipsOffset(0.04);
+        applyBoneOffset(bones.spine, bindQuats, -0.18 - tossPower * 0.14, 0.22, 0, dt, 16);
+        applyBoneOffset(bones.chest, bindQuats, -0.12, 0.28, 0, dt, 16);
+        applyBoneOffset(bones.head, bindQuats, -0.1 + talkBob, 0.55, 0, dt, 16);
+        applyBoneOffset(bones.upperArmR, bindQuats, -2.05, 0, -0.25, dt, 18);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.32, 0, 0, dt, 18);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.32, 0, 0.28, dt, 14);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.45, 0, 0, dt, 14);
+        applyBoneOffset(bones.thighL, bindQuats, -0.16, 0, 0.08, dt, 14);
+        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 14);
+        applyBoneOffset(bones.footL, bindQuats, -0.14, 0, 0, dt, 14);
+        applyBoneOffset(bones.thighR, bindQuats, 0.08, 0, -0.08, dt, 14);
+        applyBoneOffset(bones.shinR, bindQuats, 0.18, 0, 0, dt, 14);
+        applyBoneOffset(bones.footR, bindQuats, -0.1, 0, 0, dt, 14);
+      } else if (cmd.mode === 'HOUSE_MARK') {
+        // Crouched chalk-drawing stroke across the earth to mark a newly conquered house
+        const stroke = Math.sin(t * 9.5) * 0.28;
+        setHipsOffset(0.22);
+        applyBoneOffset(bones.spine, bindQuats, 0.52, stroke * 0.2, 0, dt, 14);
+        applyBoneOffset(bones.chest, bindQuats, 0.28, stroke * 0.3, 0, dt, 14);
+        applyBoneOffset(bones.head, bindQuats, 0.22 + talkBob, stroke * 0.25, 0, dt, 14);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.82, stroke * 0.65, -0.15, dt, 16);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.32, 0, 0, dt, 16);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.45, 0, 0.26, dt, 14);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.65, 0, 0, dt, 14);
+        applyBoneOffset(bones.thighL, bindQuats, -0.78, 0, 0.14, dt, 14);
+        applyBoneOffset(bones.shinL, bindQuats, 1.25, 0, 0, dt, 14);
+        applyBoneOffset(bones.footL, bindQuats, -0.45, 0, 0, dt, 14);
+        applyBoneOffset(bones.thighR, bindQuats, -0.72, 0, -0.14, dt, 14);
+        applyBoneOffset(bones.shinR, bindQuats, 1.18, 0, 0, dt, 14);
+        applyBoneOffset(bones.footR, bindQuats, -0.42, 0, 0, dt, 14);
+      } else if (cmd.mode === 'SIDELINE_CLAP') {
+        // Warm spectator applause watching the active player
+        const clap = Math.sin(t * 11.5);
+        setHipsOffset(0.015);
+        applyBoneOffset(bones.spine, bindQuats, -0.02, Math.sin(t * 2.5) * 0.06, 0, dt, 12);
+        applyBoneOffset(bones.head, bindQuats, -0.04 + talkBob, Math.sin(t * 2.0) * 0.08, 0, dt, 12);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.92, -0.25 + clap * 0.16, 0.15, dt, 18);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.68, 0, -0.42 + clap * 0.18, dt, 18);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.92, 0.25 - clap * 0.16, -0.15, dt, 18);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.68, 0, 0.42 - clap * 0.18, dt, 18);
+        applyBoneOffset(bones.thighL, bindQuats, -0.08, 0, 0.04, dt, 12);
+        applyBoneOffset(bones.shinL, bindQuats, 0.16, 0, 0, dt, 12);
+        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 12);
+        applyBoneOffset(bones.thighR, bindQuats, -0.06, 0, -0.04, dt, 12);
+        applyBoneOffset(bones.shinR, bindQuats, 0.14, 0, 0, dt, 12);
+        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 12);
+      } else if (cmd.mode === 'DEFEAT_SLUMP') {
+        // Gentle respectful bowed-shoulder reaction for defeat or withdrawal
+        setHipsOffset(0.03);
+        applyBoneOffset(bones.spine, bindQuats, 0.18, 0, Math.sin(t * 1.1) * 0.025, dt, 10);
+        applyBoneOffset(bones.chest, bindQuats, 0.12, 0, 0, dt, 10);
+        applyBoneOffset(bones.head, bindQuats, 0.24, Math.sin(t * 0.8) * 0.08, 0, dt, 10);
+        applyBoneOffset(bones.upperArmL, bindQuats, 0.12, 0, -0.22, dt, 10);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.3, 0, 0, dt, 10);
+        applyBoneOffset(bones.upperArmR, bindQuats, 0.12, 0, 0.22, dt, 10);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.3, 0, 0, dt, 10);
+        applyBoneOffset(bones.thighL, bindQuats, -0.08, 0, 0.05, dt, 10);
+        applyBoneOffset(bones.shinL, bindQuats, 0.16, 0, 0, dt, 10);
+        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 10);
+        applyBoneOffset(bones.thighR, bindQuats, -0.08, 0, -0.05, dt, 10);
+        applyBoneOffset(bones.shinR, bindQuats, 0.16, 0, 0, dt, 10);
+        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 10);
       } else {
         // SIDELINE_IDLE: relaxed natural stance, weight shift, animated talking gestures when speaking
         const sway = Math.sin(t * 0.95);

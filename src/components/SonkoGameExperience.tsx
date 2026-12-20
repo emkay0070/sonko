@@ -68,6 +68,8 @@ import { AdvancedToolsModal } from './AdvancedToolsModal';
 import { TourModal } from './TourModal';
 import { UpdateNotification } from './UpdateNotification';
 import { PlayerHudAvatar, UI_BORDER, UI_CONTROL, UI_SURFACE } from './ui';
+import { TraditionalOrdinarySandboxOverlay } from './TraditionalOrdinarySandboxOverlay';
+import type { TraditionalSandboxSnapshot } from '../scene3d/traditionalSandboxDriver';
 import {
   CharacterViewportPose,
   CompoundCameraPreset,
@@ -82,6 +84,10 @@ import { SceneLoadProgress } from '../scene3d/assetProgress';
 import { useDeviceTilt } from '../hooks/useDeviceTilt';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { checkForUpdates } from '../game/appUpdate';
+import {
+  buildTraditionalCompoundPreviewData,
+  type TraditionalCourtPreviewMode,
+} from '../game/architecture/traditionalPreviewPreset';
 import { adService, applyAdConsentPreference } from '../game/adService';
 import { sonkoAudio } from '../game/audio';
 import { sonkoVoice } from '../game/voiceEngine';
@@ -131,7 +137,11 @@ import {
   saveSettings,
   SonkoSettings,
 } from '../game/settings';
-import { loadMatchPreferences, saveMatchPreferences } from '../game/matchPreferences';
+import {
+  loadMatchPreferences,
+  type PlayableRulesetId,
+  saveMatchPreferences,
+} from '../game/matchPreferences';
 import {
   countActiveModifiers,
   createDefaultModifiers,
@@ -301,6 +311,9 @@ export function SonkoGameExperience() {
   const hudScreenRef = useRef<GameScreen>(INITIAL_HUD.screen);
   hudScreenRef.current = hud.screen;
   const [initialMatchPrefs] = useState(() => loadMatchPreferences());
+  const [selectedRulesetId, setSelectedRulesetId] = useState<PlayableRulesetId>(
+    initialMatchPrefs.rulesetId
+  );
   const [selectedMode, setSelectedMode] = useState<PlayMode>(initialMatchPrefs.mode);
   const [selectedPlayExpId, setSelectedPlayExpId] = useState<PlayExperienceId>(() =>
     getExperienceIdForMode(initialMatchPrefs.mode)
@@ -317,6 +330,15 @@ export function SonkoGameExperience() {
   );
   const [selectedVenue, setSelectedVenue] = useState<CourtVenueId>(initialMatchPrefs.venue);
 
+  const handleSelectRulesetId = useCallback((nextId: PlayableRulesetId) => {
+    setSelectedRulesetId(nextId);
+    if (nextId === 'digital_classic_10') {
+      setSelectedCourtSize(10);
+    } else if (nextId === 'digital_quick_5') {
+      setSelectedCourtSize(5);
+    }
+  }, []);
+
   const handleSelectMode = useCallback((mode: PlayMode) => {
     setSelectedMode(mode);
     setSelectedPlayExpId((prev) => {
@@ -327,6 +349,7 @@ export function SonkoGameExperience() {
 
   useEffect(() => {
     saveMatchPreferences({
+      rulesetId: selectedRulesetId,
       mode: selectedMode,
       difficulty: selectedDifficulty,
       modifiers: selectedModifiers,
@@ -337,6 +360,7 @@ export function SonkoGameExperience() {
       weatherMode: selectedWeatherMode,
     });
   }, [
+    selectedRulesetId,
     selectedMode,
     selectedDifficulty,
     selectedModifiers,
@@ -392,6 +416,11 @@ export function SonkoGameExperience() {
   const [justClaimedDaily, setJustClaimedDaily] = useState<JustClaimedDailyInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [advancedToolsOpen, setAdvancedToolsOpen] = useState(false);
+  const [traditionalPreviewMode, setTraditionalPreviewMode] =
+    useState<TraditionalCourtPreviewMode>('off');
+  const [traditionalSandboxOpen, setTraditionalSandboxOpen] = useState(false);
+  const [traditionalSandboxSnapshot, setTraditionalSandboxSnapshot] =
+    useState<TraditionalSandboxSnapshot | null>(null);
   const [arrivalPlaying, setArrivalPlaying] = useState(false);
   const [sceneLoading, setSceneLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState<SceneLoadProgress>({
@@ -405,7 +434,6 @@ export function SonkoGameExperience() {
   const [lastMatchMission, setLastMatchMission] = useState<DailyMissionSpec | null>(null);
   const lastLiveMilestoneRef = useRef<string>('');
   const dailyCheckDoneRef = useRef(false);
-  const autoDailyOpenedRef = useRef(false);
   const toastTimersRef = useRef<number[]>([]);
 
   // Online 1v1 & Global Leaderboard identity state
@@ -556,7 +584,9 @@ export function SonkoGameExperience() {
       setProgression(next);
       scheduleAvatarLoadoutSync(leaderboardPlayerId, next);
       if (newlyUnlocked.length > 0) {
-        enqueueAchievementToasts(newlyUnlocked, options?.playChime ?? true);
+        if (!options?.recordMatchBadges && !options?.live) {
+          enqueueAchievementToasts(newlyUnlocked, options?.playChime ?? true);
+        }
         if (options?.recordMatchBadges) {
           setLastMatchBadges((prev) => {
             const seen = new Set(prev.map((b) => b.id));
@@ -619,13 +649,6 @@ export function SonkoGameExperience() {
       setJustClaimedDaily(claimedPayload);
     }
   }, [updateProgression]);
-
-  useEffect(() => {
-    if (!sceneLoading && justClaimedDaily && !autoDailyOpenedRef.current) {
-      autoDailyOpenedRef.current = true;
-      setDailyStreakOpen(true);
-    }
-  }, [sceneLoading, justClaimedDaily]);
 
   const handleSceneLoadProgress = useCallback((info: SceneLoadProgress) => {
     setLoadProgress(info);
@@ -1060,11 +1083,49 @@ export function SonkoGameExperience() {
     [updateProgression]
   );
 
+  const launchTraditionalMatch = useCallback(
+    (mode: PlayMode, venueId: CourtVenueId) => {
+      const driver = compoundRef.current?.getTraditionalSandbox();
+      if (!driver) return;
+      setQuickMatchOpen(false);
+      setTourOpen(false);
+      setTitlePeekMode(false);
+      setTraditionalPreviewMode('off');
+      setRoamPlayingMode(false);
+      setTraditionalSandboxOpen(true);
+      const cam = settingsRef.current.defaultCamera;
+      setMatchCamera(cam);
+      compoundRef.current?.setCameraPreset(cam);
+      driver.startMatch({
+        mode: mode === 'ONLINE_1V1' ? 'VS_BOT' : mode,
+        venueId,
+        playerName: onlineName,
+        equippedStone: progression.equippedStone,
+        equippedStencil: progression.equippedStencil,
+        primaryColor: progression.avatar.primaryColor,
+        accentColor: progression.avatar.accentColor,
+      });
+      setTraditionalSandboxSnapshot(driver.getSnapshot());
+    },
+    [
+      onlineName,
+      progression.avatar.accentColor,
+      progression.avatar.primaryColor,
+      progression.equippedStencil,
+      progression.equippedStone,
+    ]
+  );
+
   const handleStartQuickMatch = useCallback(() => {
     const mode = selectedMode === 'ONLINE_1V1' ? 'VS_BOT' : selectedMode;
     handleSelectMode(mode);
+    if (selectedRulesetId === 'traditional_sonko_v1') {
+      launchTraditionalMatch(mode, selectedVenue);
+      return;
+    }
     setQuickMatchOpen(false);
     setTitlePeekMode(false);
+    setTraditionalPreviewMode('off');
     setRoamPlayingMode(false);
     const cam = settingsRef.current.defaultCamera;
     setMatchCamera(cam);
@@ -1078,6 +1139,8 @@ export function SonkoGameExperience() {
     compoundRef.current?.setCameraPreset(cam);
   }, [
     handleSelectMode,
+    launchTraditionalMatch,
+    selectedRulesetId,
     selectedMode,
     selectedDifficulty,
     selectedCourtSize,
@@ -1090,8 +1153,13 @@ export function SonkoGameExperience() {
       handleSelectVenue(venueId);
       setSelectedMode('VS_BOT');
       setSelectedPlayExpId('uganda_tour');
+      if (selectedRulesetId === 'traditional_sonko_v1') {
+        launchTraditionalMatch('VS_BOT', venueId);
+        return;
+      }
       setTourOpen(false);
       setTitlePeekMode(false);
+      setTraditionalPreviewMode('off');
       setRoamPlayingMode(false);
       const cam = settingsRef.current.defaultCamera;
       setMatchCamera(cam);
@@ -1104,7 +1172,14 @@ export function SonkoGameExperience() {
       );
       compoundRef.current?.setCameraPreset(cam);
     },
-    [handleSelectVenue, selectedDifficulty, selectedCourtSize, selectedModifiers]
+    [
+      handleSelectVenue,
+      launchTraditionalMatch,
+      selectedRulesetId,
+      selectedDifficulty,
+      selectedCourtSize,
+      selectedModifiers,
+    ]
   );
 
   const handleOpenOnlineLobby = useCallback(() => {
@@ -1144,6 +1219,7 @@ export function SonkoGameExperience() {
         onlineSlotRef.current = ev.yourSlot;
         if (ev.room.status === 'PLAYING') {
           setOnlineLobbyOpen(false);
+          setTraditionalPreviewMode('off');
           compoundRef.current?.startOnlineGame(ev.room, ev.yourSlot);
         }
       } else if (ev.type === 'room:state') {
@@ -1151,6 +1227,7 @@ export function SonkoGameExperience() {
         const slot = onlineSlotRef.current;
         if (ev.room.status === 'PLAYING' && onlineLobbyOpenRef.current && slot !== null) {
           setOnlineLobbyOpen(false);
+          setTraditionalPreviewMode('off');
           compoundRef.current?.startOnlineGame(ev.room, slot);
         }
       }
@@ -1313,6 +1390,7 @@ export function SonkoGameExperience() {
     const onTitleKey = (e: KeyboardEvent) => {
       if (
         hud.screen !== 'TITLE_MENU' ||
+        traditionalSandboxOpen ||
         stallOpen ||
         customizerOpen ||
         onlineLobbyOpen ||
@@ -1360,6 +1438,7 @@ export function SonkoGameExperience() {
     return () => window.removeEventListener('keydown', onTitleKey);
   }, [
     hud.screen,
+    traditionalSandboxOpen,
     lobbyTab,
     stallOpen,
     customizerOpen,
@@ -1373,9 +1452,9 @@ export function SonkoGameExperience() {
     handleSelectLobbyTab,
   ]);
 
-  // Quick Match Camera Cycle shortcut ('C') during PLAYING
+  // Quick Match Camera Cycle shortcut ('C') during PLAYING or Traditional SONKO
   useEffect(() => {
-    if (hud.screen !== 'PLAYING') return;
+    if (hud.screen !== 'PLAYING' && !traditionalSandboxOpen) return;
     const quickPresets: CompoundCameraPreset[] = ['play', 'eye_view', 'aim_target', 'top_aim', 'courtyard'];
     const onCamKey = (e: KeyboardEvent) => {
       if (
@@ -1395,7 +1474,7 @@ export function SonkoGameExperience() {
     };
     window.addEventListener('keydown', onCamKey);
     return () => window.removeEventListener('keydown', onCamKey);
-  }, [hud.screen]);
+  }, [hud.screen, traditionalSandboxOpen]);
 
   // Reset idle instruction timer whenever phase/turn changes or player interacts via keyboard/pointer
   useEffect(() => {
@@ -1538,6 +1617,44 @@ export function SonkoGameExperience() {
     ]
   );
 
+  const openTraditionalSandbox = useCallback(() => {
+    if (selectedPlace !== 'kampala_compound') return;
+    setTitlePeekMode(false);
+    setTraditionalPreviewMode('off');
+    setTraditionalSandboxOpen(true);
+    const cam = settingsRef.current.defaultCamera;
+    setMatchCamera(cam);
+    compoundRef.current?.setCameraPreset(cam);
+    const driver = compoundRef.current?.getTraditionalSandbox();
+    if (driver) {
+      driver.setActive(true, 'clean_court');
+      setTraditionalSandboxSnapshot(driver.getSnapshot());
+    }
+  }, [selectedPlace]);
+
+  const closeTraditionalSandbox = useCallback(() => {
+    setTraditionalSandboxOpen(false);
+    compoundRef.current?.getTraditionalSandbox()?.setActive(false);
+  }, []);
+
+  useEffect(() => {
+    if (traditionalSandboxOpen && hud.screen !== 'TITLE_MENU') {
+      setTraditionalSandboxOpen(false);
+      compoundRef.current?.getTraditionalSandbox()?.setActive(false);
+    }
+  }, [traditionalSandboxOpen, hud.screen]);
+
+  const traditionalCourtPreview = useMemo(() => {
+    if (hud.screen !== 'TITLE_MENU' || traditionalSandboxOpen) return null;
+    if (traditionalPreviewMode !== 'off') {
+      return buildTraditionalCompoundPreviewData(traditionalPreviewMode);
+    }
+    if (selectedRulesetId === 'traditional_sonko_v1') {
+      return buildTraditionalCompoundPreviewData('clean');
+    }
+    return null;
+  }, [hud.screen, traditionalSandboxOpen, traditionalPreviewMode, selectedRulesetId]);
+
   const lobbyPreview = useMemo<LobbyPreviewState>(
     () => ({
       lobbyTab,
@@ -1549,6 +1666,7 @@ export function SonkoGameExperience() {
       difficulty: selectedDifficulty,
       modifiers: selectedModifiers,
       drawerInspecting: customizerOpen || stallOpen,
+      traditionalCourtPreview,
     }),
     [
       lobbyTab,
@@ -1561,6 +1679,7 @@ export function SonkoGameExperience() {
       selectedModifiers,
       customizerOpen,
       stallOpen,
+      traditionalCourtPreview,
     ]
   );
 
@@ -1593,6 +1712,7 @@ export function SonkoGameExperience() {
         onMatchComplete={handleMatchComplete}
         onLoadProgress={handleSceneLoadProgress}
         onReady={handleSceneReady}
+        onTraditionalSandboxChange={setTraditionalSandboxSnapshot}
       />
 
       <GameLoadingScreen
@@ -1601,8 +1721,26 @@ export function SonkoGameExperience() {
         visible={sceneLoading}
       />
 
+      {/* ACTIVE TRADITIONAL SONKO MATCH & HUD (ALL 5 COURTYARDS) */}
+      {traditionalSandboxOpen &&
+        hud.screen === 'TITLE_MENU' &&
+        traditionalSandboxSnapshot && (
+          <TraditionalOrdinarySandboxOverlay
+            snapshot={traditionalSandboxSnapshot}
+            driver={compoundRef.current?.getTraditionalSandbox() ?? null}
+            cameraPreset={matchCamera}
+            touchControlsMode={settings.touchControlsMode}
+            controllerLayout={settings.touchControllerLayout}
+            onSelectCamera={(cam: CompoundCameraPreset) => {
+              setMatchCamera(cam);
+              compoundRef.current?.setCameraPreset(cam);
+            }}
+            onExit={closeTraditionalSandbox}
+          />
+        )}
+
       {/* EQUATORIAL STAGE 3D GAME LOBBY (HOME · PLAY · COMPETE · WORLD · SOCIAL) */}
-      {hud.screen === 'TITLE_MENU' && (
+      {hud.screen === 'TITLE_MENU' && !traditionalSandboxOpen && (
         <section
           aria-label="Sonko Game Lobby"
           className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between overflow-hidden"
@@ -1836,6 +1974,7 @@ export function SonkoGameExperience() {
             <LobbyHomeOverlay
               activePlaceSpec={activePlaceSpec}
               weatherLabel={hud.weatherLabel}
+              selectedRulesetId={selectedRulesetId}
               selectedMode={selectedMode}
               onSelectMode={handleSelectMode}
               selectedCourtSize={selectedCourtSize}
@@ -1862,6 +2001,8 @@ export function SonkoGameExperience() {
             />
           ) : lobbyTab === 'PLAY' ? (
             <PlayExperienceView
+              selectedRulesetId={selectedRulesetId}
+              onSelectRulesetId={handleSelectRulesetId}
               selectedExperienceId={selectedPlayExpId}
               onSelectExperienceId={setSelectedPlayExpId}
               onPreviewExperienceChange={setHoveredPlayExpId}
@@ -1886,6 +2027,10 @@ export function SonkoGameExperience() {
               onStartMatch={handleStartQuickMatch}
               onStartQuickMode={(mode) => {
                 handleSelectMode(mode);
+                if (selectedRulesetId === 'traditional_sonko_v1') {
+                  launchTraditionalMatch(mode, selectedVenue);
+                  return;
+                }
                 setTitlePeekMode(false);
                 setRoamPlayingMode(false);
                 const cam = settingsRef.current.defaultCamera;
@@ -1922,6 +2067,11 @@ export function SonkoGameExperience() {
               muted={muted}
               onToggleMute={toggleMute}
               progression={progression}
+              traditionalPreviewMode={traditionalPreviewMode}
+              onTraditionalPreviewModeChange={setTraditionalPreviewMode}
+              onOpenTraditionalSandbox={
+                selectedPlace === 'kampala_compound' ? openTraditionalSandbox : undefined
+              }
               onOpenAdvancedTools={() => setAdvancedToolsOpen(true)}
               onExploreWorld={() => {
                 setTitlePeekMode(true);
@@ -1989,6 +2139,10 @@ export function SonkoGameExperience() {
               }}
               onStartQuickMode={(mode) => {
                 handleSelectMode(mode);
+                if (selectedRulesetId === 'traditional_sonko_v1') {
+                  launchTraditionalMatch(mode, selectedVenue);
+                  return;
+                }
                 setTitlePeekMode(false);
                 const cam = settingsRef.current.defaultCamera;
                 setMatchCamera(cam);
@@ -2989,6 +3143,8 @@ export function SonkoGameExperience() {
       {/* QUICK MATCH MODAL */}
       {quickMatchOpen && (
         <QuickMatchModal
+          selectedRulesetId={selectedRulesetId}
+          onSelectRulesetId={handleSelectRulesetId}
           selectedMode={selectedMode}
           onSelectMode={setSelectedMode}
           selectedDifficulty={selectedDifficulty}
@@ -3081,6 +3237,12 @@ export function SonkoGameExperience() {
         onInspectFullYard={() => {
           setTitlePeekMode(true);
         }}
+        isVillageCompound={selectedPlace === 'kampala_compound'}
+        traditionalPreviewMode={traditionalPreviewMode}
+        onTraditionalPreviewModeChange={setTraditionalPreviewMode}
+        onOpenTraditionalSandbox={
+          selectedPlace === 'kampala_compound' ? openTraditionalSandbox : undefined
+        }
       />
 
       {/* COURTYARD STALL MODAL (Docked live 3D side drawer on Lobby) */}

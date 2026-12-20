@@ -166,10 +166,13 @@ export interface CompoundTextureLibrary {
   disposeAll: () => void;
 }
 
-const compoundTextureCache = new Map<number, CompoundTextureLibrary>();
+const compoundTextureCache = new Map<string, CompoundTextureLibrary>();
 
-export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLibrary {
-  const cachedKey = Math.min(4, Math.max(1, Math.round(maxAnisotropy)));
+export function createCompoundTextures(
+  maxAnisotropy: number,
+  compactMobile = false
+): CompoundTextureLibrary {
+  const cachedKey = `${Math.min(4, Math.max(1, Math.round(maxAnisotropy)))}_${compactMobile ? 1 : 0}`;
   const cachedLib = compoundTextureCache.get(cachedKey);
   if (cachedLib) {
     return cachedLib;
@@ -182,8 +185,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     return t;
   };
 
-  // 1. Ugandan Laterite Red Murram Soil (512x512 seamless PBR: Albedo + Normal + Roughness + AO — 4x faster startup!)
-  const mSize = 512;
+  // 1. Ugandan Laterite Red Murram Soil (256x256 on mobile, 512x512 on desktop)
+  const mSize = compactMobile ? 256 : 512;
   const mCanvas = document.createElement('canvas');
   mCanvas.width = mSize;
   mCanvas.height = mSize;
@@ -266,7 +269,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     [142, 86, 56, 0.76],
   ];
 
-  for (let p = 0; p < 420; p++) {
+  const mScale = mSize / 512;
+  for (let p = 0; p < (compactMobile ? 220 : 420); p++) {
     const cx = mRng() * mSize;
     const cy = mRng() * mSize;
     const tier = p < 70 ? 2 : p < 220 ? 1 : 0;
@@ -275,7 +279,9 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
         ? 4.0 + mRng() * 4.4
         : tier === 1
           ? 2.2 + mRng() * 2.2
-          : 1.2 + mRng() * 1.2) * 0.56;
+          : 1.2 + mRng() * 1.2) *
+      0.56 *
+      mScale;
     const ry = rx * (0.68 + mRng() * 0.42);
     const rot = mRng() * Math.PI;
     const cosR = Math.cos(rot);
@@ -469,8 +475,8 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   );
   const plasterNormal = track(buildNormalFromHeight(pHeight, pSize, 1.45, maxAnisotropy));
 
-  // 4. Kiln-Fired Ugandan Clay Brick Compound Wall (512x512 running bond PBR)
-  const bSize = 512;
+  // 4. Kiln-Fired Ugandan Clay Brick Compound Wall (256x256 on mobile, 512x512 on desktop)
+  const bSize = compactMobile ? 256 : 512;
   const bCanvas = document.createElement('canvas');
   bCanvas.width = bSize;
   bCanvas.height = bSize;
@@ -483,7 +489,7 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   const brickCols = 6;
   const rowH = bSize / brickRows;
   const colW = bSize / brickCols;
-  const mortarPx = 5;
+  const mortarPx = compactMobile ? 3 : 5;
 
   for (let y = 0; y < bSize; y++) {
     const row = Math.floor(y / rowH);
@@ -659,41 +665,48 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   );
   const timberNormal = track(buildNormalFromHeight(tHeight, tSize, 2.4, maxAnisotropy));
 
-  // 8. Woven Papyrus Reed Veranda Mat (512x512)
-  const rmSize = 512;
+  // 8. Woven Papyrus Reed Veranda Mat (256x256 on mobile, 512x512 on desktop)
+  const rmSize = compactMobile ? 256 : 512;
+  const rmScale = rmSize / 512;
   const rmCanvas = document.createElement('canvas');
   rmCanvas.width = rmSize;
   rmCanvas.height = rmSize;
   const rmCtx = rmCanvas.getContext('2d')!;
+  if (rmScale !== 1) rmCtx.scale(rmScale, rmScale);
   rmCtx.fillStyle = '#b9965c';
-  rmCtx.fillRect(0, 0, rmSize, rmSize);
+  rmCtx.fillRect(0, 0, 512, 512);
   const rmRng = mulberry32(951);
-  for (let y = 0; y < rmSize; y += 8) {
+  for (let y = 0; y < 512; y += 8) {
     const tone = 165 + Math.round((rmRng() - 0.5) * 28);
     rmCtx.fillStyle = `rgb(${tone}, ${Math.round(tone * 0.81)}, ${Math.round(tone * 0.5)})`;
-    rmCtx.fillRect(0, y, rmSize, 6);
+    rmCtx.fillRect(0, y, 512, 6);
     rmCtx.fillStyle = 'rgba(72, 46, 22, 0.25)';
-    rmCtx.fillRect(0, y + 6, rmSize, 2);
+    rmCtx.fillRect(0, y + 6, 512, 2);
   }
-  for (let x = 24; x < rmSize; x += 64) {
+  for (let x = 24; x < 512; x += 64) {
     rmCtx.fillStyle = 'rgba(84, 52, 24, 0.42)';
-    rmCtx.fillRect(x, 0, 3, rmSize);
+    rmCtx.fillRect(x, 0, 3, 512);
   }
   // Subtle geometric Ugandan border band
   rmCtx.fillStyle = '#7b281c';
-  rmCtx.fillRect(0, 14, rmSize, 18);
-  rmCtx.fillRect(0, rmSize - 32, rmSize, 18);
+  rmCtx.fillRect(0, 14, 512, 18);
+  rmCtx.fillRect(0, 512 - 32, 512, 18);
   const reedMatAlbedo = track(
     configureTexture(new THREE.CanvasTexture(rmCanvas), maxAnisotropy, true, true)
   );
 
   // Matching woven papyrus reed slat normal map
   const rmHeight = new Float32Array(rmSize * rmSize);
+  const rmStep = Math.max(2, Math.round(8 * rmScale));
+  const rmReedFill = Math.max(1, Math.round(6 * rmScale));
+  const rmStitchPeriod = Math.max(8, Math.round(64 * rmScale));
+  const rmStitchOff = Math.round(40 * rmScale);
+  const rmStitchW = Math.max(1, Math.round(3 * rmScale));
   for (let y = 0; y < rmSize; y++) {
-    const reedSlot = y % 8;
-    const reedDome = reedSlot < 6 ? Math.sin((reedSlot / 6) * Math.PI) * 0.72 : 0.08;
+    const reedSlot = y % rmStep;
+    const reedDome = reedSlot < rmReedFill ? Math.sin((reedSlot / rmReedFill) * Math.PI) * 0.72 : 0.08;
     for (let x = 0; x < rmSize; x++) {
-      const stitch = (x + 40) % 64 < 3 ? 0.25 : 0;
+      const stitch = (x + rmStitchOff) % rmStitchPeriod < rmStitchW ? 0.25 : 0;
       const micro = smoothNoiseTile(x / rmSize, y / rmSize, 48, 959) * 0.14;
       rmHeight[y * rmSize + x] = reedDome + stitch + micro;
     }
@@ -921,8 +934,9 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   }
   const grassTuftNormal = track(buildNormalFromHeight(grHeight, 256, 2.8, maxAnisotropy));
 
-  // 11B. Seamless 512x512 Lush Cinematic-Stylized Emerald Turf PBR Set (Terrain Splatting)
-  const tgSize = 512;
+  // 11B. Seamless Lush Emerald Turf PBR Set (256x256 on mobile, 512x512 on desktop)
+  const tgSize = compactMobile ? 256 : 512;
+  const tgScale = tgSize / 512;
   const tgCanvas = document.createElement('canvas');
   tgCanvas.width = tgSize;
   tgCanvas.height = tgSize;
@@ -965,10 +979,10 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   tgCtx.putImageData(tgImg, 0, 0);
 
   // Overdraw soft painterly emerald & sunlit chartreuse blade strokes for plush ground depth
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < (compactMobile ? 320 : 650); i++) {
     const bx = tgRng() * tgSize;
     const by = tgRng() * tgSize;
-    const len = 7 + tgRng() * 11;
+    const len = (7 + tgRng() * 11) * tgScale;
     const ang = tgRng() * Math.PI * 2;
     const sunlit = tgRng() > 0.64;
     tgCtx.strokeStyle = sunlit
@@ -976,7 +990,7 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
       : tgRng() > 0.38
         ? 'rgba(84, 146, 44, 0.32)'
         : 'rgba(38, 76, 20, 0.28)';
-    tgCtx.lineWidth = 1.3 + tgRng() * 1.2;
+    tgCtx.lineWidth = Math.max(0.8, (1.3 + tgRng() * 1.2) * tgScale);
     const dx = Math.cos(ang) * len;
     const dy = Math.sin(ang) * len;
     for (const ox of [-tgSize, 0, tgSize]) {
@@ -1053,18 +1067,20 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
   }
   const cottonNormal = track(buildNormalFromHeight(ctHeight, ctSize, 2.4, maxAnisotropy));
 
-  // 15. East African Wax-Print Kitenge Skirt Fabric (512x512 seamless)
-  const ktSize = 512;
+  // 15. East African Wax-Print Kitenge Skirt Fabric (256x256 on mobile, 512x512 on desktop)
+  const ktSize = compactMobile ? 256 : 512;
+  const fabricScale = ktSize / 512;
   const ktCanvas = document.createElement('canvas');
   ktCanvas.width = ktSize;
   ktCanvas.height = ktSize;
   const ktCtx = ktCanvas.getContext('2d')!;
+  if (fabricScale !== 1) ktCtx.scale(fabricScale, fabricScale);
   ktCtx.fillStyle = '#8b2419';
-  ktCtx.fillRect(0, 0, ktSize, ktSize);
+  ktCtx.fillRect(0, 0, 512, 512);
   const ktRng = mulberry32(1501);
   // Concentric sunburst Kitenge medallions & warm ochre/indigo geometry
-  for (let gy = 64; gy < ktSize; gy += 128) {
-    for (let gx = 64; gx < ktSize; gx += 128) {
+  for (let gy = 64; gy < 512; gy += 128) {
+    for (let gx = 64; gx < 512; gx += 128) {
       ktCtx.strokeStyle = '#e8a832';
       ktCtx.lineWidth = 6;
       ktCtx.beginPath();
@@ -1086,53 +1102,55 @@ export function createCompoundTextures(maxAnisotropy: number): CompoundTextureLi
     }
   }
   // Subtle wax crackle & sun-fade cotton wear
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < (compactMobile ? 300 : 600); i++) {
     ktCtx.fillStyle = ktRng() > 0.5 ? 'rgba(255,235,205,0.06)' : 'rgba(25,10,5,0.07)';
-    ktCtx.fillRect(ktRng() * ktSize, ktRng() * ktSize, 2 + ktRng() * 4, 2 + ktRng() * 4);
+    ktCtx.fillRect(ktRng() * 512, ktRng() * 512, 2 + ktRng() * 4, 2 + ktRng() * 4);
   }
   const kitengeSkirtAlbedo = track(
     configureTexture(new THREE.CanvasTexture(ktCanvas), maxAnisotropy, true, true)
   );
 
-  // 16. Kampala Primary School Plaid Pinafore Dress (512x512 seamless)
-  const plSize = 512;
+  // 16. Kampala Primary School Plaid Pinafore Dress
+  const plSize = ktSize;
   const plCanvas = document.createElement('canvas');
   plCanvas.width = plSize;
   plCanvas.height = plSize;
   const plCtx = plCanvas.getContext('2d')!;
+  if (fabricScale !== 1) plCtx.scale(fabricScale, fabricScale);
   plCtx.fillStyle = '#1c3554';
-  plCtx.fillRect(0, 0, plSize, plSize);
-  for (let p = 0; p < plSize; p += 64) {
+  plCtx.fillRect(0, 0, 512, 512);
+  for (let p = 0; p < 512; p += 64) {
     plCtx.fillStyle = 'rgba(22, 102, 74, 0.42)';
-    plCtx.fillRect(p, 0, 26, plSize);
-    plCtx.fillRect(0, p, plSize, 26);
+    plCtx.fillRect(p, 0, 26, 512);
+    plCtx.fillRect(0, p, 512, 26);
     plCtx.fillStyle = 'rgba(228, 178, 56, 0.65)';
-    plCtx.fillRect(p + 34, 0, 4, plSize);
-    plCtx.fillRect(0, p + 34, plSize, 4);
+    plCtx.fillRect(p + 34, 0, 4, 512);
+    plCtx.fillRect(0, p + 34, 512, 4);
     plCtx.fillStyle = 'rgba(235, 228, 214, 0.45)';
-    plCtx.fillRect(p + 46, 0, 2, plSize);
-    plCtx.fillRect(0, p + 46, plSize, 2);
+    plCtx.fillRect(p + 46, 0, 2, 512);
+    plCtx.fillRect(0, p + 46, 512, 2);
   }
   const plaidDressAlbedo = track(
     configureTexture(new THREE.CanvasTexture(plCanvas), maxAnisotropy, true, true)
   );
 
-  // 17. Sun-Faded Red Play T-Shirt Knit with Subtle Dust Scuffs (512x512)
-  const rjSize = 512;
+  // 17. Sun-Faded Red Play T-Shirt Knit with Subtle Dust Scuffs
+  const rjSize = ktSize;
   const rjCanvas = document.createElement('canvas');
   rjCanvas.width = rjSize;
   rjCanvas.height = rjSize;
   const rjCtx = rjCanvas.getContext('2d')!;
+  if (fabricScale !== 1) rjCtx.scale(fabricScale, fabricScale);
   rjCtx.fillStyle = '#a82820';
-  rjCtx.fillRect(0, 0, rjSize, rjSize);
+  rjCtx.fillRect(0, 0, 512, 512);
   const rjRng = mulberry32(1611);
-  for (let i = 0; i < 1600; i++) {
+  for (let i = 0; i < (compactMobile ? 600 : 1600); i++) {
     rjCtx.fillStyle = rjRng() > 0.5 ? 'rgba(255,215,190,0.04)' : 'rgba(40,8,5,0.05)';
-    rjCtx.fillRect(rjRng() * rjSize, rjRng() * rjSize, 3, 2);
+    rjCtx.fillRect(rjRng() * 512, rjRng() * 512, 3, 2);
   }
   // Yellow neck/sleeve stripe accent band along lower V edge
   rjCtx.fillStyle = '#dca228';
-  rjCtx.fillRect(0, rjSize - 26, rjSize, 12);
+  rjCtx.fillRect(0, 512 - 26, 512, 12);
   const redJerseyAlbedo = track(
     configureTexture(new THREE.CanvasTexture(rjCanvas), maxAnisotropy, true, true)
   );

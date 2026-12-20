@@ -1,3 +1,5 @@
+import { detectCompactMobileDevice } from '../scene3d/deviceProfile';
+
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type DefaultMatchCamera = 'play' | 'eye_view' | 'aim_target' | 'top_aim';
 export type PeriodPreset = 'auto' | 'morning' | 'midday' | 'golden' | 'night';
@@ -31,26 +33,28 @@ export interface SonkoSettings {
 }
 
 const SETTINGS_STORAGE_KEY = 'sonko_settings_v1';
+const SETTINGS_REVISION_KEY = 'sonko_settings_rev';
+const CURRENT_SETTINGS_REVISION = 2;
 
 export const QUALITY_PRESET_VALUES: Record<
   GraphicsQuality,
   { shadowsEnabled: boolean; dustEnabled: boolean; pixelRatioScale: number }
 > = {
-  low: { shadowsEnabled: false, dustEnabled: false, pixelRatioScale: 1 },
-  medium: { shadowsEnabled: true, dustEnabled: true, pixelRatioScale: 1.25 },
+  low: { shadowsEnabled: false, dustEnabled: false, pixelRatioScale: 0.75 },
+  medium: { shadowsEnabled: true, dustEnabled: true, pixelRatioScale: 1 },
   high: { shadowsEnabled: true, dustEnabled: true, pixelRatioScale: 1.5 },
 };
 
 export const DEFAULT_SETTINGS: SonkoSettings = {
   sfxVolume: 0.85,
   voiceVolume: 0.9,
-  subtitlesEnabled: true,
-  dialogToastMode: 'toast',
-  instructionToastMode: 'idle_30s',
+  subtitlesEnabled: false,
+  dialogToastMode: 'off',
+  instructionToastMode: 'off',
   graphicsQuality: 'medium',
   shadowsEnabled: true,
   dustEnabled: true,
-  pixelRatioScale: 1.25,
+  pixelRatioScale: 1,
   defaultCamera: 'play',
   cameraShake: true,
   dynamicWeather: true,
@@ -60,7 +64,7 @@ export const DEFAULT_SETTINGS: SonkoSettings = {
   tiltSensitivity: 1.0,
   tiltSmoothing: 0.65,
   tiltInvert: false,
-  adPersonalizationConsent: 'unset',
+  adPersonalizationConsent: 'non_personalized',
 };
 
 function clamp01(val: unknown, fallback: number): number {
@@ -79,7 +83,18 @@ export function loadSettings(): SonkoSettings {
   }
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) {
+      return detectCompactMobileDevice()
+        ? {
+            ...DEFAULT_SETTINGS,
+            graphicsQuality: 'low',
+            shadowsEnabled: false,
+            dustEnabled: false,
+            pixelRatioScale: 1,
+            dynamicWeather: false,
+          }
+        : { ...DEFAULT_SETTINGS };
+    }
     const parsed = JSON.parse(raw) as Partial<SonkoSettings>;
     const graphicsQuality: GraphicsQuality =
       parsed.graphicsQuality === 'low' ||
@@ -112,32 +127,44 @@ export function loadSettings(): SonkoSettings {
         ? parsed.touchControllerLayout
         : DEFAULT_SETTINGS.touchControllerLayout;
 
-    const instructionToastMode: InstructionToastMode =
-      parsed.instructionToastMode === 'idle_30s' ||
-      parsed.instructionToastMode === 'always' ||
-      parsed.instructionToastMode === 'off'
-        ? parsed.instructionToastMode
-        : DEFAULT_SETTINGS.instructionToastMode;
+    const savedRev = Number(window.localStorage.getItem(SETTINGS_REVISION_KEY) ?? '1');
+    const needsPopupCleanupMigration = !Number.isFinite(savedRev) || savedRev < CURRENT_SETTINGS_REVISION;
 
-    const subtitlesEnabled =
-      typeof parsed.subtitlesEnabled === 'boolean'
-        ? parsed.subtitlesEnabled
-        : DEFAULT_SETTINGS.subtitlesEnabled;
+    const instructionToastMode: InstructionToastMode =
+      needsPopupCleanupMigration && parsed.instructionToastMode === 'idle_30s'
+        ? 'off'
+        : parsed.instructionToastMode === 'idle_30s' ||
+            parsed.instructionToastMode === 'always' ||
+            parsed.instructionToastMode === 'off'
+          ? parsed.instructionToastMode
+          : DEFAULT_SETTINGS.instructionToastMode;
 
     const dialogToastMode: DialogToastMode =
-      parsed.dialogToastMode === 'toast' ||
-      parsed.dialogToastMode === 'bubbles' ||
-      parsed.dialogToastMode === 'off'
-        ? parsed.dialogToastMode
-        : subtitlesEnabled
-          ? DEFAULT_SETTINGS.dialogToastMode
-          : 'off';
+      needsPopupCleanupMigration && parsed.dialogToastMode === 'toast'
+        ? 'off'
+        : parsed.dialogToastMode === 'toast' ||
+            parsed.dialogToastMode === 'bubbles' ||
+            parsed.dialogToastMode === 'off'
+          ? parsed.dialogToastMode
+          : DEFAULT_SETTINGS.dialogToastMode;
+
+    const subtitlesEnabled =
+      dialogToastMode !== 'off' &&
+      (typeof parsed.subtitlesEnabled === 'boolean'
+        ? parsed.subtitlesEnabled
+        : DEFAULT_SETTINGS.subtitlesEnabled);
 
     const adPersonalizationConsent: AdPersonalizationConsent =
-      parsed.adPersonalizationConsent === 'personalized' ||
-      parsed.adPersonalizationConsent === 'non_personalized'
-        ? parsed.adPersonalizationConsent
-        : DEFAULT_SETTINGS.adPersonalizationConsent;
+      needsPopupCleanupMigration && parsed.adPersonalizationConsent === 'unset'
+        ? 'non_personalized'
+        : parsed.adPersonalizationConsent === 'personalized' ||
+            parsed.adPersonalizationConsent === 'non_personalized'
+          ? parsed.adPersonalizationConsent
+          : DEFAULT_SETTINGS.adPersonalizationConsent;
+
+    if (needsPopupCleanupMigration) {
+      window.localStorage.setItem(SETTINGS_REVISION_KEY, String(CURRENT_SETTINGS_REVISION));
+    }
 
     return {
       sfxVolume: clamp01(parsed.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
@@ -197,6 +224,7 @@ export function saveSettings(settings: SonkoSettings): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(SETTINGS_REVISION_KEY, String(CURRENT_SETTINGS_REVISION));
   } catch {
     // Ignore storage quota errors
   }

@@ -18,6 +18,7 @@ import {
   LOCAL_PLAY_MODE_ORDER,
 } from '../../game/matchLabels';
 import { COURT_VENUES, ProgressionData, WorldPlaceSpec } from '../../game/progression';
+import type { PlayableRulesetId } from '../../game/matchPreferences';
 import { ChallengeModifiers, CourtSize, Difficulty, PlayMode } from '../../game/types';
 import { CowrieIcon, UI_TEXT } from '../ui';
 import { LobbyTabId } from './LobbyTopBar';
@@ -25,6 +26,7 @@ import { LobbyTabId } from './LobbyTopBar';
 interface LobbyHomeOverlayProps {
   activePlaceSpec: WorldPlaceSpec;
   weatherLabel: string;
+  selectedRulesetId: PlayableRulesetId;
   selectedMode: PlayMode;
   onSelectMode: (mode: PlayMode) => void;
   selectedCourtSize: CourtSize;
@@ -55,6 +57,7 @@ const QUICK_MODE_CHOICES: Array<{ id: PlayMode; label: string }> =
 export function LobbyHomeOverlay({
   activePlaceSpec,
   weatherLabel,
+  selectedRulesetId,
   selectedMode,
   onSelectMode,
   selectedCourtSize,
@@ -132,15 +135,23 @@ export function LobbyHomeOverlay({
 
             {/* Quiet, unboxed metadata */}
             <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#F5ECDD]/90 [@media(max-height:540px)]:hidden ${UI_TEXT.monoNum}`}>
-              <span>{getCourtSizeLabel(selectedCourtSize, 'squares')}</span>
-              <span aria-hidden="true" className="text-[#F5ECDD]/40">·</span>
-              <span className="font-sans text-[#F5ECDD]">{getDifficultyLabel(selectedDifficulty)}</span>
-              {activeModCount > 0 && (
+              <span className="font-sans font-semibold text-[#FDE68A]">
+                {selectedRulesetId === 'traditional_sonko_v1'
+                  ? 'Traditional · 9-Class X-Court'
+                  : `Digital · ${getCourtSizeLabel(selectedCourtSize, 'squares')}`}
+              </span>
+              {selectedRulesetId !== 'traditional_sonko_v1' && (
                 <>
                   <span aria-hidden="true" className="text-[#F5ECDD]/40">·</span>
-                  <span className="font-sans text-[#EFB342]">
-                    {activeModCount} {activeModCount === 1 ? 'Mod' : 'Mods'}
-                  </span>
+                  <span className="font-sans text-[#F5ECDD]">{getDifficultyLabel(selectedDifficulty)}</span>
+                  {activeModCount > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-[#F5ECDD]/40">·</span>
+                      <span className="font-sans text-[#EFB342]">
+                        {activeModCount} {activeModCount === 1 ? 'Mod' : 'Mods'}
+                      </span>
+                    </>
+                  )}
                 </>
               )}
               <span aria-hidden="true" className="text-[#F5ECDD]/40">·</span>
@@ -165,32 +176,6 @@ export function LobbyHomeOverlay({
 
         {/* Lower Perimeter: Dominant Play Match CTA (Left/Bottom) + Simplified Mission/Tour (Right) */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 [@media(max-height:540px)]:gap-2 mt-auto">
-          
-          {/* Compact Mobile Portrait Quest + Tour Strip (< md, hidden in short landscape) */}
-          <div className="pointer-events-auto md:hidden [@media(max-height:540px)]:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#18251F]/92 border border-[#F5ECDD]/12">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('PLAY')}
-              className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
-            >
-              {dailyMission.completed ? (
-                <Check className="w-3.5 h-3.5 text-[#819A76] shrink-0" aria-hidden="true" />
-              ) : (
-                <Target className="w-3.5 h-3.5 text-[#EFB342] shrink-0" aria-hidden="true" />
-              )}
-              <span className="text-xs font-medium text-[#F5ECDD] truncate">
-                {missionSpec.title}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenTour}
-              className={`inline-flex items-center gap-1 text-[11px] font-bold text-[#EFB342] shrink-0 cursor-pointer ${UI_TEXT.monoNum}`}
-            >
-              <span>Tour {venuesConquered}/4</span>
-            </button>
-          </div>
-
           {/* Action Hub: Play Match as Single Dominant Primary Action */}
           <div className="pointer-events-auto w-full md:w-[360px] [@media(max-height:540px)]:w-[300px] flex flex-col gap-2.5 [@media(max-height:540px)]:gap-1.5">
             {/* Clean Segmented Mode Selector */}
@@ -224,7 +209,7 @@ export function LobbyHomeOverlay({
                 className="flex-1 min-h-[48px] [@media(max-height:540px)]:min-h-[40px] flex items-center justify-center gap-3 py-3.5 px-6 [@media(max-height:540px)]:py-2 [@media(max-height:540px)]:px-4 rounded-xl bg-[#EFB342] hover:bg-[#F3BE58] text-[#18251F] font-display font-extrabold text-lg [@media(max-height:540px)]:text-base tracking-tight shadow-[0_10px_25px_-5px_rgba(239,179,66,0.4)] transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#EFB342]"
               >
                 <Play className="w-5 h-5 [@media(max-height:540px)]:w-4 [@media(max-height:540px)]:h-4 fill-current" aria-hidden="true" />
-                <span>PLAY MATCH</span>
+                <span>{selectedRulesetId === 'traditional_sonko_v1' ? 'PLAY SONKO' : 'PLAY MATCH'}</span>
               </button>
 
               <button

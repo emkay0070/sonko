@@ -58,7 +58,12 @@ import {
 import { CHARACTER_SLOTS, ChildStyle } from './characters';
 import { CharacterEmotion } from './glbAppearance';
 import { CharacterPoseCommand } from './glbCharacterController';
-import { courtNormalizedToWorld, CourtRenderSyncState, SonkoCourt3D } from './sonkoCourt3D';
+import {
+  courtNormalizedToWorld,
+  CourtRenderSyncState,
+  SonkoCourt3D,
+  type TraditionalCourtPreviewRenderData,
+} from './sonkoCourt3D';
 
 export interface EngineCameraFocusState {
   screen: GameScreen;
@@ -109,6 +114,7 @@ export interface LobbyPreviewState {
   difficulty: Difficulty;
   modifiers: ChallengeModifiers;
   drawerInspecting: boolean;
+  traditionalCourtPreview?: TraditionalCourtPreviewRenderData | null;
 }
 
 export interface EngineCosmetics {
@@ -1079,6 +1085,10 @@ export class Sonko3DGameEngine {
       aimPreviewMode: this.rules.landingPreviewMode,
       aimArcFraction: this.rules.previewArcFraction,
       forceNight: this.isNightForced(),
+      traditionalPreview:
+        this.screen === 'TITLE_MENU'
+          ? (this.cosmetics.lobbyPreview?.traditionalCourtPreview ?? null)
+          : null,
     };
   }
 
@@ -1091,13 +1101,16 @@ export class Sonko3DGameEngine {
 
     if (this.screen === 'TITLE_MENU') {
       const lp = this.cosmetics.lobbyPreview;
+      const inspectingTraditionalCourt = Boolean(lp?.traditionalCourtPreview);
       const lobbyTab = lp?.lobbyTab ?? 'HOME';
       const socialSub = lp?.socialSubView ?? 'MY_IDENTITY';
       const expId = lp?.playExperienceId ?? 'quick_match';
       const soloIdentityMode =
-        Boolean(lp?.drawerInspecting) ||
-        (lobbyTab === 'SOCIAL' && socialSub === 'MY_IDENTITY');
-      const modeStagingActive = lobbyTab === 'PLAY' || lobbyTab === 'HOME';
+        !inspectingTraditionalCourt &&
+        (Boolean(lp?.drawerInspecting) ||
+          (lobbyTab === 'SOCIAL' && socialSub === 'MY_IDENTITY'));
+      const modeStagingActive =
+        !inspectingTraditionalCourt && (lobbyTab === 'PLAY' || lobbyTab === 'HOME');
 
       for (const spec of CHARACTER_SLOTS) {
         const defaultYaw = Math.atan2(spec.lookTarget[0] - spec.x, spec.lookTarget[1] - spec.z);
@@ -2302,18 +2315,31 @@ export class Sonko3DGameEngine {
       } else if (this.mode === 'ONLINE_1V1' && this.activePlayerIndex !== this.onlineLocalSlot) {
         return;
       } else {
+        let aimChanged = false;
         if (this.heldKeys.has('ArrowLeft') || this.heldKeys.has('KeyA')) {
-          this.aimAngleOffset = Math.max(-0.42, this.aimAngleOffset - dt * 0.75);
+          const next = Math.max(-0.42, this.aimAngleOffset - dt * 0.75);
+          if (Math.abs(next - this.aimAngleOffset) > 1e-5) {
+            this.aimAngleOffset = next;
+            aimChanged = true;
+          }
         }
         if (this.heldKeys.has('ArrowRight') || this.heldKeys.has('KeyD')) {
-          this.aimAngleOffset = Math.min(0.42, this.aimAngleOffset + dt * 0.75);
+          const next = Math.min(0.42, this.aimAngleOffset + dt * 0.75);
+          if (Math.abs(next - this.aimAngleOffset) > 1e-5) {
+            this.aimAngleOffset = next;
+            aimChanged = true;
+          }
         }
         const combinedAimAxis = Math.max(-1, Math.min(1, this.touchAxisX + this.tiltAxisX));
         if (Math.abs(combinedAimAxis) > 0.01 && this.phase === 'TOSS_AIM') {
-          this.aimAngleOffset = Math.max(
+          const next = Math.max(
             -0.42,
             Math.min(0.42, this.aimAngleOffset + combinedAimAxis * dt * 0.8)
           );
+          if (Math.abs(next - this.aimAngleOffset) > 1e-5) {
+            this.aimAngleOffset = next;
+            aimChanged = true;
+          }
         }
         if (this.isCharging) {
           this.aimPower += this.aimChargeDir * chargeVel * dt;
@@ -2324,13 +2350,17 @@ export class Sonko3DGameEngine {
             this.aimPower = AIM_CHARGE_START_POWER;
             this.aimChargeDir = 1;
           }
+          aimChanged = true;
         } else if (this.phase === 'CLAIM_AIM') {
           this.aimAngleOffset = Math.sin(this.time * 2.1) * 0.24;
+          aimChanged = true;
         }
-        if (this.mode === 'ONLINE_1V1' && this.activePlayerIndex === this.onlineLocalSlot) {
-          sonkoOnline.sendAim(this.aimAngleOffset, this.aimPower, this.isCharging);
+        if (aimChanged) {
+          if (this.mode === 'ONLINE_1V1' && this.activePlayerIndex === this.onlineLocalSlot) {
+            sonkoOnline.sendAim(this.aimAngleOffset, this.aimPower, this.isCharging);
+          }
+          this.pushHud(false);
         }
-        this.pushHud(false);
       }
       return;
     }

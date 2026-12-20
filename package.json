@@ -9,7 +9,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:geometry": "tsx tests/traditionalCourtGeometry.test.ts",
+    "test:ordinary": "tsx tests/traditionalOrdinaryGameplay.test.ts",
+    "test:ready": "tsx tests/traditionalReadyGameplay.test.ts",
+    "test:match": "tsx tests/traditionalMatchLifecycle.test.ts",
+    "test:experience": "tsx tests/traditionalExperiencePhase09F.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
