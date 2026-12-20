@@ -1,4 +1,88 @@
 {
+  "713f19b8-ee46-4d4f-ba91-2cde383bd19f": {
+    "version": 1,
+    "avatar": {
+      "hairStyle": "braids",
+      "primaryColor": "#15803D",
+      "accentColor": "#FBBF24"
+    },
+    "unlockedStones": [
+      "river_pebble"
+    ],
+    "unlockedOutfits": [
+      "banana_emerald"
+    ],
+    "unlockedStencils": [
+      "basket_weave"
+    ],
+    "equippedStone": "river_pebble",
+    "equippedOutfit": "banana_emerald",
+    "equippedStencil": "basket_weave",
+    "updatedAt": "2026-12-20T12:24:52.545Z"
+  },
+  "4f17a86d-da9a-448a-9b30-b1e7891130bc": {
+    "version": 1,
+    "avatar": {
+      "hairStyle": "braids",
+      "primaryColor": "#15803D",
+      "accentColor": "#FBBF24"
+    },
+    "unlockedStones": [
+      "river_pebble"
+    ],
+    "unlockedOutfits": [
+      "banana_emerald"
+    ],
+    "unlockedStencils": [
+      "basket_weave"
+    ],
+    "equippedStone": "river_pebble",
+    "equippedOutfit": "banana_emerald",
+    "equippedStencil": "basket_weave",
+    "updatedAt": "2026-12-20T12:17:37.895Z"
+  },
+  "4eb7651b-9c76-49b7-97d5-8bac886f02f4": {
+    "version": 1,
+    "avatar": {
+      "hairStyle": "braids",
+      "primaryColor": "#15803D",
+      "accentColor": "#FBBF24"
+    },
+    "unlockedStones": [
+      "river_pebble"
+    ],
+    "unlockedOutfits": [
+      "banana_emerald"
+    ],
+    "unlockedStencils": [
+      "basket_weave"
+    ],
+    "equippedStone": "river_pebble",
+    "equippedOutfit": "banana_emerald",
+    "equippedStencil": "basket_weave",
+    "updatedAt": "2026-12-20T12:16:12.033Z"
+  },
+  "a579c87e-9b70-479d-9eba-c57453ed5fb0": {
+    "version": 1,
+    "avatar": {
+      "hairStyle": "braids",
+      "primaryColor": "#15803D",
+      "accentColor": "#FBBF24"
+    },
+    "unlockedStones": [
+      "river_pebble"
+    ],
+    "unlockedOutfits": [
+      "banana_emerald"
+    ],
+    "unlockedStencils": [
+      "basket_weave"
+    ],
+    "equippedStone": "river_pebble",
+    "equippedOutfit": "banana_emerald",
+    "equippedStencil": "basket_weave",
+    "updatedAt": "2026-12-20T12:13:33.590Z"
+  },
   "36a717fe-1da2-435b-9a9c-2184280b9972": {
     "version": 1,
     "avatar": {

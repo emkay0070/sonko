@@ -1,0 +1,282 @@
+# Sonko — Performance Baseline & Measurement Foundation (PF-01B)
+
+> **Status:** **Partial Runtime Baseline Collected (Software WebGL2 — SwiftShader).**
+> Three real runtime benchmark captures were recorded in Chromium Headless Shell against `http://127.0.0.1:3000/play?perf=1` and saved in `docs/technical/benchmarks/pf01b/`.
+> **Important Caveat:** All runtime captures in this container ran on **SwiftShader software WebGL2** (`isSoftwareGl: true`, `isLowSpec: true`, shadows forced off). Draw calls, triangle counts, geometry/texture counts, visibility/culling counts, hair LOD stats, character build times, JS heap, and lifecycle timings are **real measured values**. However, FPS / frame pacing numbers **do NOT represent real hardware GPU performance** — hardware desktop & physical Android captures remain required.
+
+---
+
+## 1. Performance Targets (Goals, Not Yet Verified on Hardware)
+
+| Tier | Target | Current Baseline Status |
+| --- | --- | --- |
+| **Capable hardware (desktop / modern mobile)** | Stable **60 FPS** (`<= 16.67 ms` frame budget) | **Unverified on real GPU.** Measured triangle load (`3.09M–3.57M` tris/frame) and `675` draw calls represent a high risk even on mid-tier hardware. |
+| **Supported lower-end / compact mobile** | Stable **30 FPS** (`<= 33.33 ms` frame budget) | **Unverified on real GPU.** Compact mobile viewport (`844×390`) recorded `3,570,680` tris and `717` calls with shadows off. |
+| **Frame pacing & responsiveness** | Minimal `> 33.4 ms` / `> 50 ms` spikes | **Unverified on real GPU.** CPU-side steady-state `tickCpuMs` varied `10.8–68.3 ms` under SwiftShader. |
+| **Regression policy** | No material regressions across baseline captures | Enforce per `AGENTS.md` Section 6. |
+
+---
+
+## 2. Test Environment & Artifact Sources
+
+All runtime measurements in Sections 6–8 come verbatim from the three JSON files committed under `docs/technical/benchmarks/pf01b/`:
+
+| File | Captured At (UTC) | Scope |
+| --- | --- | --- |
+| `01_startup_home_chars.json` | `2026-12-20T12:16:24.039Z` | Cold startup, home/lobby (`kampala_compound`), all 4 character builds, top triangle batches, visibility, console warnings |
+| `02_gameplay_camera_lifecycle.json` | `2026-12-20T12:19:39.674Z` | Home, Traditional gameplay, Solo practice, camera cycle & wheel zoom, 2× full-page reload checks |
+| `03_worlds_presets_multi.json` | `2026-12-20T12:26:00.850Z` | Multi-character 2v2, match restart (`Menu → PLAY SONKO`), Low/Medium/High presets, compact mobile viewport (`844×390`) |
+
+### Capture Environment
+- **URL:** `http://127.0.0.1:3000/play?perf=1` (`PerfDiagnosticsPanel` visible, `consoleErrorCount: 0`, `pageErrorCount: 0`)
+- **Browser:** `HeadlessChrome/155.0.8059.12`, Linux x86_64
+- **Host Resources:** `hardwareConcurrency: 2`, `deviceMemoryGB: 4`
+- **Desktop Viewport:** `1280×720`, DPR `1.0`
+- **Compact Mobile Emulation Viewport:** `844×390`, `deviceScaleFactor: 2`, `isMobile: true`, `hasTouch: true`
+- **WebGL Renderer:** `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)` — **software WebGL2**
+- **Device Profile:** `isSoftwareGl: true`, `isLowSpec: true`, `shadowMapEnabled: false` across all presets (`appliedPixelRatio: 0.85` on Medium/High, `0.75` on Low)
+
+### Measurement Artifact Warning (`frameStats` FPS Readings)
+- In `01` (`currentFps: 625`, `avgFrameMs: 1.6 ms`) and `02` (`currentFps: 666.7`, `avgFrameMs: 1.5 ms`), `frameStats.sampleCount` was **`1`** (and `03` showed `PERF 526 FPS` in the panel header).
+- **Do NOT quote `526–667 FPS` as real rendering performance.** Those figures reflect a single-sample rAF delta artifact under SwiftShader pacing while actual measured CPU tick/render calls were **`10.0–68.3 ms`** steady-state (and EMA `avgTickCpuMs` was **`1,172.22–3,509.57 ms`**, heavily skewed by initial shader compilation frames).
+
+---
+
+## 3. Instrumentation Architecture
+
+- **Core Store:** `src/scene3d/perfInstrumentation.ts` (`perfStore`) — zero external dependencies, pure TypeScript, pre-allocated `Float32Array` ring buffers (`300` live frames, `900` scenario frames), zero continuous `console.log`.
+- **Activation Gate (Disabled by Default):** Activates **only** when URL contains `?perf=1`, `localStorage.getItem('sonko_perf_overlay') === '1'`, or a scenario recording is active.
+- **Developer Overlay:** `src/components/dev/PerfDiagnosticsPanel.tsx` (mounted in `SonkoGameExperience.tsx`), polls at **2 Hz (`500 ms`)**, `pointer-events-none` outer wrapper, provides **Start Capture / Stop**, **Reset**, **Min / Off**, **Export JSON**, and **Copy JSON**.
+- **Console Hooks:**
+  - `window.__sonkoPerf()` — full live diagnostic snapshot (`visibility`, `shadows`, `hairLOD`, `topTriangleBatches`, `graphicsCounters`, `phase2Counters`, plus `pf01b`).
+  - `window.__sonkoPerfReport()` — structured `PerfExportReport` (`schemaVersion: '1.0.0'`).
+  - Both globals are deleted in `ugandanCompoundScene.ts` `dispose()`.
+- **Collection Points:** `src/scene3d/glbCharacterController.ts` (per-slot build/mesh/tri/hair/bone/material metrics) and `src/scene3d/ugandanCompoundScene.ts` (lifecycle, transitions, graphics presets, CPU subsystem EMAs, `renderer.info`).
+
+---
+
+## 4. Available vs. Unavailable Metrics
+
+### Available *(Captured in `pf01b/*.json`)*
+- `renderer.info`: draw calls, triangles, lines, points, frame counter, tracked geometries & textures (**object counts only, NOT GPU bytes/VRAM**).
+- CPU wall-clock timings: `lastTickCpuMs`, `avgTickCpuMs`, `lastRenderCpuMs`, `avgRenderCpuMs`, per-subsystem EMAs (`engine`, `courtSync`, `charUpdate`, `terrainWetness`, `windUpdate`, `atmoSync`, `worldEnvUpdate`, `particleUpdate`, `cameraControls`, `calloutOverlay`).
+- Lifecycle timings: `lastSceneInitMs`, `timeToFirstFrameMs`, `timeToReadyMs`, `sceneMountCount`, `sceneDisposeCount`, `sceneTransitions[]`, `graphicsPresetChanges[]`.
+- Character build timings & counts: `generationMs`, `appearanceMs`, `rigAssemblyMs`, `totalAssemblyMs`, `meshCount`, `triangleCount`, `hairTriangles`, `boneCount`, `materialCount`.
+- Visibility & batch breakdown: `activeMeshes`, `visibleInFrustumMeshes`, `culledByFrustumMeshes`, `activeInstancedBatches`, `culledInstancedBatches`, grass/tree batch counts, `hairLOD`, `topTriangleBatches`.
+- Chromium JS heap (`performance.memory`): `usedMB`, `totalMB`, `limitMB` (JS objects **only** — excludes VRAM, decoded image bitmaps, `AudioBuffer`s, and native RSS).
+
+### Unavailable *(Explicitly Marked `unavailable`)*
+| Metric | Status | Reason |
+| --- | --- | --- |
+| `gpuFrameTimeMs` | `unavailable` | `EXT_disjoint_timer_query_webgl2` disabled/unsupported across many browsers and mobile WebViews. |
+| `gpuVramBytes` | `unavailable` | Standard WebGL does not expose VRAM allocations in bytes. |
+| `totalNativeAppMemoryMB` | `unavailable` | Browser JS cannot inspect native process RSS, decoded image caches, or Android WebView memory. |
+| **True hardware GPU FPS, 1% low, p50/p95/p99, spikes** | `unavailable (this container)` | Requires real hardware GPU capture (desktop Chrome + physical Android phone) over a multi-second capture window (`sampleCount >> 1`). |
+| **Shadow-enabled (`Medium`/`High`) GPU cost** | `unavailable (this container)` | `isSoftwareGl: true` forces `shadowMapEnabled: false` across all presets. |
+
+---
+
+## 5. Device Profiles & Graphics Quality Presets
+
+| Source | Profile / Preset | Settings / Thresholds |
+| --- | --- | --- |
+| `src/scene3d/deviceProfile.ts` | `isSoftwareGl` | `SwiftShader`, `llvmpipe`, `softpipe`, `Software`, `Basic Render` (or no WebGL2 context). |
+| `src/scene3d/deviceProfile.ts` | `isCompactMobile` | Mobile UA, coarse pointer with `min(w,h) < 900`, or `min(w,h) < 640 && deviceMemory <= 4`. |
+| `src/scene3d/deviceProfile.ts` | `isLowSpec` | `isSoftwareGl || isCompactMobile || deviceMemory <= 4`. |
+| `src/game/settings.ts` | `low` *(compact mobile default)* | `shadowsEnabled: false`, `dustEnabled: false`, `pixelRatioScale: 0.75`, `dynamicWeather: false`. |
+| `src/game/settings.ts` | `medium` *(desktop default)* | `shadowsEnabled: true`, `dustEnabled: true`, `pixelRatioScale: 1.0`. |
+| `src/game/settings.ts` | `high` | `shadowsEnabled: true`, `dustEnabled: true`, `pixelRatioScale: 1.5`. |
+| `ugandanCompoundScene.ts` | Runtime DPR clamps | Software GL `<= 0.85`, compact mobile `<= 1.0`, desktop `<= 1.5`, dynamic `adaptiveDprCap` (`1.0 → 0.85 → 0.75`) under sustained slow frames. |
+| `ugandanCompoundScene.ts` | Shadow throttling | Disabled when `isLowSpec`; throttled to every 2–3 frames when `avgRafDeltaMs > 19.5` or `avgTickCpuMs > 15.0`. |
+
+---
+
+## 6. Measured Character Baseline *(Comparison Target for Future Hybrid Engine)*
+
+Source: `docs/technical/benchmarks/pf01b/01_startup_home_chars.json` (`characterBuilds[]` & `hairLOD`). All 4 actors are built-in procedural meshes mounted at `activeLod: 0` with `transitionCount: 0`.
+
+| Slot | Mount | Gen (ms) | Appear (ms) | Rig (ms) | Total (ms) | Body Tris | Hair Tris | Combined Tris | Meshes | Bones | Mats | Dist (m) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `kato` | Sync | `1,493.3` | `144.1` | `8.1` | **`1,645.6`** | `63,648` | `104,224` | `167,872` | `43` | `19` | `20` | `3.0` |
+| `namukasa` | Staggered | `16,643.4` | `195.7` | `1.6` | **`16,840.8`** | `91,744` | `15,136` | `106,880` | `115` | `19` | `19` | `5.2` |
+| `auma` | Staggered | `780.2` | `79.7` | `1.3` | **`861.4`** | `67,176` | `144,640` | `211,816` | `57` | `19` | `19` | `7.2` |
+| `ssemakula` | Staggered | `13,106.9` | `81.4` | `1.2` | **`13,189.7`** | `65,184` | **`279,224`** | **`344,408`** | `47` | `19` | `20` | `3.5` |
+| **Total (4 actors)** | — | **`32,023.8`** | **`500.9`** | **`12.2`** | **`32,537.5`** | **`287,752`** | **`543,224`** | **`830,976`** | **`262`** | **`76`** | **`78`** | — |
+
+**Key Character Findings:**
+- **98.4% of character build time is procedural geometry/hair generation** (`32,023.8 ms` / `32,537.5 ms`). Material/appearance setup is `500.9 ms` (1.5%); rig assembly is only `12.2 ms` (0.04%).
+- **`namukasa` (`16.8 s`, `115` meshes) and `ssemakula` (`13.2 s`, `279,224` hair tris)** account for **92.3%** of total character build time!
+- **All 4 characters remained locked at `activeLod: 0`** even at `3.0–7.2 m` camera distance (`transitionCount: 0` across every camera angle sampled).
+
+---
+
+## 7. Measured Runtime Scenario Results
+
+### 7.1 Startup & Reload Lifecycle *(SwiftShader, Software GL)*
+
+| Run | Source | `sceneInitMs` | `timeToFirstFrameMs` | `timeToReadyMs` | Wall-to-All-Ready | JS Heap Used |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Cold startup (`1280×720`) | `01` | `13,833.1 ms` | `18,145.5 ms` | `36,298.1 ms` | `52,008 ms` | `64.85 MB` |
+| Reload cycle 1 (warm cache) | `02` | `7,905.9 ms` | `11,191.3 ms` | `30,346.6 ms` | — | `61.04 MB` |
+| Reload cycle 2 (warm cache) | `02` | `7,671.7 ms` | `11,006.8 ms` | `28,498.2 ms` | — | `61.04 MB` |
+| Preset reload — `low` | `03` | `78,668.1 ms` | — | `152,422.8 ms` | — | `61.04 MB` |
+| Preset reload — `medium` | `03` | `96,183.7 ms` | — | `175,198.0 ms` | — | `61.04 MB` |
+| Preset reload — `high` | `03` | `102,542.2 ms` | — | `179,309.0 ms` | — | `61.04 MB` |
+| Compact mobile (`844×390`, DPR `0.85`) | `03` | `73,004.9 ms` | — | `118,598.1 ms` | — | `61.04 MB` |
+
+*(Note: `03` preset and mobile reloads ran under heavy CPU contention in the 2-vCPU container; compare relative ratios rather than absolute seconds.)*
+
+### 7.2 Renderer & Scene Stats Across Scenarios *(All `kampala_compound`, Shadows OFF)*
+
+| Scenario | Source | Draw Calls | Triangles | Geos | Tex | Active / Vis / Culled Meshes | Hair Tris | `tickCpuMs` / `renderCpuMs` | JS Heap |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| **Home / Lobby** (`1280×720`) | `01` / `02` | `675` | **`3,348,070`** | `489` | `143` | `1,210` / `669` / `541` | `543,224` | `40.1–55.0` / `39.2–53.5` | `61.04–64.85 MB` |
+| **Traditional Gameplay** | `02` | `675` | **`3,348,070`** | `489` | `143` | `1,210` / `669` / `541` | `543,224` | `40.1` / `39.2` | `61.04 MB` |
+| **Solo Practice** | `02` | `624` | `3,209,470` | `501` | `143` | `1,187` / `619` / `568` | `543,224` | `13.0` / `11.8` | `61.04 MB` |
+| **Multi-Character 2v2** | `03` | `675` | **`3,348,070`** | `489` | `143` | `1,210` / `669` / `541` | `543,224` | `17.8` / `17.0` | `61.04 MB` |
+| **Camera Cycle (Steps 1–2)** | `02` | `675` | `3,348,070` | — | — | `669` vis / `541` culled | `543,224` | `40.1` / `39.2` | — |
+| **Camera Cycle (Steps 3–4)** | `02` | `476` | `3,212,092` | — | — | `471` vis / `716` culled | `543,224` | `68.3` / `63.3` | — |
+| **Camera Wheel Zoom In** | `02` | `461` | `3,085,356` | — | — | `456` vis | — | `12.9` / `11.7` | — |
+| **Camera Wheel Zoom Out** | `02` | `489` | `3,237,872` | — | — | `483` vis | — | `10.8` / `10.0` | — |
+| **Match Restart — Before** | `03` | `675` | `3,348,070` | `489` | `143` | — | — | — | `61.04 MB` |
+| **Match Restart — After** | `03` | `648` | `3,210,394` | **`503` (+14)** | `143` | — | — | — | `61.04 MB` |
+| **Preset: `low`** (`DPR 0.75`) | `03` | `674` | `3,348,070` | `488` | `143` | — | — | — | `61.04 MB` |
+| **Preset: `medium`** (`DPR 0.85`) | `03` | `675` | `3,348,070` | `489` | `143` | — | — | — | `61.04 MB` |
+| **Preset: `high`** (`DPR 0.85`) | `03` | `675` | `3,348,070` | `489` | `143` | — | — | — | `61.04 MB` |
+| **Compact Mobile (`844×390`)** | `03` | **`717`** | **`3,570,680`** | **`513`** | `142` | — | — | — | `61.04 MB` |
+
+**Visibility / Batch Details (`kampala_compound` Home & 2v2):**
+- Active instanced batches: `359` (`145` culled)
+- Grass chunks: `113` total (`57` visible, `56` culled); `1,422` / `2,270` clumps rendered (`~26,486` approx tris)
+- Tree batches: `176` total (`105` visible, `71` culled)
+- Hair coil total instances: `1,037` (lobby/2v2) / `480` (Solo)
+- Console warnings (`01`): `THREE.Material: parameter 'normalMap' has value of undefined.` (**×8**), `THREE.Material: parameter 'normalScale' has value of undefined.` (**×8**)
+- Subsystem CPU snapshot (`01` steady tick): `engine: 0 ms`, `courtSync: 0.3 ms` (`avg: 8.96`), `charUpdate: 0.7 ms` (`avg: 3.31`), `worldEnvUpdate: 0 ms` (`avg: 0.08`), `windUpdate: 0 ms` (`avg: 0.08`), `cameraControls: 0.1 ms`, `calloutOverlay: 0.1 ms`
+- `phase2Counters` (`01`): `syncVenueAtmosphereCalls: 4`, `applyAtmosphereCalls: 1`, `terrainWetness.materialWrites: 1`, `court.boardRedraws: 1`, `puddleRebuilds: 1`, `aimArcRecomputes: 0` (good — low churn during idle lobby)
+
+### 7.3 Top Triangle Batches (`01_startup_home_chars.json`, `kampala_compound`)
+
+| Batch Name | Instances | Tris / Inst | Total Tris | In Frustum | Cast Shadow |
+| --- | ---: | ---: | ---: | --- | --- |
+| `Afro3DCoils` | `449` | `600` | **`269,400`** | `true` | `false` |
+| `PuffsCoils` | `230` | `600` | **`138,000`** | `true` | `false` |
+| `FadeCoils` | `172` | `600` | **`103,200`** | `true` | `false` |
+| `FarWorldPine_V1_E_P1` | `20` | `4,896` | `97,920` | `true` | `false` |
+| `FarWorldPine_V1_W_P1` | `19` | `4,896` | `93,024` | `true` | `false` |
+| `FarWorldPine_V3_W_P1` | `19` | `4,896` | `93,024` | `true` | `false` |
+| `FarWorldPine_V0_E_P1` | `17` | `4,896` | `83,232` | `true` | `false` |
+| `FarWorldPine_V0_W_P1` | `17` | `4,896` | `83,232` | `true` | `false` |
+| `FarWorldPine_V2_N_P1` | `15` | `4,896` | `73,440` | `true` | `false` |
+| `FarWorldPine_V0_N_P1` | `14` | `4,896` | `68,544` | `true` | `false` |
+| `FarWorldPine_V3_E_P1` | `14` | `4,896` | `68,544` | `true` | `false` |
+| `FarWorldPine_V2_E_P1` | `14` | `4,896` | `68,544` | `true` | `false` |
+| `FarWorldPine_V3_N_P1` | `13` | `4,896` | `63,648` | `true` | `false` |
+| `FarWorldBroadleaf_V0_W_P1` | `7` | `7,776` | `54,432` | `true` | `false` |
+| `FarWorldPine_V2_W_P1` | `11` | `4,896` | `53,856` | `true` | `false` |
+| `FarWorldPine_V1_N_P1` | `11` | `4,896` | `53,856` | `true` | `false` |
+| `FarWorldSapling_V1_N_P1` | `10` | `4,896` | `48,960` | `true` | `false` |
+| `FarWorldSapling_V2_S_P1` | `10` | `4,896` | `48,960` | `true` | `false` |
+
+- **Top 3 hair coil batches alone:** **`510,600` tris** (total character hair LOD0 = **`543,224` tris**).
+- **Top 15 visible far-world tree/sapling batches alone:** **`1,053,216` tris** (`900,864` pines + `54,432` broadleaf + `97,920` saplings).
+- **Grass (`~26,486–27,692` tris)** is **<1%** of total triangle count — not a primary bottleneck.
+
+### 7.4 Scenarios Still Incomplete *(Require Real Browser Capture)*
+
+| Scenario | Status | Reason in Headless Capture |
+| --- | --- | --- |
+| **Digital 5/10 gameplay** | **Incomplete** | Quick Match dialog intercepted click (`digital_gameplay_error` in `02` & `03`). |
+| **Scene transitions (other 4 worlds)** | **Incomplete** | World picker tab buttons (`Primary Schoolyard`, `Entebbe Lakeside`, `Trading Centre`, `Ndere`, `Kampala`) were not matched under default tab in `03`. |
+| **SPA route disposal (`/play → / → /play`)** | **Incomplete** | `Sonko Home` button timed out under overlay in `03`; `sceneDisposeCount` stayed `0`. (Full reload ×2 stayed flat at `61.04 MB`, `489` geos, `143` tex.) |
+| **Real hardware GPU FPS / 1% low / spikes** | **Incomplete** | Container lacks hardware GPU; `frameStats` had `sampleCount: 1`. |
+| **Shadows ON (`Medium`/`High`) cost** | **Incomplete** | `isSoftwareGl: true` forced `shadowMapEnabled: false` across all presets. |
+
+---
+
+## 8. Confirmed Bottlenecks vs. Theoretical Risks
+
+### A. Confirmed Bottlenecks *(Direct Runtime Evidence)*
+1. **Extreme per-frame triangle count (`3.09M–3.57M` tris, shadows OFF):** Dominated by:
+   - **Far-world trees & saplings** (`4,896–7,776` tris/instance; `>1.05M` tris in top 15 visible batches alone).
+   - **3D procedural hair coils locked at LOD 0** (`543,224` tris across 4 actors; `1,037` coil instances on lobby/2v2; `transitionCount: 0` even at `7.2 m`).
+2. **Severe procedural character generation time (`32.54 s` combined on container CPU):**
+   - `namukasa` (`16.84 s`, `115` meshes) and `ssemakula` (`13.19 s`, `279,224` hair tris) represent **92.3%** of total actor build time.
+   - `98.4%` of build time is mesh/hair generation (`32,023.8 ms`), not appearance (`500.9 ms`) or rigging (`12.2 ms`).
+3. **High active mesh & draw-call count:** `624–717` draw calls (`717` on compact mobile `844×390`), `1,210` active meshes (`669` visible), `359` instanced batches (`145` culled).
+4. **Slow cold startup & time-to-ready (software GL):** `13.8 s` scene init / `18.1 s` first frame / `36.3 s` ready (`52.0 s` wall-to-all-ready) on desktop cold start; `7.7–7.9 s` scene init / `28.5–30.3 s` ready on warm reload.
+5. **Minor geometry delta on match restart (`+14` geometries):** `geos: 489 → 503` after `Menu → PLAY SONKO` (`tex: 143` and `heapMB: 61.04` stayed unchanged). Verify whether these are cached UI/court geometries or a small leak.
+6. **Material parameter warnings (`×16`):** `THREE.Material: parameter 'normalMap' / 'normalScale' has value of undefined` logged 8 times each during mount.
+7. **Instrumentation bug discovered in `frameStats` single-sample window:** Polling before collecting multiple frames reported `sampleCount: 1` / `625–667 FPS` in `01`/`02` while actual tick CPU was `10–68 ms`. Requires minimum-sample filtering / sustained capture verification before quoting live FPS from snapshots.
+
+### B. Measured Static Build Facts *(Verified Post PF-00R / PF-01B)*
+| Item | Measured Value |
+| --- | --- |
+| **Production JS bundle (`vite build`)** | Single chunk **`3,403.80 kB`** (gzip **`944.06 kB`**) post-PF-01B (`3,374.84 kB` pre-PF-01B) |
+| **Production CSS (`vite build`)** | **`152.40 kB`** (gzip **`21.11 kB`**) |
+| **PWA precache (36 entries)** | **`12,400.33 KiB`** |
+| **Total `dist/` size** | **`35M`** (includes `14M` `dist/assets/aistudio/` copied from `public/assets/aistudio/`, excluded from Workbox precache) |
+| **Largest source directories (`src/`)** | `src/assets` `9.71 MB` (10 JPGs), `src/scene3d` `1.63 MB`, `src/components` `0.94 MB`, `src/game` `0.45 MB`, `src/pages` `0.12 MB` |
+| **Textures (`public/assets/textures`)** | `347 KB` |
+
+### C. Theoretical / Android WebView Risks *(Not Yet Directly Profiled on Device)*
+1. **JS parse/compile latency** from the single `3.40 MB` JS chunk on budget ARM CPUs inside Android WebView.
+2. **Tile-based mobile GPU bottlenecks** (Mali/Adreno low-tier/PowerVR): vertex shading load from `3.3–3.57M` tris, `PCFShadowMap` traversal when shadows are ON (`Medium`/`High`), overdraw from transparent layers.
+3. **Hidden native/VRAM memory:** 10 bundled courtyard JPGs (`9.71 MB` compressed, larger decoded) + procedural canvas PBR textures + `489–513` geometries are invisible to `performance.memory`.
+4. **Capacitor APK/AAB bloat:** `public/assets/aistudio/` (`14M`) should be excluded from production/native builds.
+5. **Thermal throttling & memory-pressure kills** on WebView if SPA dispose (`sceneDisposeCount`) fails to release geometries/textures across transitions.
+6. **Hardware detection variance:** Mid-range Android phones reporting `deviceMemory > 4` can still thermal-throttle under `>3M` tris.
+
+---
+
+## 9. How to Complete the Remaining Real-Hardware Captures
+
+Open the preview URL with **`?perf=1`** appended on both **desktop Chrome** and a **physical Android phone** (via Chrome / `chrome://inspect`):
+- **Development Preview:** `https://ais-dev-di2uqislwxi3lxjam4u5mm-245243396200.europe-west2.run.app/play?perf=1`
+- **Shared Preview:** `https://ais-pre-di2uqislwxi3lxjam4u5mm-245243396200.europe-west2.run.app/play?perf=1`
+
+Steps (using the **SONKO PERF (PF-01B)** overlay at top-left):
+1. Select **scenario** → click **Start Capture** → run action for **10–20 seconds** (ensures `sampleCount >> 1` for real FPS, 1% low, p95/p99, spikes) → click **Stop**.
+2. Priority captures missing from headless run:
+   - **Digital 5/10 gameplay** (VS Bot, 20 s).
+   - **All 5 worlds** (`kampala_compound`, Primary Schoolyard, Entebbe Lakeside, Trading Centre, Ndere Night Yard).
+   - **Graphics presets (`low` / `medium` / `high`)** on hardware GPU (measures real shadow-map cost).
+   - **SPA route disposal:** `/play?perf=1` → `/` → `/play?perf=1` (3×), verify `sceneDisposeCount`, `geometries`, `textures`, and JS heap.
+3. Click **Export JSON** (or **Copy JSON**) and share the exported `.json` file for baseline archival.
+4. Click **Off** in the panel to disable the overlay.
+
+---
+
+## 10. Recommended Future Optimizations *(NOT Implemented — Awaiting Approval)*
+
+Ranked by measured impact from the real runtime baseline:
+
+1. **Decimate / add distance LOD to Far-World trees & saplings** (`>1.05M` tris in top 15 visible batches; `4,896–7,776` tris/instance for distant background silhouettes).
+2. **Fix/tighten 3D hair coil LOD thresholds & coil density** (`543,224` hair tris locked at LOD 0 even at `3.0–7.2 m`; `ssemakula` alone is `279,224` hair tris and `13.2 s` build time).
+3. **Investigate & optimize `namukasa` (`16.8 s`, `115` meshes) and `ssemakula` (`13.2 s`) procedural generation** — cache/memoize or precompute geometry buffers, and plan comparison against the future Hybrid Procedural Character Engine.
+4. **Fix `frameStats` single-sample artifact in `perfInstrumentation.ts`** before relying on live panel badge FPS numbers (require multi-frame sampling window; distinguish rAF pacing from CPU tick cost).
+5. **Audit the `+14` geometry delta on match restart** (`489 → 503`) and complete SPA disposal verification (`sceneDisposeCount`, `geometries`, `textures`).
+6. **Clean up `normalMap: undefined` / `normalScale: undefined` warnings** (`×8` each on mount).
+7. **Route-level & world-level code splitting** (split `/play`, Creator Studio/AssetManager, non-active worlds, `three` vendor chunk) and **exclude `public/assets/aistudio/` (`14M`)** from production/Capacitor bundles.
+8. **Reduce draw calls on compact mobile** (`717` calls at `844×390`) via static mesh merging/instancing of repeated props and architectural parts.
+
+---
+
+## 11. PF-01C & PF-01D Closure Summary *(Functional Integrity & Resource Lifecycle)*
+
+### PF-01C — Digital 5/10 Regression Suite
+- Added separate Digital regression test suite: **`tests/digitalGameplay.test.ts`** (`npm run test:digital`).
+- Covers: 5- & 10-square court geometry, aim power/distance inverse, stone landing & backward House claim evaluation, hop sequences (single/double/stone skip/own-house rest/rival skip/home pickup), difficulty & 8-modifier sanitization/stacking, match initialization (`SOLO`, `TWO_PLAYER`, `TEAM_2V2`, `VS_BOT`), throwing/charging/min-hold/cancel/pause/window-blur sync, valid & invalid actions, full clean round & scoring, turn progression on foul, `three_lives` loss condition, mid-court House claim & 5-square victory, `computeMatchRewards` integration, `restartGame()` / `returnToTitle()` reset, and `dispose()`.
+- **Minor sync bug fixed:** `Sonko3DGameEngine.handleWindowBlur()` previously cleared `this.isCharging = false` without calling `this.pushHud(true)`, leaving the HUD stale when blurring mid-charge. Fixed without altering gameplay rules.
+
+### PF-01D — Resource Lifecycle, `normalMap` Warnings & Geometry Delta
+- **`normalMap` / `normalScale` `undefined` warnings (×8 each in `01_startup_home_chars.json`):** Confirmed source in `src/scene3d/ugandanFlora.ts` `makeSpriteMat()` (passes `normalMap: normalMap ?? undefined` and `normalScale: ... : undefined` to `MeshStandardMaterial` across flora species invoked by `vegetation.ts` and `pineForestEnvironment.ts`). Fixed by conditionally spreading `normalMap` and `normalScale` only when `normalMap` is non-null.
+- **`489 → 503` (+14) geometry delta on match restart (`03_worlds_presets_multi.json`):** Verified as **expected Three.js lazy GPU upload** rather than a leak from `startGame()`/`restartGame()`. `Sonko3DGameEngine.startGame()`/`restartGame()` allocate zero Three.js objects. `SonkoCourt3D` pre-allocates court meshes (`stoneGroup`, `stoneShadowMesh`, `aimGroup`, `rainGroup`, `nightGroup`) with `visible = false` in `TITLE_MENU`; `renderer.info.memory.geometries` increments only on first visible render when transitioning `TITLE_MENU → PLAYING` (`lobby_home` camera → `play` camera, matching `solo_practice` `489 → 501`). Live repeated-restart / SPA `/play → / → /play` captures remain unverified in this container because no headless Chromium/Playwright binary is installed here.
+- **Confirmed unmount disposal defects fixed in `src/scene3d/sonkoCourt3D.ts`:** `padAlphaTex` (constructor-local `CanvasTexture`) and `fireflyMat` (`THREE.PointsMaterial`, skipped by `scene.traverse` checking only `isMesh`) were never disposed. Both are now stored as instance fields and disposed inside `SonkoCourt3D.dispose()`.
+- **Additional static lifecycle note (not changed):** `SonkoCourt3D.setCustomStoneModel()` clones the uploaded stone wrapper via `clone(true)` (sharing geometry/material refs with `glbChars.setCustomHandStoneModel(wrapper)`); clearing one could dispose shared refs if custom stone GLBs are loaded and later cleared.
+- **FPS sample-count integrity (`src/scene3d/perfInstrumentation.ts` & `PerfDiagnosticsPanel.tsx`):** Root cause of `sampleCount: 1` (`625–667 FPS` / `526 FPS`) was `FrameRingBuffer.push()` silently dropping every frame `> 2000 ms` under SwiftShader while computing FPS unconditionally with no minimum sample threshold. Raised cap to `10,000 ms`, added `droppedSamples`, added `MIN_FPS_SAMPLE_COUNT = 10` (`sufficientSamples`), withheld misleading FPS/1% low when insufficient, and updated `PerfDiagnosticsPanel` to show `Sampling (N/10)` / `Insufficient samples for FPS`.
+
+### Remaining Unverified Items
+- Live graphical repeated-restart (`PLAYING → restart → PLAYING`) and SPA route disposal (`/play → / → /play`) in a browser (`sceneDisposeCount`, `geometries`, `textures`, JS heap).
+- Real desktop GPU and physical Android WebView FPS, frame pacing, and shadow-enabled (`medium`/`high`) measurements.
+- `PF-01B` raw benchmark JSON files (`docs/technical/benchmarks/pf01b/*.json`) were preserved unmodified.
+

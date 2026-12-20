@@ -414,6 +414,19 @@ export function initAppUpdateManager() {
       },
     });
   } else {
+    if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistrations === 'function') {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then(async (regs) => {
+          if (regs.length === 0) return;
+          await Promise.all(regs.map((r) => r.unregister()));
+          if ('caches' in window) {
+            const keys = await window.caches.keys();
+            await Promise.all(keys.map((k) => window.caches.delete(k)));
+          }
+        })
+        .catch(() => undefined);
+    }
     updateServiceWorkerFn = async () => {
       window.location.reload();
     };

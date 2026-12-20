@@ -33,9 +33,9 @@
 9. **AdSense Configuration Conflict:**
    - Should `ca-pub-8832384771899504` remain baked into `index.html` / `ads.txt` / `adsenseCompliance.ts` or be strictly env-driven (`VITE_ADSENSE_CLIENT_ID`) so local/staging builds cleanly default to the Dev Ad Simulator?
 10. **Unused `@google/genai` / `GEMINI_API_KEY` Stub:**
-    - Was Gemini intended for a planned feature (e.g., AI coaching, dynamic voice banter, or Story Mode), or should the unused dependency/env stub be removed?
-11. **Legacy Code & Asset Cleanup Approval:**
-    - Approve archiving/removing `SonkoCanvas.tsx`, `courtyardRenderer.ts`, inert `arrivalPlaying` hooks, `pineForestEnvironment.ts`, and unused `/public/assets/` files (`Trailer_Park.usdz`, `gislinge_viking_boat.glb`, `honda_odyssey...glb`, etc.) in a dedicated cleanup pass.
+    - **PF-00 / PF-00R:** `@google/genai` was removed from `package.json` and `bun.lock`. `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` (`metadata.json`) and `GEMINI_API_KEY` (`.env.example`) remain for AI Studio platform compatibility; confirm if any future AI feature is planned.
+11. **Legacy Code & Asset Cleanup:**
+    - **PF-00 / PF-00R completed:** Removed `SonkoCanvas.tsx`, `courtyardRenderer.ts`, `SonkoGameHeader.tsx`, inert `arrivalActive`/`arrivalPlaying` stubs, temp Playwright scripts/PNGs, and superseded `GameplayHud.tsx`/`TouchActionPad.tsx`/`VirtualJoystick.tsx`. Previously listed orphaned `/public/assets/` files are already absent from disk. **Retained:** `pineForestEnvironment.ts` (active procedural far-world code) and active controllers (`VirtualGameController.tsx`, `TraditionalArcadeController.tsx`).
 
 ---
 

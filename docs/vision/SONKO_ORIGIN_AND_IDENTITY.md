@@ -27,7 +27,7 @@ Sonko addresses both the cultural opportunity and the market opportunity: preser
 
 ### 3. Original Idea & How It Evolved (Observed in Codebase)
 Inspecting the repository reveals a clear technical and creative evolution:
-1. **2D Courtyard Prototype (Legacy/Deprecated):** Early files `src/game/SonkoCanvas.tsx` and `src/game/courtyardRenderer.ts` implemented a 2D HTML5 Canvas version of Sonko hopscotch. Those files remain in the repository unused.
+1. **2D Courtyard Prototype (Legacy/Removed in PF-00):** Early files `src/game/SonkoCanvas.tsx` and `src/game/courtyardRenderer.ts` implemented a 2D HTML5 Canvas version of Sonko hopscotch and were deleted in PF-00 after confirming zero active imports.
 2. **Transition to 3D Ugandan Compound (`Three.js`):** The experience was rebuilt around a real-time Three.js 3D courtyard (`src/scene3d/ugandanCompoundScene.ts`, `sonko3DGameEngine.ts`), adding articulated character animation, facial emotions, lip-synced voice dialogue banks, weather/daylight dynamics, and PBR textures.
 3. **Expansion from One Compound to Five Regional Environments:** The single Kampala courtyard grew into a five-world architecture (`kampala_compound`, `primary_schoolyard`, `entebbe_lakeside`, `trading_centre`, `ndere_festival`) supported by an in-app **Creator Studio & Asset Manager** for importing custom `.glb`/`.usdz` models, textures, and voice clips.
 4. **Full Web Platform, Multiplayer & Offline PWA:** Around the core game, the project added a WebSocket 1v1 multiplayer server, global leaderboard, Cowries progression economy, Courtyard Stall, daily streaks and missions, editorial SEO pages, Google AdSense / H5 Games Ads readiness, and Workbox PWA offline installation.

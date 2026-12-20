@@ -36,9 +36,8 @@ Sonko currently separates **3D visual settings (`WorldPlaceId`)** from **gamepla
    - **In 3D Code & Gameplay (`worldEnvironments.ts`, `progression.ts`, `QuickMatchModal.tsx`):** The 5th world is **Trading Centre** (`trading_centre`), mapped onto `venueId: 'jinja_rain'`.
    - **In Marketing & Legal/Info Copy (`HomePage.tsx`, `AboutPage.tsx`, `index.html`, `server/adsenseCompliance.ts`):** The text still lists **"Jinja Rain Garden"** as the lush tropical garden world and omits Trading Centre.
    - *Resolution needed:* See [`docs/planning/OPEN_DECISIONS.md`](../planning/OPEN_DECISIONS.md).
-2. **Legacy Arrival Sequence Conflict:**
-   - `AboutPage.tsx` and `adsenseCompliance.ts` still state that Primary Schoolyard has a car "arrival animation".
-   - `worldEnvironments.ts` (`arrivalActive = false`) and `CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md` deliberately disabled and deprecated it (`"Legacy arrival state kept inert for backward API compatibility"`).
+2. **Legacy Arrival Sequence Conflict *(Resolved in PF-00 / PF-00R)*:**
+   - Inert `arrivalActive` / `arrivalPlaying` / `skipArrivalSequence` code stubs were removed in PF-00, and the stale *"arrival animation"* text in `server/adsenseCompliance.ts` was removed in PF-00R. (`AboutPage.tsx` has no arrival animation claim.)
 
 ---
 

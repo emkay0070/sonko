@@ -27,6 +27,7 @@ import { WEATHER_SPECS } from '../game/weather';
 import { CHARACTER_SLOTS, ChildStyle } from './characters';
 import { SceneLoadProgress, SceneLoadTracker } from './assetProgress';
 import { getRenderDeviceProfile } from './deviceProfile';
+import { perfStore } from './perfInstrumentation';
 import { buildCompoundArchitecture, setCompoundArchitectureShadows } from './compoundArchitecture';
 import {
   disposeLoadedModel,
@@ -408,9 +409,6 @@ export interface UgandanCompoundController {
   ) => Promise<{ animations: string[]; hasSkeleton: boolean }>;
   updateSlotAppearance: (slot: ModelSlotId, appearance: CharacterAppearance) => void;
   clearSlotGLB: (slot: ModelSlotId) => void;
-  triggerArrivalSequence: () => boolean;
-  skipArrivalSequence: () => void;
-  isArrivalPlaying: () => boolean;
   setOpenWorldRoam: (enabled: boolean) => void;
   setRoamMode: (mode: RoamNavMode) => void;
   getRoamMode: () => RoamNavMode;
@@ -437,7 +435,6 @@ export interface MountCompoundOptions {
     venue: CourtVenueId,
     meta?: { mode: PlayMode; difficulty: Difficulty; modifiers: ChallengeModifiers }
   ) => void;
-  onArrivalStateChange?: (playing: boolean) => void;
   onLoadProgress?: (info: SceneLoadProgress) => void;
   onReady?: () => void;
 }
@@ -446,7 +443,11 @@ export function mountUgandanCompoundScene(
   container: HTMLElement,
   options: MountCompoundOptions
 ): UgandanCompoundController {
-  const loadTracker = new SceneLoadTracker(options.onLoadProgress, options.onReady);
+  const perfMountStartMs = perfStore.recordSceneMountStart();
+  const loadTracker = new SceneLoadTracker(options.onLoadProgress, () => {
+    perfStore.recordSceneReady();
+    options.onReady?.();
+  });
   loadTracker.registerTask('veranda_tex', 'Painting Courtyard Surfaces...', 1.2);
   loadTracker.registerTask('court_tex', 'Chalking Murram Court...', 1.0);
   loadTracker.registerTask('distant_trees', 'Planting Perimeter Trees...', 1.5);
@@ -767,6 +768,8 @@ export function mountUgandanCompoundScene(
   worldGroup.add(glbChars.group);
 
   const syncPlaceVisuals = (place: WorldPlaceId) => {
+    const t0 = performance.now();
+    const prevPlace = currentWorldPlace;
     setActiveTerrainPlace(place);
     worldEnvs.setPlace(place);
     distantWorld.setPlace(place);
@@ -774,6 +777,7 @@ export function mountUgandanCompoundScene(
     court3D.setWorldPlace(place);
     glbChars.setActiveWorldPlace(place);
     applyVenueShadowFrustum(place, 0, 0);
+    perfStore.recordSceneTransition(prevPlace, place, performance.now() - t0);
   };
   syncPlaceVisuals(currentWorldPlace);
 
@@ -1124,6 +1128,7 @@ export function mountUgandanCompoundScene(
       return;
     }
 
+    const tPreset0 = performance.now();
     applyGraphicsSettingsCalls++;
     shadowsEnabledSetting = next.shadowsEnabled;
     dustEnabledSetting = next.dustEnabled;
@@ -1180,6 +1185,14 @@ export function mountUgandanCompoundScene(
     if (dustChanged || dynamicWeatherChanged) {
       syncVenueAtmosphere();
     }
+    perfStore.recordGraphicsPresetChange({
+      shadowsEnabled: shadowsEnabledSetting,
+      dustEnabled: dustEnabledSetting,
+      dynamicWeather: dynamicWeatherEnabledSetting,
+      pixelRatioScale: pixelRatioScaleSetting,
+      durationMs: performance.now() - tPreset0,
+      timestampMs: +performance.now().toFixed(1),
+    });
   };
 
   syncVenueAtmosphere();
@@ -1296,34 +1309,6 @@ export function mountUgandanCompoundScene(
     transitioningCamera = false;
     userManualOrbit = true;
   });
-
-  let lastNotifiedArrival = false;
-  const notifyArrivalIfChanged = () => {
-    const playing = worldEnvs.isArrivalPlaying();
-    if (playing !== lastNotifiedArrival) {
-      lastNotifiedArrival = playing;
-      options.onArrivalStateChange?.(playing);
-      if (!playing && engine.getScreen() === 'PLAYING' && !userManualOrbit) {
-        setCameraPreset(preferredPlayCamera);
-      }
-    }
-  };
-
-  const triggerArrivalSequence = (): boolean => {
-    const started = worldEnvs.startArrivalSequence(currentWorldPlace);
-    if (started) {
-      transitioningCamera = false;
-      userManualOrbit = false;
-      notifyArrivalIfChanged();
-    }
-    return started;
-  };
-
-  const skipArrivalSequence = () => {
-    if (!worldEnvs.isArrivalPlaying()) return;
-    worldEnvs.skipArrivalSequence();
-    notifyArrivalIfChanged();
-  };
 
   const placeThirdPersonCamOnWalkPos = (instant: boolean) => {
     const gy = activeGroundHeightAt(walkPos.x, walkPos.z);
@@ -1532,11 +1517,10 @@ export function mountUgandanCompoundScene(
   const isTraditionalSandboxInteractive = () =>
     traditionalSandbox.isActive() &&
     engine.getScreen() === 'TITLE_MENU' &&
-    !openWorldRoam &&
-    !worldEnvs.isArrivalPlaying();
+    !openWorldRoam;
 
   const onPointerMove = (e: PointerEvent) => {
-    if (openWorldRoam || worldEnvs.isArrivalPlaying()) return;
+    if (openWorldRoam) return;
     if (isTraditionalSandboxInteractive()) {
       const norm = getCourtNormFromPointer(e.clientX, e.clientY);
       if (norm) {
@@ -1553,10 +1537,6 @@ export function mountUgandanCompoundScene(
 
   const onPointerDown = (e: PointerEvent) => {
     renderer.domElement.focus({ preventScroll: true });
-    if (worldEnvs.isArrivalPlaying()) {
-      if (e.button === 0) skipArrivalSequence();
-      return;
-    }
     if (isTraditionalSandboxInteractive() && e.button === 0) {
       sandboxDownX = e.clientX;
       sandboxDownY = e.clientY;
@@ -1610,13 +1590,6 @@ export function mountUgandanCompoundScene(
       e.target instanceof HTMLTextAreaElement ||
       e.target instanceof HTMLSelectElement
     ) {
-      return;
-    }
-    if (worldEnvs.isArrivalPlaying()) {
-      if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape') {
-        e.preventDefault();
-        skipArrivalSequence();
-      }
       return;
     }
     if (isTraditionalSandboxInteractive()) {
@@ -1994,9 +1967,7 @@ export function mountUgandanCompoundScene(
       stoneReturnTimer = 0;
       pressedNavKeys.clear();
       if (sandboxRunning) {
-        if (!worldEnvs.isArrivalPlaying()) {
-          setCameraPreset(activePreset.startsWith('lobby_') ? preferredPlayCamera : activePreset);
-        }
+        setCameraPreset(activePreset.startsWith('lobby_') ? preferredPlayCamera : activePreset);
       } else if (curScreen === 'TITLE_MENU') {
         setCameraPreset('lobby_home');
       }
@@ -2006,14 +1977,10 @@ export function mountUgandanCompoundScene(
     if (curScreen !== prevScreen) {
       stoneReturnTimer = 0;
       if (curScreen === 'PLAYING') {
-        if (!worldEnvs.isArrivalPlaying()) {
-          setCameraPreset(preferredPlayCamera);
-        }
+        setCameraPreset(preferredPlayCamera);
       } else if (curScreen === 'TITLE_MENU') {
-        skipArrivalSequence();
         setCameraPreset('lobby_home');
       } else if (curScreen === 'GAME_OVER') {
-        skipArrivalSequence();
         userManualOrbit = false;
         transitioningCamera = false;
       }
@@ -2042,7 +2009,6 @@ export function mountUgandanCompoundScene(
     // Reserve Left Mouse Button & 1-finger tap for aiming/hopping during local PLAYING turns or Traditional match; keep Right-drag & 2-finger orbit
     const lockOrbitLeft =
       !openWorldRoam &&
-      !worldEnvs.isArrivalPlaying() &&
       ((curScreen === 'PLAYING' && !engine.isLocalInputLocked()) || sandboxRunning);
     if (lockOrbitLeft) {
       controls.mouseButtons.LEFT = null as unknown as THREE.MOUSE;
@@ -2165,7 +2131,6 @@ export function mountUgandanCompoundScene(
     const tWorldEnv0 = performance.now();
     worldEnvs.update(dt, elapsed, smoothedWetness, camera.position);
     const tWorldEnv1 = performance.now();
-    notifyArrivalIfChanged();
 
     const tPart0 = performance.now();
     if (!isPerformanceStressed || frameIndex % 2 === 0) {
@@ -2207,29 +2172,18 @@ export function mountUgandanCompoundScene(
 
     const tCam0 = performance.now();
 
-    // 5. Camera preset glide, Car Arrival Sequence, Eye-View / Aim / Top-Down framing, & Cinematic Stone-Toss Choreography
+    // 5. Camera preset glide, Eye-View / Aim / Top-Down framing, & Cinematic Stone-Toss Choreography
     desiredFov = 45;
     fovLambda = 3.2;
-    const arrivalCam = worldEnvs.getArrivalCameraTarget();
     const isEyeViewActive =
       !openWorldRoam &&
       inGameplay &&
       activePreset === 'eye_view' &&
-      !userManualOrbit &&
-      !(arrivalCam && arrivalCam.active);
+      !userManualOrbit;
     glbChars.setFirstPersonHiddenSlot(isEyeViewActive ? camFocus.activeSlotId : null);
     controls.minDistance = isEyeViewActive ? 0.35 : 0.85;
 
-    if (arrivalCam && arrivalCam.active) {
-      desiredFov = arrivalCam.fov;
-      fovLambda = 4.2;
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, arrivalCam.camPos.x, 7.2, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, arrivalCam.camPos.y, 7.2, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, arrivalCam.camPos.z, 7.2, dt);
-      controls.target.x = THREE.MathUtils.damp(controls.target.x, arrivalCam.lookAt.x, 8.2, dt);
-      controls.target.y = THREE.MathUtils.damp(controls.target.y, arrivalCam.lookAt.y, 8.2, dt);
-      controls.target.z = THREE.MathUtils.damp(controls.target.z, arrivalCam.lookAt.z, 8.2, dt);
-    } else if (isEyeViewActive) {
+    if (isEyeViewActive) {
       if (!glbChars.getSlotEyeWorldPos(camFocus.activeSlotId, _eyeWorldPos)) {
         _eyeWorldPos.set(
           camFocus.playerWorldX,
@@ -2498,8 +2452,8 @@ export function mountUgandanCompoundScene(
     // Smooth Dual-Mode Open-World Navigation:
     // 1) 'walk': Grounded 3rd-person walking avatar along murram roads & neighbor compounds
     // 2) 'drone': Unconstrained aerial camera over terraced hills, rocky ridges & dense forests
-    const canRoamNow = (openWorldRoam || !inGameplay) && !(arrivalCam && arrivalCam.active);
-    const isPlayerWalkActive = openWorldRoam && roamMode === 'walk' && !(arrivalCam && arrivalCam.active);
+    const canRoamNow = openWorldRoam || !inGameplay;
+    const isPlayerWalkActive = openWorldRoam && roamMode === 'walk';
     controls.maxDistance = isPlayerWalkActive ? 16 : 128;
 
     let f = roamPadFwd;
@@ -2678,6 +2632,46 @@ export function mountUgandanCompoundScene(
     avgCourtSyncMs = ema(avgCourtSyncMs, lastCourtSyncMs);
     avgWindUpdateMs = ema(avgWindUpdateMs, lastWindUpdateMs);
     avgParticleUpdateMs = ema(avgParticleUpdateMs, lastParticleUpdateMs);
+
+    if (perfStore.isSampling() || tickSamples === 1) {
+      perfStore.recordFrameSample(
+        frameDeltaMs,
+        lastTickCpuMs,
+        lastRenderCpuMs,
+        avgTickCpuMs,
+        avgRenderCpuMs,
+        {
+          engine: +lastEngineMs.toFixed(2),
+          courtSync: +lastCourtSyncMs.toFixed(2),
+          charUpdate: +lastCharUpdateMs.toFixed(2),
+          terrainWetness: +lastTerrainWetnessMs.toFixed(2),
+          windUpdate: +lastWindUpdateMs.toFixed(2),
+          atmoSync: +lastAtmoSyncMs.toFixed(2),
+          worldEnvUpdate: +lastWorldEnvUpdateMs.toFixed(2),
+          particleUpdate: +lastParticleUpdateMs.toFixed(2),
+          cameraControls: +lastCameraControlsMs.toFixed(2),
+          calloutOverlay: +lastCalloutOverlayMs.toFixed(2),
+          avgCharUpdate: +avgCharUpdateMs.toFixed(2),
+          avgWorldEnvUpdate: +avgWorldEnvUpdateMs.toFixed(2),
+          avgCourtSync: +avgCourtSyncMs.toFixed(2),
+          avgWindUpdate: +avgWindUpdateMs.toFixed(2),
+          avgParticleUpdate: +avgParticleUpdateMs.toFixed(2),
+        },
+        {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          lines: renderer.info.render.lines,
+          points: renderer.info.render.points,
+          frame: renderer.info.render.frame,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          appliedPixelRatio,
+          adaptiveDprCap,
+          shadowMapEnabled: renderer.shadowMap.enabled,
+          currentPlace: currentWorldPlace,
+        }
+      );
+    }
 
     if (isSoftwareGl) {
       afterDraw(tick);
@@ -2982,9 +2976,13 @@ export function mountUgandanCompoundScene(
         frameCount: renderer.info.render.frame,
       },
       assets: getAssetLoadMetrics(),
+      pf01b: perfStore.getLiveSnapshot(),
     };
   };
+  (window as unknown as { __sonkoPerfReport?: () => unknown }).__sonkoPerfReport = () =>
+    perfStore.buildExportReport();
 
+  perfStore.recordSceneInitComplete(performance.now() - perfMountStartMs);
   options.onReady?.();
   tick();
 
@@ -3193,7 +3191,6 @@ export function mountUgandanCompoundScene(
     const nextPlace: WorldPlaceId = cosmetics.previewPlace ?? 'kampala_compound';
     if (nextPlace !== currentWorldPlace) {
       currentWorldPlace = nextPlace;
-      skipArrivalSequence();
       syncPlaceVisuals(nextPlace);
       applyTerrainWeatherWetness(terrainGroup, smoothedWetness);
     }
@@ -3338,6 +3335,9 @@ export function mountUgandanCompoundScene(
     });
 
   const dispose = () => {
+    const tDispose0 = performance.now();
+    const geometriesBefore = renderer.info.memory.geometries;
+    const texturesBefore = renderer.info.memory.textures;
     disposed = true;
     if (loadTimeoutId !== null) {
       window.clearTimeout(loadTimeoutId);
@@ -3345,6 +3345,7 @@ export function mountUgandanCompoundScene(
     }
     loadTracker.dispose();
     delete (window as unknown as { __sonkoPerf?: unknown }).__sonkoPerf;
+    delete (window as unknown as { __sonkoPerfReport?: unknown }).__sonkoPerfReport;
     for (const u of hydratedBlobUrls) {
       URL.revokeObjectURL(u);
     }
@@ -3409,6 +3410,7 @@ export function mountUgandanCompoundScene(
     if (renderer.domElement.parentElement === container) {
       container.removeChild(renderer.domElement);
     }
+    perfStore.recordSceneDispose(performance.now() - tDispose0, geometriesBefore, texturesBefore);
   };
 
   return {
@@ -3425,9 +3427,6 @@ export function mountUgandanCompoundScene(
     loadSlotGLBFromUrl,
     updateSlotAppearance,
     clearSlotGLB,
-    triggerArrivalSequence,
-    skipArrivalSequence,
-    isArrivalPlaying: () => worldEnvs.isArrivalPlaying(),
     setOpenWorldRoam,
     setRoamMode,
     getRoamMode: () => roamMode,

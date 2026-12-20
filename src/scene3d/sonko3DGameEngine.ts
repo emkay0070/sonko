@@ -911,8 +911,12 @@ export class Sonko3DGameEngine {
   }
 
   public handleWindowBlur() {
+    const wasCharging = this.isCharging;
     this.heldKeys.clear();
     this.isCharging = false;
+    if (wasCharging) {
+      this.pushHud(true);
+    }
   }
 
   public handleCourtPointerMove(nx: number, _ny: number) {

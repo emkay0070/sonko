@@ -6,9 +6,9 @@
 
 ## Phase 0 — Foundation & Trust Cleanup *(Immediate)*
 *Zero risky rewrites; resolve audited discrepancies so product, copy, and architecture match.*
-- Align public website copy (`HomePage`, `AboutPage`, `index.html`, `adsenseCompliance.ts`) with actual implemented **Trading Centre** world and remove stale `"arrival animation"` claim.
+- Align public website copy (`HomePage`, `AboutPage`, `index.html`, `adsenseCompliance.ts`) with actual implemented **Trading Centre** world. *(Stale `"arrival animation"` claim removed in PF-00R.)*
 - Clarify `"Uganda Regional Tour"` vs future `"Story Mode"` naming, and unify character slot naming (`Namukasa`/`Auma` vs `Amina`/`Mugisha`).
-- Archive or delete dead legacy code/assets (`SonkoCanvas.tsx`, `courtyardRenderer.ts`, inert arrival state, unused `.usdz`/`.glb` props, unused `@google/genai` stub if unneeded).
+- *(Done in PF-00/PF-00R)* Delete dead legacy code/artifacts (`SonkoCanvas.tsx`, `courtyardRenderer.ts`, `SonkoGameHeader.tsx`, inert arrival state, superseded `GameplayHud.tsx`/`TouchActionPad.tsx`/`VirtualJoystick.tsx`, unused `@google/genai` and `dotenv` deps).
 - Align AdSense `ca-pub` config vs Dev Simulator env behavior and settle Node (`server.ts`) vs static (`vercel.json`) hosting split.
 
 ## Phase 1 — Ejjinja Polish & Backend Hardening *(Near-Term)*

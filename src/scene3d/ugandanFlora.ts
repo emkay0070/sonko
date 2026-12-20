@@ -1815,8 +1815,12 @@ export function buildUgandanEcosystemLayer(options: {
   ) => {
     const m = new THREE.MeshStandardMaterial({
       map,
-      normalMap: normalMap ?? undefined,
-      normalScale: normalMap ? new THREE.Vector2(0.55, 0.55) : undefined,
+      ...(normalMap
+        ? {
+            normalMap,
+            normalScale: new THREE.Vector2(0.55, 0.55),
+          }
+        : {}),
       alphaTest: 0.30,
       side: THREE.DoubleSide,
       roughness: Math.max(0.68, roughness),

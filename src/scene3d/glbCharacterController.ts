@@ -23,6 +23,7 @@ import {
 } from './characterAnimations';
 import { activeGroundHeightAt } from './terrain';
 import { readBuiltInAppearances } from '../game/modelPersistence';
+import { perfStore } from './perfInstrumentation';
 
 export type ModelSlotId = ChildStyle | 'prop' | 'stone' | 'surface';
 
@@ -344,6 +345,7 @@ export class GLBCharacterController {
 
     this.clearSlot(slot, false);
 
+    const tBuildStart = performance.now();
     const model = createProceduralChildCharacter(
       slot,
       this.isSoftwareGl,
@@ -351,6 +353,7 @@ export class GLBCharacterController {
       undefined,
       this.compactMobile
     );
+    const tAfterGen = performance.now();
     const wrapper = new THREE.Group();
     wrapper.name = `BuiltInActor_${slot}`;
     wrapper.add(model);
@@ -382,7 +385,9 @@ export class GLBCharacterController {
       outfitStyle: 'original',
       shoeStyle: 'original',
     };
+    const tBeforeAppear = performance.now();
     applyGLBCharacterAppearance(model, resolvedAppearance, this.textures, customColors);
+    const tAfterAppear = performance.now();
 
     const { bones, bindQuats, hipsRestY } = extractSkeletonBones(model);
     const morphState = createGLBMorphState(model, slotSpec.phase);
@@ -445,6 +450,45 @@ export class GLBCharacterController {
     }
     this.applyHandStoneMeshToSlot(newEntry);
     this.slots.set(slot, newEntry);
+
+    const tBuildEnd = performance.now();
+    let meshCount = 0;
+    let triangleCount = 0;
+    const matSet = new Set<THREE.Material>();
+    model.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        meshCount++;
+        const mesh = obj as THREE.Mesh;
+        const geo = mesh.geometry;
+        if (geo) {
+          const tri = geo.index
+            ? geo.index.count / 3
+            : geo.attributes.position
+              ? geo.attributes.position.count / 3
+              : 0;
+          triangleCount += Math.round(tri);
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m) matSet.add(m);
+        }
+      }
+    });
+    const boneCount = Object.values(bones).filter(Boolean).length;
+    perfStore.recordCharacterBuild({
+      slot,
+      isBuiltIn: true,
+      generationMs: +(tAfterGen - tBuildStart).toFixed(2),
+      appearanceMs: +(tAfterAppear - tBeforeAppear).toFixed(2),
+      rigAssemblyMs: +(tBuildEnd - tAfterAppear).toFixed(2),
+      totalAssemblyMs: +(tBuildEnd - tBuildStart).toFixed(2),
+      meshCount,
+      triangleCount,
+      hairTriangles: newEntry.currentHairTriangles ?? 0,
+      boneCount,
+      materialCount: matSet.size,
+      timestampMs: +tBuildEnd.toFixed(1),
+    });
   }
 
   public getSlotWorldHeadPos(slot: ChildStyle, out: THREE.Vector3): boolean {
@@ -488,6 +532,9 @@ export class GLBCharacterController {
   public clearSlot(slot: ModelSlotId, restoreBuiltIn = true) {
     const existing = this.slots.get(slot);
     if (existing) {
+      if (!existing.isBuiltIn) {
+        perfStore.recordCustomSlotDispose();
+      }
       existing.animRig?.mixer.stopAllAction();
       existing.mixer?.stopAllAction();
       this.group.remove(existing.wrapper);
@@ -719,6 +766,7 @@ export class GLBCharacterController {
     };
     this.applyHandStoneMeshToSlot(newEntry);
     this.slots.set(slot, newEntry);
+    perfStore.recordCustomSlotLoad();
 
     return {
       animations: animNames,

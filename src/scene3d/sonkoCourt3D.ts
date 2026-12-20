@@ -118,6 +118,7 @@ export class SonkoCourt3D {
   private courtPadRimMesh: THREE.Mesh;
   private courtPadBaseColorHex = '#9c785c';
   private padTex: THREE.Texture;
+  private padAlphaTex: THREE.CanvasTexture;
   public readonly padTexReady: Promise<void>;
 
   // Dynamic chalk pitch canvas
@@ -182,6 +183,7 @@ export class SonkoCourt3D {
   private lanternLights: THREE.PointLight[] = [];
   private lanternBulbMat: THREE.MeshStandardMaterial;
   private fireflyGeo: THREE.BufferGeometry;
+  private fireflyMat: THREE.PointsMaterial;
   private fireflyPhase = new Float32Array(FIREFLY_COUNT);
   private fireflyAccum = 0;
 
@@ -268,8 +270,8 @@ export class SonkoCourt3D {
     edgeGrad.addColorStop(1, '#000000');
     paCtx.fillStyle = edgeGrad;
     paCtx.fillRect(0, 0, 256, 512);
-    const padAlphaTex = new THREE.CanvasTexture(padAlphaCanvas);
-    padAlphaTex.needsUpdate = true;
+    this.padAlphaTex = new THREE.CanvasTexture(padAlphaCanvas);
+    this.padAlphaTex.needsUpdate = true;
 
     const padGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH + 0.85, COURT_WORLD_LENGTH + 0.85, 24, 56);
     padGeo.rotateX(-Math.PI / 2);
@@ -283,7 +285,7 @@ export class SonkoCourt3D {
 
     this.courtPadMat = new THREE.MeshStandardMaterial({
       map: this.padTex,
-      alphaMap: padAlphaTex,
+      alphaMap: this.padAlphaTex,
       transparent: true,
       opacity: 0.94,
       color: '#9c785c',
@@ -581,14 +583,14 @@ export class SonkoCourt3D {
       this.fireflyPhase[i] = i * 0.77;
     }
     this.fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
-    const fireflyMat = new THREE.PointsMaterial({
+    this.fireflyMat = new THREE.PointsMaterial({
       color: '#fde047',
       size: 0.055,
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
     });
-    this.nightGroup.add(new THREE.Points(this.fireflyGeo, fireflyMat));
+    this.nightGroup.add(new THREE.Points(this.fireflyGeo, this.fireflyMat));
     this.nightGroup.visible = false;
     this.group.add(this.nightGroup);
 
@@ -1793,10 +1795,12 @@ export class SonkoCourt3D {
   public dispose() {
     this.weatherTextures.dispose();
     this.padTex.dispose();
+    this.padAlphaTex.dispose();
     this.chalkTex.dispose();
     this.puddleGeoCache.dispose();
     this.puddleMat.dispose();
     this.fireflyGeo.dispose();
+    this.fireflyMat.dispose();
     this.rainGeo.dispose();
     this.rainMat.dispose();
     this.splashMat.dispose();

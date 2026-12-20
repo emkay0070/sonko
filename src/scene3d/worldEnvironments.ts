@@ -12,21 +12,9 @@ import {
 import { groundHeightAt, heightAtForPlace } from './terrain';
 import { buildTradingCentreEnvironment, TradingCentreRig } from './tradingCentreScene';
 
-export interface ArrivalCameraTarget {
-  active: boolean;
-  progress: number; // 0 -> 1
-  camPos: THREE.Vector3;
-  lookAt: THREE.Vector3;
-  fov: number;
-}
-
 export interface WorldEnvironmentsRig {
   group: THREE.Group;
   setPlace: (place: WorldPlaceId) => void;
-  startArrivalSequence: (place: WorldPlaceId) => boolean;
-  skipArrivalSequence: () => void;
-  isArrivalPlaying: () => boolean;
-  getArrivalCameraTarget: () => ArrivalCameraTarget | null;
   update: (dt: number, elapsed: number, wetness?: number, camPos?: THREE.Vector3) => void;
   setShadowsEnabled: (enabled: boolean) => void;
   readyPromise: Promise<void>;
@@ -103,9 +91,6 @@ export function buildWorldEnvironments(options: {
       });
     }
   };
-
-  // Legacy arrival state kept inert for backward API compatibility
-  let arrivalActive = false;
 
   const getOrCreatePlaceGroup = (place: WorldPlaceId): THREE.Group => {
     let pg = placeGroups.get(place);
@@ -378,25 +363,9 @@ export function buildWorldEnvironments(options: {
     for (const [key, pg] of placeGroups.entries()) {
       pg.visible = key === place;
     }
-    if (place !== 'primary_schoolyard') {
-      arrivalActive = false;
-    }
     options.onKampalaToggle(place === 'kampala_compound');
     options.onOuterHillsToggle(place === 'kampala_compound');
   };
-
-  const startArrivalSequence = (_place: WorldPlaceId): boolean => {
-    arrivalActive = false;
-    return false;
-  };
-
-  const skipArrivalSequence = () => {
-    arrivalActive = false;
-  };
-
-  const isArrivalPlaying = () => false;
-
-  const getArrivalCameraTarget = (): ArrivalCameraTarget | null => null;
 
   // Start Kampala Compound extras immediately
   const initialReadyPromise = ensurePlaceBuilt('kampala_compound');
@@ -445,7 +414,6 @@ export function buildWorldEnvironments(options: {
   };
 
   const dispose = () => {
-    arrivalActive = false;
     entebbeRig?.dispose();
     entebbeRig = null;
     schoolyardRig?.dispose();
@@ -471,10 +439,6 @@ export function buildWorldEnvironments(options: {
   return {
     group,
     setPlace,
-    startArrivalSequence,
-    skipArrivalSequence,
-    isArrivalPlaying,
-    getArrivalCameraTarget,
     update,
     setShadowsEnabled,
     readyPromise: initialReadyPromise,

@@ -2315,6 +2315,7 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        allowedHosts: true,
         hmr: false,
         ws: false,
       },
@@ -2362,6 +2363,32 @@ async function startServer() {
       res.status(200).setHeader('Content-Type', 'application/javascript; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       res.end('export default function registerDevSW() {}\n');
+    });
+
+    // In development mode, neutralize any stale production Workbox service worker left registered
+    // on the preview origin so it cannot serve old cached HTML or collide with auth-bridge proxies.
+    app.get('/sw.js', (_req: Request, res: Response) => {
+      res.status(200);
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.end(
+        [
+          "self.addEventListener('install', () => { self.skipWaiting(); });",
+          "self.addEventListener('activate', (event) => {",
+          '  event.waitUntil((async () => {',
+          '    try {',
+          '      const keys = await caches.keys();',
+          '      await Promise.all(keys.map((k) => caches.delete(k)));',
+          '    } catch {}',
+          '    try {',
+          '      await self.registration.unregister();',
+          '    } catch {}',
+          "    try { const clients = await self.clients.matchAll({ type: 'window' }); for (const c of clients) { c.navigate(c.url); } } catch {}",
+          '  })());',
+          '});',
+          '',
+        ].join('\n')
+      );
     });
 
     app.get(

@@ -25,8 +25,7 @@ Prior to this consolidation:
    - Public web copy and SEO metadata describe **"Jinja Rain Garden"** as one of the 5 3D settings and never mention **Trading Centre**.
    - In actual code (`src/game/progression.ts`, `src/scene3d/worldEnvironments.ts`, `src/components/QuickMatchModal.tsx`), **Trading Centre** (`trading_centre`) replaced the Jinja garden scene and maps onto `venueId: 'jinja_rain'`. Meanwhile `TourModal.tsx` and `OnlineLobbyModal.tsx` display `VENUE_SPECS.jinja_rain.name` (**"Trading Centre"**) while using key `'jinja_rain'` (`rain_garden` achievement icon/text still says *"Jinja Monsoon Master"* / *"Rain Runner"*).
 2. **"Primary Schoolyard Arrival Animation" Claim (`AboutPage.tsx`, `server/adsenseCompliance.ts`):**
-   - Website copy claims Primary Schoolyard includes a vehicle *"arrival animation"*.
-   - Code in `src/scene3d/worldEnvironments.ts` (line 152, 730–741) explicitly marks `arrivalActive = false` (`"Legacy arrival state kept inert for backward API compatibility"`), and the art direction standard mandates no out-of-place arrival vehicle. Still-wired UI overlays (`arrivalPlaying` in `SonkoGameExperience.tsx` & `UgandanCompoundViewport.tsx`) never activate.
+   - **PF-00 / PF-00R update:** Inert arrival code stubs and the hidden overlay were removed in PF-00, and the stale *"and arrival animation"* text in `server/adsenseCompliance.ts` was removed in PF-00R. (`src/pages/AboutPage.tsx` has no arrival animation text.)
 3. **"Story · Uganda Courtyard Tour" Naming (`TourModal.tsx`):**
    - Labeled `"Story"` in UI even though there is zero narrative story mode—only a 4-stop regional venue stamp tracker.
 
@@ -40,8 +39,8 @@ Prior to this consolidation:
 | **C2** | **AdSense Client ID vs. Dev Simulator** | `.env.example` says leave `VITE_ADSENSE_CLIENT_ID` / `ADSENSE_CLIENT_ID` blank to use Dev Ad Simulator. `adService.ts` checks `VITE_ADSENSE_CLIENT_ID`. | `index.html`, `public/ads.txt`, and `server/adsenseCompliance.ts` (`DEFAULT_ADSENSE_CLIENT_ID`) hardcode `ca-pub-8832384771899504`. |
 | **C3** | **4 Venues vs. 5 Worlds** | `CourtVenueId` has **4** entries (`kampala_murram`, `entebbe_sand`, `jinja_rain`, `ndere_night`) used in Tour, Online Lobby, Leaderboard. | `WorldPlaceId` has **5** entries (`kampala_compound`, `primary_schoolyard`, `entebbe_lakeside`, `trading_centre`, `ndere_festival`). Online Lobby cannot pick `primary_schoolyard` directly. |
 | **C4** | **Character Roster Names** | `characters.ts`, `public/dialogues/*.txt`, and Creator Studio define **`Kato`, `Namukasa`, `Ssemakula`, `Auma`**. | `sonko3DGameEngine.ts` names bots/teammates **`Amina (Bot)`**, **`Amina (Waves)`**, **`Kato (Cranes)`**, **`Mugisha (Waves)`**—mapping `Amina` onto `namukasa`'s slot and `Mugisha` onto `auma`'s slot. |
-| **C5** | **Unused Gemini Capability** | `package.json` includes `@google/genai` (`^2.4.0`), `.env.example` lists `GEMINI_API_KEY`, `metadata.json` declares `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`. | Zero imports or API calls to `@google/genai` or `GEMINI_API_KEY` exist anywhere in `src/` or `server.ts`. |
-| **C6** | **2D vs. 3D Engine Files** | Active product uses Three.js (`UgandanCompoundViewport.tsx` + `sonko3DGameEngine.ts`). | Unused 2D engine `src/game/SonkoCanvas.tsx` (1,862 lines) and `src/game/courtyardRenderer.ts` (1,339 lines) remain in `src/game/`. |
+| **C5** | **Unused Gemini Capability** | `metadata.json` declares `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` and `.env.example` lists `GEMINI_API_KEY` (retained for AI Studio platform constraint). | **PF-00:** Unused `@google/genai` package removed from `package.json`. Zero imports or API calls exist in `src/` or `server.ts`. |
+| **C6** | **2D vs. 3D Engine Files** | Active product uses Three.js (`UgandanCompoundViewport.tsx` + `sonko3DGameEngine.ts`). | **PF-00:** Unused 2D engine files `src/game/SonkoCanvas.tsx` and `src/game/courtyardRenderer.ts` deleted. |
 
 ---
 
@@ -60,25 +59,18 @@ Until this documentation effort, **all** of the following implemented systems ha
 
 ## 5. Deprecated, Inert, or Orphaned Code & Assets
 
-### Deprecated / Inert Code
-- `src/game/SonkoCanvas.tsx` & `src/game/courtyardRenderer.ts` — Legacy 2D Canvas hopscotch implementation; unmounted anywhere.
-- `arrivalPlaying` / `skipArrivalSequence` / `getArrivalCameraTarget` (`worldEnvironments.ts`, `ugandanCompoundScene.ts`, `UgandanCompoundViewport.tsx`, `SonkoGameExperience.tsx`) — Inert arrival sequence stub; `arrivalActive` is hardcoded `false`.
-- `src/scene3d/pineForestEnvironment.ts` — Imported by `ugandanCompoundScene.ts`, attempts to load `/assets/worlds/kampala_compound/pine_forest.usdz` which does **not** exist in `/public/assets/`.
+### Deprecated / Inert Code (PF-00 Status)
+- `src/game/SonkoCanvas.tsx` & `src/game/courtyardRenderer.ts` — **Removed in PF-00** (legacy 2D Canvas hopscotch implementation; unmounted anywhere).
+- `src/components/SonkoGameHeader.tsx` — **Removed in PF-00** (unused header component; zero external references).
+- `_capture_auma.mjs`, `_verify_07a.mjs`, `auma_34.png`, `auma_closeup.png`, `auma_front.png`, `auma_side.png`, `ref_smile.png` — **Removed in PF-00** (temporary Playwright debug scripts and generated screenshots).
+- `arrivalPlaying` / `skipArrivalSequence` / `startArrivalSequence` / `getArrivalCameraTarget` / `arrivalActive` — **Removed in PF-00** across 6 files (`worldEnvironments.ts`, `ugandanCompoundScene.ts`, `UgandanCompoundViewport.tsx`, `SonkoGameExperience.tsx`, `GameplayHud.tsx`, `GameplayToasts.tsx`).
+- `src/scene3d/pineForestEnvironment.ts` — **CORRECTION (ACTIVE):** Previously flagged as deprecated for referencing `pine_forest.usdz`. Current source has zero `.usdz` references; it procedurally builds far-world pine/broadleaf groves, understory shrubs, mossy boulder outcrops, flora rings, and the trail signpost, and is actively imported by `ugandanCompoundScene.ts`.
+- `src/components/hud/GameplayHud.tsx`, `src/components/hud/TouchActionPad.tsx`, `src/components/hud/VirtualJoystick.tsx` — **Removed in PF-00R** (superseded unmounted HUD components; active gameplay controls live in `VirtualGameController.tsx`, `TraditionalArcadeController.tsx`, and `GameplayToasts.tsx`).
 
 ### Orphaned / Missing Asset References Observed
-Comparing `find public` against scene loader calls (`worldEnvironments.ts`, `compoundProps.ts`, `distantWorld.ts`):
-- **Files present on disk in `/public/assets/` not referenced by active scenes:**
-  - `/public/assets/props/Trailer_Park.usdz` (explicitly excluded by art direction)
-  - `/public/assets/vehicles/honda_odyssey_2021_low_detail_asian_market.glb`
-  - `/public/assets/worlds/entebbe_lakeside/gislinge_viking_boat.glb` (explicitly replaced/excluded in favor of `fishing_boat.glb`)
-  - `/public/assets/worlds/entebbe_lakeside/rock_formation_scan_2.usdz`
-  - `/public/assets/worlds/entebbe_lakeside/Scanned_Plants_and_Grass_Free_Download.usdz`
-  - `/public/assets/worlds/trading_centre/Low-Poly_Simple_Wooden_Crate.usdz` (scene loads `.glb` variant)
-- **Files referenced in code that do not currently exist on disk in `/public/assets/`** (silently skipped by optional asset loaders or fallback geometry):
-  - `/assets/worlds/kampala_compound/pine_forest.usdz`
-  - `/assets/worlds/kampala_compound/bicycle.glb` & `bicycle_classic.glb`
-  - `/assets/worlds/kampala_compound/chicken_coop_free.glb`, `chicken__1_.glb`, `a_chicken_in_low_poly.glb`
-  - `/assets/worlds/ndere_festival/luo_hut.usdz`
+Comparing `find public/assets` against active code references (PF-00 check):
+- **Previously listed orphaned files in `/public/assets/` (`Trailer_Park.usdz`, `honda_odyssey_2021_low_detail_asian_market.glb`, `gislinge_viking_boat.glb`, `rock_formation_scan_2.usdz`, `Scanned_Plants_and_Grass_Free_Download.usdz`, `Low-Poly_Simple_Wooden_Crate.usdz`):** **Already absent from disk.**
+- **Previously listed missing asset references (`pine_forest.usdz`, `bicycle.glb`, `bicycle_classic.glb`, `chicken_coop_free.glb`, `chicken__1_.glb`, `a_chicken_in_low_poly.glb`, `luo_hut.usdz`):** **No longer referenced in code** (procedural replacements are in use).
 
 ---
 

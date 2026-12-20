@@ -31,6 +31,7 @@ import { AchievementsModal, AchievementGlyph } from './AchievementsModal';
 import { AchievementToast } from './AchievementToast';
 import { GameplayToasts } from './hud/GameplayToasts';
 import { VirtualGameController } from './hud/VirtualGameController';
+import { PerfDiagnosticsPanel } from './dev/PerfDiagnosticsPanel';
 import { AdSimulatorModal } from './AdSimulatorModal';
 import { CharacterCustomizerModal } from './CharacterCustomizerModal';
 import { ConsentBanner } from './ConsentBanner';
@@ -421,7 +422,6 @@ export function SonkoGameExperience() {
   const [traditionalSandboxOpen, setTraditionalSandboxOpen] = useState(false);
   const [traditionalSandboxSnapshot, setTraditionalSandboxSnapshot] =
     useState<TraditionalSandboxSnapshot | null>(null);
-  const [arrivalPlaying, setArrivalPlaying] = useState(false);
   const [sceneLoading, setSceneLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState<SceneLoadProgress>({
     progress: 4,
@@ -1531,7 +1531,6 @@ export function SonkoGameExperience() {
     hud.screen === 'PLAYING' ||
     hud.screen === 'PAUSED' ||
     hud.screen === 'ROUND_SUMMARY' ||
-    arrivalPlaying ||
     isAimingOrThrowing ||
     isBalancingOrHopping;
 
@@ -1699,7 +1698,6 @@ export function SonkoGameExperience() {
         weatherMode={selectedWeatherMode}
         onWeatherModeChange={setSelectedWeatherMode}
         graphicsSettings={graphicsSettings}
-        onArrivalPlayingChange={setArrivalPlaying}
         equippedStone={progression.equippedStone}
         equippedOutfit={progression.equippedOutfit}
         equippedStencil={progression.equippedStencil}
@@ -2626,7 +2624,7 @@ export function SonkoGameExperience() {
           </div>
 
           {/* Contextual Timed Hopping & Timed Stone Scoop Bars (local turn only) */}
-          {isLocalTurn && !arrivalPlaying && ((hud.hopTimerRemaining !== null && hud.hopTimerMax && hud.hopTimerMax > 0) || (hud.phase === 'PICKUP_STONE' && hud.scoopCheckActive)) && (
+          {isLocalTurn && ((hud.hopTimerRemaining !== null && hud.hopTimerMax && hud.hopTimerMax > 0) || (hud.phase === 'PICKUP_STONE' && hud.scoopCheckActive)) && (
             <div className="mx-auto flex flex-col items-center gap-2 max-w-sm w-full px-2">
               {hud.hopTimerRemaining !== null && hud.hopTimerMax && hud.hopTimerMax > 0 && (
                 <div className={`w-full ${UI_SURFACE.hudGlass} border border-amber-400/45 rounded-2xl px-3.5 py-2 flex items-center gap-3 shadow-lg`}>
@@ -2695,7 +2693,7 @@ export function SonkoGameExperience() {
 
           {/* Desktop Slim Camera Switcher & Toss Power Bar (hidden on small screens where virtual controller handles power/aim) */}
           <div className="hidden lg:flex items-end justify-between gap-4">
-            {settings.touchControlsMode === 'always' && isLocalTurn && !arrivalPlaying ? (
+            {settings.touchControlsMode === 'always' && isLocalTurn ? (
               <div className="w-36" aria-hidden="true" />
             ) : (
               <div
@@ -2733,7 +2731,7 @@ export function SonkoGameExperience() {
               </div>
             )}
 
-            {isAimPhase && isLocalTurn && !arrivalPlaying && (
+            {isAimPhase && isLocalTurn && (
               <div className={`${UI_SURFACE.hudGlass} border border-white/14 rounded-2xl px-4 py-2 flex items-center gap-3 w-64`}>
                 <span className="text-[11px] font-semibold text-amber-200 whitespace-nowrap">
                   TOSS POWER
@@ -2757,7 +2755,7 @@ export function SonkoGameExperience() {
           </div>
 
           {/* Football-2026 Translucent Virtual Game Controller (Hidden on desktop by default, visible on small screens by default) */}
-          {isLocalTurn && !arrivalPlaying && (
+          {isLocalTurn && (
             <VirtualGameController
               touchControlsMode={settings.touchControlsMode}
               controllerLayout={settings.touchControllerLayout}
@@ -2785,7 +2783,6 @@ export function SonkoGameExperience() {
           <GameplayToasts
             hud={hud}
             isLocalTurn={isLocalTurn}
-            arrivalPlaying={arrivalPlaying}
             instructionToastMode={settings.instructionToastMode}
             dialogToastMode={settings.dialogToastMode}
             lastUserActivityAt={lastUserActivityAt}
@@ -3333,6 +3330,9 @@ export function SonkoGameExperience() {
 
       {/* PRODUCTION UPDATE NOTIFICATION (QUEUED DURING ACTIVE GAMEPLAY / ONLINE SESSIONS) */}
       <UpdateNotification canShowPrompt={isSafeToShowUpdatePrompt} placement="game" />
+
+      {/* OPT-IN DEVELOPER PERFORMANCE DIAGNOSTICS (PF-01B; disabled unless ?perf=1 or localStorage.sonko_perf_overlay=1) */}
+      <PerfDiagnosticsPanel />
     </main>
   );
 }

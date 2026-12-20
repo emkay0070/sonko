@@ -400,7 +400,7 @@ function getCompliancePageMeta(
           <section>
             <h2>Five Hand-Crafted Worlds &amp; Venues</h2>
             <ul>
-              <li><strong>Primary Schoolyard:</strong> Brick classrooms, dusty courtyard chalk, cheerful spectators, and arrival animation.</li>
+              <li><strong>Primary Schoolyard:</strong> Brick classrooms, dusty courtyard chalk, and cheerful spectators.</li>
               <li><strong>Village Compound:</strong> Family homestead on swept murram soil framed by banana gardens, mango shade, and warm veranda roofs.</li>
               <li><strong>Entebbe Lakeshore:</strong> Coastal breeze, warm sand, shoreline palms, and rippling water nearby.</li>
               <li><strong>Jinja Rain Garden:</strong> Lush river mist, wet reflective puddles on the court, and drifting rain showers.</li>

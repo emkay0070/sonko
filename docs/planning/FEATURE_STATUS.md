@@ -33,9 +33,9 @@
 | **Dynamic Weather & Daylight System** | `IMPLEMENTED` | 5 daylight presets + 7 weather modes affecting lighting, sky, tree wind, rain particles, puddles, bounce, and balance (`weather.ts`). |
 | **4 Character Rigs, Emotions & Voice Engine** | `IMPLEMENTED` | `Kato`, `Namukasa`, `Ssemakula`, `Auma` procedural rigs, lip-sync, `/public/dialogues/*.txt` banks, Web Audio SFX & formant voices (`voiceEngine.ts`, `audio.ts`). *(Note: 2v2/Bot names `Amina`/`Mugisha` map onto `namukasa`/`auma` slots.)* |
 | **Creator Studio & Asset Manager** | `EXPERIMENTAL` | Works in dev or when `SONKO_STUDIO_KEY` allows (`?studio=1`, `Shift+U`); 7 model slots, `.glb`/`.usdz`/`.zip`/PBR uploads, humanoid auto-rig, `.glb` export, IndexedDB VFS (`AssetManager.tsx`, `humanoidAutoRig.ts`). |
-| **Legacy 2D Canvas Engine** | `DEPRECATED` | `src/game/SonkoCanvas.tsx` and `src/game/courtyardRenderer.ts` are unused remnants replaced by Three.js. |
-| **Primary Schoolyard Vehicle Arrival Intro** | `DEPRECATED` | Disabled in `worldEnvironments.ts` (`arrivalActive = false`), though stale UI hooks and editorial text still reference it. |
-| **Pine Forest Environment Loader** | `DEPRECATED` | `pineForestEnvironment.ts` references `/assets/worlds/kampala_compound/pine_forest.usdz` which is absent on disk. |
+| **Legacy 2D Canvas Engine** | `DEPRECATED` | **Removed in PF-00** (`SonkoCanvas.tsx` and `courtyardRenderer.ts` deleted; backed up outside repo before removal). Replaced by Three.js. |
+| **Primary Schoolyard Vehicle Arrival Intro** | `DEPRECATED` | **Fully removed in PF-00 / PF-00R** (inert code stubs deleted across 6 files in PF-00; stale *"arrival animation"* copy removed from `server/adsenseCompliance.ts` in PF-00R). |
+| **Pine Forest Environment (`pineForestEnvironment.ts`)** | `IMPLEMENTED` | **Active procedural module** imported by `ugandanCompoundScene.ts` — builds far-world pine/broadleaf groves, boulders, flora rings, and trail marker with no `.usdz` dependency. |
 
 ---
 
@@ -64,4 +64,4 @@
 | **Static SEO Prerendering & Sitemap** | `IMPLEMENTED` | Build-time HTML snapshot generation (`staticPrerender.ts`), `routeMeta.ts`, `robots.txt`, `sitemap.xml`. |
 | **Google AdSense & H5 Games Ads** | `PARTIALLY IMPLEMENTED` | Adapter, Consent Banner, Compliance checks, and single-use server reward tokens exist; **conflict** between `.env.example` (blank = Dev Simulator) and hardcoded `ca-pub-8832384771899504` in `index.html` / `adsenseCompliance.ts`. |
 | **Full-Stack Deployment Readiness** | `PARTIALLY IMPLEMENTED` | `server.ts` works on persistent Node runtime, but conflicts with static `vercel.json` config (no `/ws` or `/data/*.json` persistence on Vercel static). |
-| **Gemini AI Integration (`@google/genai`)** | `EXPERIMENTAL` | Dependency, `.env.example` key, and `metadata.json` capability exist as an unused stub; zero runtime calls implemented. |
+| **Gemini AI Integration (`@google/genai`)** | `EXPERIMENTAL` | `@google/genai` dependency **removed in PF-00** (zero runtime calls). `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` in `metadata.json` and `GEMINI_API_KEY` in `.env.example` remain for runtime platform compliance. |

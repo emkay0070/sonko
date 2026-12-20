@@ -8,7 +8,6 @@ import { UI_SURFACE } from '../ui';
 interface GameplayToastsProps {
   hud: HudSnapshot;
   isLocalTurn: boolean;
-  arrivalPlaying: boolean;
   instructionToastMode: InstructionToastMode;
   dialogToastMode: DialogToastMode;
   lastUserActivityAt: number;
@@ -26,7 +25,6 @@ const IDLE_TRIGGER_MS = 30_000;
 export function GameplayToasts({
   hud,
   isLocalTurn,
-  arrivalPlaying,
   instructionToastMode,
   dialogToastMode,
   lastUserActivityAt,
@@ -47,7 +45,6 @@ export function GameplayToasts({
   const activePlayer = hud.players[hud.activePlayerIndex] ?? hud.players[0];
   const isWaitingForLocalAction =
     hud.screen === 'PLAYING' &&
-    !arrivalPlaying &&
     isLocalTurn &&
     (hud.phase === 'TOSS_AIM' ||
       hud.phase === 'CLAIM_AIM' ||
@@ -58,10 +55,10 @@ export function GameplayToasts({
 
   // Clear instruction toast immediately if player begins charging or leaves active play
   useEffect(() => {
-    if (hud.screen !== 'PLAYING' || hud.isCharging || arrivalPlaying) {
+    if (hud.screen !== 'PLAYING' || hud.isCharging) {
       setInstructionToast((prev) => (prev?.tone === 'hint' ? null : prev));
     }
-  }, [hud.screen, hud.isCharging, arrivalPlaying]);
+  }, [hud.screen, hud.isCharging]);
 
   // Animated instruction toast: 'idle_30s' (once after ~30s without tossing/acting), 'always', or 'off'
   useEffect(() => {
@@ -183,7 +180,7 @@ export function GameplayToasts({
     };
   }, []);
 
-  if (hud.screen !== 'PLAYING' || arrivalPlaying) {
+  if (hud.screen !== 'PLAYING') {
     return null;
   }
 

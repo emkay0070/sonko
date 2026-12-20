@@ -112,8 +112,6 @@ export interface UgandanCompoundHandle {
   setPose: (pose: CharacterViewportPose) => void;
   setSpeechState: (state: SpeechState) => void;
   openCreatorStudio: () => void;
-  playArrivalSequence: () => boolean;
-  skipArrivalSequence: () => void;
   setOpenWorldRoam: (enabled: boolean) => void;
   setRoamMode: (mode: RoamNavMode) => void;
   setRoamPadVector: (fwd: number, right: number, vert?: number) => void;
@@ -141,7 +139,6 @@ interface UgandanCompoundViewportProps {
   graphicsSettings?: GraphicsSettingsPayload;
   allowCreatorTools?: boolean;
   onStudioAvailabilityChange?: (available: boolean) => void;
-  onArrivalPlayingChange?: (playing: boolean) => void;
   equippedStone: StoneId;
   equippedOutfit: OutfitId;
   equippedStencil: StencilId;
@@ -265,7 +262,6 @@ export const UgandanCompoundViewport = React.memo(
       graphicsSettings,
       allowCreatorTools = false,
       onStudioAvailabilityChange,
-      onArrivalPlayingChange,
       equippedStone,
       equippedOutfit,
       equippedStencil,
@@ -300,8 +296,6 @@ export const UgandanCompoundViewport = React.memo(
     onTraditionalSandboxChangeRef.current = onTraditionalSandboxChange;
     const onStudioAvailabilityChangeRef = useRef(onStudioAvailabilityChange);
     onStudioAvailabilityChangeRef.current = onStudioAvailabilityChange;
-    const onArrivalPlayingChangeRef = useRef(onArrivalPlayingChange);
-    onArrivalPlayingChangeRef.current = onArrivalPlayingChange;
     const previewPlaceRef = useRef(previewPlace);
     previewPlaceRef.current = previewPlace;
 
@@ -313,7 +307,6 @@ export const UgandanCompoundViewport = React.memo(
     const [activePose, setActivePose] = useState<CharacterViewportPose>(pose);
     const [activeSpeech, setActiveSpeech] = useState<SpeechState>(speechState);
     const [dockCollapsed, setDockCollapsed] = useState(true);
-    const [arrivalPlaying, setArrivalPlaying] = useState(false);
 
     // Creator Studio & Asset Manager state (explicitly gated behind allowCreatorTools + server auth)
     const [studioOpen, setStudioOpen] = useState(false);
@@ -356,10 +349,6 @@ export const UgandanCompoundViewport = React.memo(
         onHudChange: (snap) => onHudChangeRef.current(snap),
         onMatchComplete: (reward, won, stats, venue, meta) =>
           onMatchCompleteRef.current?.(reward, won, stats, venue, meta),
-        onArrivalStateChange: (playing) => {
-          setArrivalPlaying(playing);
-          onArrivalPlayingChangeRef.current?.(playing);
-        },
         onLoadProgress: (info) => onLoadProgressRef.current?.(info),
         onReady: () => onReadyRef.current?.(),
       });
@@ -480,7 +469,6 @@ export const UgandanCompoundViewport = React.memo(
         controllerRef.current?.engine.restartGame();
       },
       returnToTitle: () => {
-        controllerRef.current?.skipArrivalSequence();
         controllerRef.current?.engine.returnToTitle();
       },
       nudgeBalance: (dir) => {
@@ -529,8 +517,6 @@ export const UgandanCompoundViewport = React.memo(
         setDockCollapsed(false);
         setStudioOpen(true);
       },
-      playArrivalSequence: () => controllerRef.current?.triggerArrivalSequence() ?? false,
-      skipArrivalSequence: () => controllerRef.current?.skipArrivalSequence(),
       setOpenWorldRoam: (enabled) => controllerRef.current?.setOpenWorldRoam(enabled),
       setRoamMode: (mode) => controllerRef.current?.setRoamMode(mode),
       setRoamPadVector: (fwd, right, vert = 0) =>
@@ -1668,28 +1654,6 @@ export const UgandanCompoundViewport = React.memo(
       <div className="absolute inset-0">
         {/* Full-Viewport Three.js WebGL Container */}
         <div ref={mountRef} className="absolute inset-0" />
-
-        {/* Car Arrival Intro Overlay (during Trailer Park -> Playground drive-in) */}
-        {arrivalPlaying && (
-          <div className="pointer-events-none fixed inset-x-0 top-16 z-30 flex justify-center px-4">
-            <div className="pointer-events-auto flex items-center gap-3 bg-[#1B100C]/92 border border-amber-400/35 rounded-lg px-4 py-2 shadow-xl">
-              <div className="text-xs font-medium text-[#FAF3E8]">
-                <span className="text-amber-300 font-semibold">Schoolyard Park Arrival</span>
-                <span className="mx-2 text-[#FAF3E8]/35" aria-hidden="true">
-                  ·
-                </span>
-                <span className="text-[#E5D3BE]">Driving in beside Playground</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => controllerRef.current?.skipArrivalSequence()}
-                className="px-2.5 py-1 rounded-md bg-[#D97706] hover:bg-[#EA8A1A] text-[11px] font-semibold text-[#1A0B07] transition-colors cursor-pointer"
-              >
-                Skip Intro
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Creator Tools, AssetManager & View Bar (never rendered in ordinary player viewport) */}
         {allowCreatorTools && studioAvailable && (

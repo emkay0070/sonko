@@ -1,0 +1,577 @@
+{
+  "capturedAtIso": "2026-12-20T12:16:24.039Z",
+  "note": "Real runtime capture in Chromium Headless Shell with SwiftShader software WebGL2 (isSoftwareGl=true). FPS/frame times reflect CPU software rasterization, NOT hardware GPU speed.",
+  "url": "http://127.0.0.1:3000/play?perf=1",
+  "wallToPerfReadyMs": 37748,
+  "wallToAllReadyMs": 52008,
+  "panelVisible": true,
+  "consoleErrorCount": 0,
+  "consoleErrors": [],
+  "pageErrorCount": 0,
+  "pageErrors": [],
+  "warningCounts": {
+    "THREE.Material: parameter 'normalMap' has value of undefined.": 8,
+    "THREE.Material: parameter 'normalScale' has value of undefined.": 8
+  },
+  "report": {
+    "schemaVersion": "1.0.0",
+    "milestone": "PF-01B",
+    "exportedAtIso": "2026-12-20T12:16:24.019Z",
+    "environment": {
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.8059.12 Safari/537.36",
+      "platform": "Linux x86_64",
+      "hardwareConcurrency": 2,
+      "deviceMemoryGB": 4,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "devicePixelRatio": 1
+      },
+      "deviceProfile": {
+        "isSoftwareGl": true,
+        "isCompactMobile": false,
+        "isLowSpec": true
+      },
+      "gpuRendererString": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "metricDisclaimers": [
+      "FPS and frame-time percentiles are CPU/rAF wall-clock intervals, not hardware GPU frame execution times.",
+      "renderer.info.memory.geometries and textures report Three.js tracked object counts, not GPU byte size.",
+      "JS heap readings (when available) come from Chromium performance.memory and exclude GPU VRAM, decoded images, AudioBuffers, and native WebView overhead.",
+      "No continuous console logging is emitted; instrumentation samples only when explicitly enabled (?perf=1, localStorage.sonko_perf_overlay=1, or active scenario recording)."
+    ],
+    "unavailableMetrics": [
+      {
+        "metric": "gpuFrameTimeMs",
+        "status": "unavailable",
+        "reason": "WebGL timer queries (EXT_disjoint_timer_query_webgl2) are disabled or unsupported across many browsers and mobile WebViews."
+      },
+      {
+        "metric": "gpuVramBytes",
+        "status": "unavailable",
+        "reason": "Standard WebGL does not expose actual VRAM/GPU memory allocation in bytes; renderer.info.memory counts Three.js objects only."
+      },
+      {
+        "metric": "totalNativeAppMemoryMB",
+        "status": "unavailable",
+        "reason": "Browser JavaScript cannot inspect native process RSS, decoded image buffers, AudioBuffers, or Android WebView memory."
+      }
+    ],
+    "liveSnapshot": {
+      "frameStats": {
+        "sampleCount": 1,
+        "currentFps": 625,
+        "avgFps": 625,
+        "low1PercentFps": 625,
+        "avgFrameMs": 1.6,
+        "p50FrameMs": 1.6,
+        "p95FrameMs": 1.6,
+        "p99FrameMs": 1.6,
+        "maxFrameMs": 1.6,
+        "spikesOver33ms": 0,
+        "spikesOver50ms": 0,
+        "avgTickCpuMs": 3509.57,
+        "avgRenderCpuMs": 3496.5,
+        "lastTickCpuMs": 55,
+        "lastRenderCpuMs": 53.5
+      },
+      "renderer": {
+        "calls": 675,
+        "triangles": 3348070,
+        "lines": 0,
+        "points": 24,
+        "frame": 57,
+        "geometries": 489,
+        "textures": 143,
+        "appliedPixelRatio": 0.85,
+        "adaptiveDprCap": 1.5,
+        "shadowMapEnabled": false,
+        "currentPlace": "kampala_compound"
+      },
+      "jsHeap": {
+        "status": "available",
+        "note": "Chromium JS heap only (excludes GPU VRAM, decoded images, and native WebView memory).",
+        "usedMB": 64.85,
+        "totalMB": 68.86,
+        "limitMB": 2222.06
+      },
+      "subsystemsMs": {
+        "engine": 0,
+        "courtSync": 0.3,
+        "charUpdate": 0.7,
+        "terrainWetness": 0,
+        "windUpdate": 0,
+        "atmoSync": 0,
+        "worldEnvUpdate": 0,
+        "particleUpdate": 0,
+        "cameraControls": 0.1,
+        "calloutOverlay": 0.1,
+        "avgCharUpdate": 3.31,
+        "avgWorldEnvUpdate": 0.08,
+        "avgCourtSync": 8.96,
+        "avgWindUpdate": 0.08,
+        "avgParticleUpdate": 0
+      }
+    },
+    "lifecycle": {
+      "sceneMountCount": 1,
+      "sceneDisposeCount": 0,
+      "lastSceneInitMs": 13833.1,
+      "timeToReadyMs": 36298.1,
+      "timeToFirstFrameMs": 18145.5,
+      "lastDisposeMs": null,
+      "lastGeometriesBeforeDispose": null,
+      "lastTexturesBeforeDispose": null,
+      "customSlotLoadCount": 0,
+      "customSlotDisposeCount": 0
+    },
+    "characterBuilds": [
+      {
+        "slot": "kato",
+        "isBuiltIn": true,
+        "generationMs": 1493.3,
+        "appearanceMs": 144.1,
+        "rigAssemblyMs": 8.1,
+        "totalAssemblyMs": 1645.6,
+        "meshCount": 43,
+        "triangleCount": 63648,
+        "hairTriangles": 104224,
+        "boneCount": 19,
+        "materialCount": 20,
+        "timestampMs": 16299.1
+      },
+      {
+        "slot": "namukasa",
+        "isBuiltIn": true,
+        "generationMs": 16643.4,
+        "appearanceMs": 195.7,
+        "rigAssemblyMs": 1.6,
+        "totalAssemblyMs": 16840.8,
+        "meshCount": 115,
+        "triangleCount": 91744,
+        "hairTriangles": 15136,
+        "boneCount": 19,
+        "materialCount": 19,
+        "timestampMs": 37726.9
+      },
+      {
+        "slot": "auma",
+        "isBuiltIn": true,
+        "generationMs": 780.2,
+        "appearanceMs": 79.7,
+        "rigAssemblyMs": 1.3,
+        "totalAssemblyMs": 861.4,
+        "meshCount": 57,
+        "triangleCount": 67176,
+        "hairTriangles": 144640,
+        "boneCount": 19,
+        "materialCount": 19,
+        "timestampMs": 38617
+      },
+      {
+        "slot": "ssemakula",
+        "isBuiltIn": true,
+        "generationMs": 13106.9,
+        "appearanceMs": 81.4,
+        "rigAssemblyMs": 1.2,
+        "totalAssemblyMs": 13189.7,
+        "meshCount": 47,
+        "triangleCount": 65184,
+        "hairTriangles": 279224,
+        "boneCount": 19,
+        "materialCount": 20,
+        "timestampMs": 51978.4
+      }
+    ],
+    "sceneTransitions": [
+      {
+        "fromPlace": "kampala_compound",
+        "toPlace": "kampala_compound",
+        "durationMs": 0.3,
+        "timestampMs": 16299.7
+      }
+    ],
+    "graphicsPresetChanges": [],
+    "recordedScenarios": []
+  },
+  "fullPerf": {
+    "visibility": {
+      "activeMeshes": 1210,
+      "visibleInFrustumMeshes": 669,
+      "culledByFrustumMeshes": 541,
+      "activeInstancedBatches": 359,
+      "culledInstancedBatches": 145,
+      "totalGrassChunks": 113,
+      "visibleGrassChunks": 57,
+      "culledGrassChunks": 56,
+      "totalGrassClumps": 2270,
+      "renderedGrassClumps": 1422,
+      "renderedGrassTrisApprox": 26486,
+      "totalTreeBatches": 176,
+      "visibleTreeBatches": 105,
+      "culledTreeBatches": 71
+    },
+    "shadows": {
+      "enabled": false,
+      "sunCastShadow": false,
+      "isSoftwareGl": true,
+      "mapSize": [
+        1024,
+        1024
+      ],
+      "frustum": {
+        "left": -12.5,
+        "right": 12.5,
+        "top": 12.5,
+        "bottom": -12.5,
+        "near": 2.5,
+        "far": 44
+      },
+      "casterMeshCount": 0,
+      "casterInstancedCount": 0,
+      "casterTotalInstances": 0,
+      "casterTrianglesApprox": 0,
+      "hairCoilTotalInstances": 1037,
+      "hairCoilCasterInstances": 0,
+      "hairCoilCasterTrisApprox": 0,
+      "mangoCanopyCasterInstances": 0
+    },
+    "hairLOD": {
+      "totalHairTriangles": 543224,
+      "characterStats": [
+        {
+          "slot": "kato",
+          "activeLod": 0,
+          "distance": 3,
+          "hairTriangles": 104224,
+          "transitionCount": 0
+        },
+        {
+          "slot": "namukasa",
+          "activeLod": 0,
+          "distance": 5.2,
+          "hairTriangles": 15136,
+          "transitionCount": 0
+        },
+        {
+          "slot": "auma",
+          "activeLod": 0,
+          "distance": 7.2,
+          "hairTriangles": 144640,
+          "transitionCount": 0
+        },
+        {
+          "slot": "ssemakula",
+          "activeLod": 0,
+          "distance": 3.5,
+          "hairTriangles": 279224,
+          "transitionCount": 0
+        }
+      ]
+    },
+    "topTriangleBatches": [
+      {
+        "name": "Afro3DCoils",
+        "count": 449,
+        "trisPerInst": 600,
+        "totalTris": 269400,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "PuffsCoils",
+        "count": 230,
+        "trisPerInst": 600,
+        "totalTris": 138000,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FadeCoils",
+        "count": 172,
+        "trisPerInst": 600,
+        "totalTris": 103200,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V1_E_P1",
+        "count": 20,
+        "trisPerInst": 4896,
+        "totalTris": 97920,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V1_W_P1",
+        "count": 19,
+        "trisPerInst": 4896,
+        "totalTris": 93024,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V3_W_P1",
+        "count": 19,
+        "trisPerInst": 4896,
+        "totalTris": 93024,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V0_E_P1",
+        "count": 17,
+        "trisPerInst": 4896,
+        "totalTris": 83232,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V0_W_P1",
+        "count": 17,
+        "trisPerInst": 4896,
+        "totalTris": 83232,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V2_N_P1",
+        "count": 15,
+        "trisPerInst": 4896,
+        "totalTris": 73440,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V0_N_P1",
+        "count": 14,
+        "trisPerInst": 4896,
+        "totalTris": 68544,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V3_E_P1",
+        "count": 14,
+        "trisPerInst": 4896,
+        "totalTris": 68544,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V2_E_P1",
+        "count": 14,
+        "trisPerInst": 4896,
+        "totalTris": 68544,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V3_N_P1",
+        "count": 13,
+        "trisPerInst": 4896,
+        "totalTris": 63648,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldBroadleaf_V0_W_P1",
+        "count": 7,
+        "trisPerInst": 7776,
+        "totalTris": 54432,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V2_W_P1",
+        "count": 11,
+        "trisPerInst": 4896,
+        "totalTris": 53856,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldPine_V1_N_P1",
+        "count": 11,
+        "trisPerInst": 4896,
+        "totalTris": 53856,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldSapling_V1_N_P1",
+        "count": 10,
+        "trisPerInst": 4896,
+        "totalTris": 48960,
+        "inFrustum": true,
+        "castShadow": false
+      },
+      {
+        "name": "FarWorldSapling_V2_S_P1",
+        "count": 10,
+        "trisPerInst": 4896,
+        "totalTris": 48960,
+        "inFrustum": true,
+        "castShadow": false
+      }
+    ],
+    "graphicsCounters": {
+      "applyGraphicsSettingsCalls": 0,
+      "setPixelRatioCalls": 1,
+      "setSizeCalls": 1,
+      "shadowTraversalCalls": 0
+    },
+    "phase2Counters": {
+      "syncVenueAtmosphereCalls": 4,
+      "applyAtmosphereCalls": 1,
+      "terrainWetness": {
+        "calls": 4,
+        "materialWrites": 1
+      },
+      "court": {
+        "syncCalls": 3,
+        "boardKeySerializations": 0,
+        "boardRedraws": 1,
+        "puddleRebuilds": 1,
+        "wetnessMaterialWrites": 1,
+        "aimArcRecomputes": 0
+      },
+      "frameCount": 57
+    },
+    "assets": []
+  },
+  "navButtons": [
+    {
+      "text": "SONKOUganda 3D",
+      "aria": "Sonko Home"
+    },
+    {
+      "text": "Home",
+      "aria": ""
+    },
+    {
+      "text": "Play",
+      "aria": ""
+    },
+    {
+      "text": "Compete",
+      "aria": ""
+    },
+    {
+      "text": "World",
+      "aria": ""
+    },
+    {
+      "text": "Social",
+      "aria": ""
+    },
+    {
+      "text": "45",
+      "aria": "Cowries balance: 45. Open Courtyard Stall"
+    },
+    {
+      "text": "1d",
+      "aria": "Daily streak: 1 days"
+    },
+    {
+      "text": "Courtyard Player",
+      "aria": ""
+    },
+    {
+      "text": "",
+      "aria": "Mute audio"
+    },
+    {
+      "text": "",
+      "aria": "Open Settings"
+    },
+    {
+      "text": "Home",
+      "aria": ""
+    },
+    {
+      "text": "Play",
+      "aria": ""
+    },
+    {
+      "text": "Compete",
+      "aria": ""
+    },
+    {
+      "text": "World",
+      "aria": ""
+    },
+    {
+      "text": "Social",
+      "aria": ""
+    },
+    {
+      "text": "Switch Courtyard",
+      "aria": ""
+    },
+    {
+      "text": "VS Bot",
+      "aria": ""
+    },
+    {
+      "text": "Solo",
+      "aria": ""
+    },
+    {
+      "text": "2v2",
+      "aria": ""
+    },
+    {
+      "text": "2P",
+      "aria": ""
+    },
+    {
+      "text": "PLAY SONKO",
+      "aria": ""
+    },
+    {
+      "text": "",
+      "aria": "Configure Match Rules"
+    },
+    {
+      "text": "Customize",
+      "aria": ""
+    },
+    {
+      "text": "Explore World",
+      "aria": ""
+    },
+    {
+      "text": "Reroll Quest",
+      "aria": ""
+    },
+    {
+      "text": "Tour: 0/4 CourtsKampala →",
+      "aria": ""
+    },
+    {
+      "text": "Min",
+      "aria": ""
+    },
+    {
+      "text": "Off",
+      "aria": ""
+    },
+    {
+      "text": "Start Capture",
+      "aria": ""
+    },
+    {
+      "text": "Reset",
+      "aria": ""
+    },
+    {
+      "text": "Export JSON",
+      "aria": ""
+    },
+    {
+      "text": "Copy JSON",
+      "aria": ""
+    }
+  ]
+}
