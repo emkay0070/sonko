@@ -524,8 +524,33 @@ function evaluateReadyLandingPosition(
     };
   }
 
-  // 2. Check court polygon & line segments
-  const hit = evaluateTopologyRegionHit(state.topology, point);
+  // 2. Check court polygon & line segments (with open-pair straddle check across P4/P5 or S1/S2 dividers)
+  let hit = evaluateTopologyRegionHit(state.topology, point);
+  if (hit.isOnLine || !hit.insideRegion) {
+    const leftFootPt: Point2D = { x: point.x - 0.135, y: point.y };
+    const rightFootPt: Point2D = { x: point.x + 0.135, y: point.y };
+    const leftHit = evaluateTopologyRegionHit(state.topology, leftFootPt);
+    const rightHit = evaluateTopologyRegionHit(state.topology, rightFootPt);
+    if (
+      leftHit.insideRegion &&
+      !leftHit.isOnLine &&
+      rightHit.insideRegion &&
+      !rightHit.isOnLine &&
+      leftHit.region &&
+      rightHit.region &&
+      leftHit.region.id !== rightHit.region.id &&
+      leftHit.region.tierIndex === rightHit.region.tierIndex &&
+      getTierSpec(state.topology, leftHit.region.tierIndex)?.isOpenSection
+    ) {
+      const leftBlocked = isHouseBlocking(state.houses, leftHit.region.id, active.participantId);
+      const rightBlocked = isHouseBlocking(state.houses, rightHit.region.id, active.participantId);
+      if (!leftBlocked && !rightBlocked) {
+        hit = leftHit;
+      } else {
+        hit = leftBlocked ? leftHit : rightHit;
+      }
+    }
+  }
   if (hit.isOnLine) {
     return {
       point,

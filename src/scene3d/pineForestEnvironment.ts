@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getProceduralOakTreePrototypes } from './distantWorld';
+import { getProceduralOakTreeLodPrototypes } from './distantWorld';
 import { buildGroundedBoulderMatrix } from './environmentFoundation';
 import { isSharedResource } from './modelLoader';
 import {
@@ -9,17 +9,20 @@ import {
 } from './murramRoads';
 import { CompoundTextureLibrary } from './pbrTextures';
 import {
+  BiomeTreePrototype,
   buildMossyLateriteBoulderGeometry,
   buildWoodlandShrubGeometry,
   createWoodlandShrubMaterial,
-  getProceduralPinePrototypes,
+  getProceduralPineLodPrototypes,
 } from './proceduralBiomeCover';
+import { freezeStaticMatrices } from './staticBatching';
 import { groundHeightAt, groundNormalAt } from './terrain';
 import { buildUgandanEcosystemLayer, FloraPlacement } from './ugandanFlora';
 
 export interface PineForestRig {
   group: THREE.Group;
   readyPromise: Promise<void>;
+  update?: (camPos?: THREE.Vector3) => void;
   setShadowsEnabled: (enabled: boolean) => void;
   dispose: () => void;
 }
@@ -221,109 +224,224 @@ export function buildPineForestSurroundings(options: {
     return x >= 0 ? 'E' : 'W';
   };
 
-  // =========================================================================
-  // 1. FAR-WORLD PROCEDURAL PINUS PATULA TREES & SAPLINGS (Zero shadow cost)
-  // =========================================================================
-  const pinePrototypes = getProceduralPinePrototypes(options.maxAnisotropy);
-  const addPineBatch = (specs: PlacementSpec[], label: string, fourWay: boolean) => {
-    const byChunk = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
-    for (const sp of specs) {
-      const vIdx = ((sp.variant % pinePrototypes.length) + pinePrototypes.length) % pinePrototypes.length;
-      const sector = fourWay ? cardinalWedge(sp.x, sp.z) : sp.z <= 0 ? 'N' : 'S';
-      const key = `${vIdx}_${sector}`;
-      let entry = byChunk.get(key);
-      if (!entry) {
-        entry = { vIdx, list: [] };
-        byChunk.set(key, entry);
-      }
-      entry.list.push(sp);
-    }
-
-    for (const [key, { vIdx, list }] of byChunk.entries()) {
-      const proto = pinePrototypes[vIdx];
-      for (let pIdx = 0; pIdx < proto.length; pIdx++) {
-        const part = proto[pIdx];
-        const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-        im.name = `${label}_V${key}_P${pIdx}`;
-        im.userData.__noCastShadow = true;
-        im.userData.__noReceiveShadow = true;
-        im.castShadow = false;
-        im.receiveShadow = false;
-
-        list.forEach((sp, i) => {
-          const gy = groundHeightAt(sp.x, sp.z) - (sp.sink ?? 0.12);
-          dummy.position.set(sp.x, gy, sp.z);
-          dummy.rotation.set(0, sp.rotY, 0);
-          const wScale = sp.scale * (0.9 + (sp.variant % 3) * 0.08);
-          dummy.scale.set(wScale, sp.scale, wScale);
-          dummy.updateMatrix();
-          im.setMatrixAt(i, dummy.matrix);
-
-          if (part.isFoliage) {
-            cTmp.set('#e5f0d2').lerp(new THREE.Color('#c2d8a8'), hash(i * 19 + vIdx * 7) * 0.6);
-            im.setColorAt(i, cTmp);
-          }
-        });
-
-        im.instanceMatrix.needsUpdate = true;
-        if (im.instanceColor) im.instanceColor.needsUpdate = true;
-        im.computeBoundingSphere();
-        if (im.boundingSphere) im.boundingSphere.radius += 1.6;
-        group.add(im);
-        instancedMeshes.push(im);
-      }
-    }
-  };
-
-  addPineBatch(FAR_WORLD_BIOME.maturePines, 'FarWorldPine', true);
-  addPineBatch(FAR_WORLD_BIOME.saplings, 'FarWorldSapling', false);
-
-  // =========================================================================
-  // 2. FAR-WORLD BROADLEAF ACACIA / OAK WOODLANDS
-  // =========================================================================
-  const oakPrototypes = getProceduralOakTreePrototypes(options.maxAnisotropy);
-  const oakByChunk = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
-  for (const sp of FAR_WORLD_BIOME.broadleaf) {
-    const vIdx = ((sp.variant % oakPrototypes.length) + oakPrototypes.length) % oakPrototypes.length;
-    const sector = cardinalWedge(sp.x, sp.z);
-    const key = `${vIdx}_${sector}`;
-    let entry = oakByChunk.get(key);
-    if (!entry) {
-      entry = { vIdx, list: [] };
-      oakByChunk.set(key, entry);
-    }
-    entry.list.push(sp);
+  interface TreeLodPair {
+    cx: number;
+    cz: number;
+    lod1: THREE.InstancedMesh[];
+    lod2: THREE.InstancedMesh[];
+    usingLod1: boolean;
   }
-  for (const [key, { vIdx, list }] of oakByChunk.entries()) {
-    const proto = oakPrototypes[vIdx];
+  const treeLodPairs: TreeLodPair[] = [];
+  const MID_RING_LIMIT = 52;
+
+  const populateTreeInstancedMesh = (
+    proto: BiomeTreePrototype,
+    namePrefix: string,
+    list: PlacementSpec[],
+    foliageTintA: string,
+    foliageTintB: string,
+    sinkDefault: number,
+    isPineWidthMod: boolean,
+    vIdx: number,
+    visible = true
+  ): THREE.InstancedMesh[] => {
+    const created: THREE.InstancedMesh[] = [];
     for (let pIdx = 0; pIdx < proto.length; pIdx++) {
       const part = proto[pIdx];
       const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-      im.name = `FarWorldBroadleaf_V${key}_P${pIdx}`;
+      im.name = `${namePrefix}_P${pIdx}`;
       im.userData.__noCastShadow = true;
       im.userData.__noReceiveShadow = true;
       im.castShadow = false;
       im.receiveShadow = false;
+      im.visible = visible;
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
 
       list.forEach((sp, i) => {
-        const gy = groundHeightAt(sp.x, sp.z) - (sp.sink ?? 0.16);
+        const gy = groundHeightAt(sp.x, sp.z) - (sp.sink ?? sinkDefault);
         dummy.position.set(sp.x, gy, sp.z);
         dummy.rotation.set(0, sp.rotY, 0);
-        dummy.scale.setScalar(sp.scale);
+        const wScale = isPineWidthMod ? sp.scale * (0.9 + (sp.variant % 3) * 0.08) : sp.scale;
+        dummy.scale.set(wScale, sp.scale, wScale);
         dummy.updateMatrix();
         im.setMatrixAt(i, dummy.matrix);
+
         if (part.isFoliage) {
-          cTmp.set('#e5eed0').lerp(new THREE.Color('#c8d99e'), hash(i * 13 + vIdx) * 0.55);
+          cTmp.set(foliageTintA).lerp(new THREE.Color(foliageTintB), hash(i * 19 + vIdx * 7) * 0.6);
           im.setColorAt(i, cTmp);
         }
       });
+
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
       if (im.boundingSphere) im.boundingSphere.radius += 1.6;
       group.add(im);
       instancedMeshes.push(im);
+      created.push(im);
     }
+    return created;
+  };
+
+  // =========================================================================
+  // 1. FAR-WORLD PROCEDURAL PINUS PATULA TREES & SAPLINGS (LOD1 mid + LOD2 far/saplings)
+  // =========================================================================
+  const pineLods = getProceduralPineLodPrototypes(options.maxAnisotropy);
+
+  // Mature pines: mid-ring (r <= 52m) in 4 cardinal wedges (LOD1 + LOD2 hysteresis); far ridge (> 52m) in N/S (LOD2)
+  const midPineBuckets = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
+  const farPineBuckets = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
+  for (const sp of FAR_WORLD_BIOME.maturePines) {
+    const vIdx = ((sp.variant % pineLods.lod1.length) + pineLods.lod1.length) % pineLods.lod1.length;
+    if (Math.hypot(sp.x, sp.z) <= MID_RING_LIMIT) {
+      const sector = cardinalWedge(sp.x, sp.z);
+      const key = `${vIdx}_${sector}`;
+      const entry = midPineBuckets.get(key) ?? { vIdx, list: [] };
+      entry.list.push(sp);
+      midPineBuckets.set(key, entry);
+    } else {
+      const hemi = sp.z <= 0 ? 'N' : 'S';
+      const key = `${vIdx}_${hemi}`;
+      const entry = farPineBuckets.get(key) ?? { vIdx, list: [] };
+      entry.list.push(sp);
+      farPineBuckets.set(key, entry);
+    }
+  }
+
+  for (const [key, { vIdx, list }] of midPineBuckets.entries()) {
+    let sx = 0;
+    let sz = 0;
+    for (const sp of list) {
+      sx += sp.x;
+      sz += sp.z;
+    }
+    const lod1 = populateTreeInstancedMesh(
+      pineLods.lod1[vIdx],
+      `FarWorldPine_Mid_V${key}`,
+      list,
+      '#e5f0d2',
+      '#c2d8a8',
+      0.16,
+      true,
+      vIdx,
+      true
+    );
+    const lod2 = populateTreeInstancedMesh(
+      pineLods.lod2[vIdx],
+      `FarWorldPine_MidLOD2_V${key}`,
+      list,
+      '#e5f0d2',
+      '#c2d8a8',
+      0.16,
+      true,
+      vIdx,
+      false
+    );
+    treeLodPairs.push({ cx: sx / list.length, cz: sz / list.length, lod1, lod2, usingLod1: true });
+  }
+
+  for (const [key, { vIdx, list }] of farPineBuckets.entries()) {
+    populateTreeInstancedMesh(
+      pineLods.lod2[vIdx],
+      `FarWorldPine_Far_V${key}`,
+      list,
+      '#e5f0d2',
+      '#c2d8a8',
+      0.16,
+      true,
+      vIdx,
+      true
+    );
+  }
+
+  // Saplings: single canonical LOD2 prototype across N/S hemispheres (~105 tris each)
+  const saplingBuckets = new Map<string, PlacementSpec[]>();
+  for (const sp of FAR_WORLD_BIOME.saplings) {
+    const hemi = sp.z <= 0 ? 'N' : 'S';
+    const list = saplingBuckets.get(hemi) ?? [];
+    list.push(sp);
+    saplingBuckets.set(hemi, list);
+  }
+  for (const [hemi, list] of saplingBuckets.entries()) {
+    populateTreeInstancedMesh(
+      pineLods.lod2[0],
+      `FarWorldSapling_${hemi}`,
+      list,
+      '#e5f0d2',
+      '#c2d8a8',
+      0.08,
+      true,
+      0,
+      true
+    );
+  }
+
+  // =========================================================================
+  // 2. FAR-WORLD BROADLEAF ACACIA / OAK WOODLANDS (LOD1 mid + LOD2 far)
+  // =========================================================================
+  const oakLods = getProceduralOakTreeLodPrototypes(options.maxAnisotropy);
+  const midOakBuckets = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
+  const farOakBuckets = new Map<string, { vIdx: number; list: PlacementSpec[] }>();
+  for (const sp of FAR_WORLD_BIOME.broadleaf) {
+    const vIdx = ((sp.variant % oakLods.lod1.length) + oakLods.lod1.length) % oakLods.lod1.length;
+    const hemi = sp.z <= 0 ? 'N' : 'S';
+    const key = `${vIdx}_${hemi}`;
+    if (Math.hypot(sp.x, sp.z) <= MID_RING_LIMIT) {
+      const entry = midOakBuckets.get(key) ?? { vIdx, list: [] };
+      entry.list.push(sp);
+      midOakBuckets.set(key, entry);
+    } else {
+      const entry = farOakBuckets.get(key) ?? { vIdx, list: [] };
+      entry.list.push(sp);
+      farOakBuckets.set(key, entry);
+    }
+  }
+
+  for (const [key, { vIdx, list }] of midOakBuckets.entries()) {
+    let sx = 0;
+    let sz = 0;
+    for (const sp of list) {
+      sx += sp.x;
+      sz += sp.z;
+    }
+    const lod1 = populateTreeInstancedMesh(
+      oakLods.lod1[vIdx],
+      `FarWorldBroadleaf_Mid_V${key}`,
+      list,
+      '#e5eed0',
+      '#c8d99e',
+      0.16,
+      false,
+      vIdx,
+      true
+    );
+    const lod2 = populateTreeInstancedMesh(
+      oakLods.lod2[vIdx],
+      `FarWorldBroadleaf_MidLOD2_V${key}`,
+      list,
+      '#e5eed0',
+      '#c8d99e',
+      0.16,
+      false,
+      vIdx,
+      false
+    );
+    treeLodPairs.push({ cx: sx / list.length, cz: sz / list.length, lod1, lod2, usingLod1: true });
+  }
+
+  for (const [key, { vIdx, list }] of farOakBuckets.entries()) {
+    populateTreeInstancedMesh(
+      oakLods.lod2[vIdx],
+      `FarWorldBroadleaf_Far_V${key}`,
+      list,
+      '#e5eed0',
+      '#c8d99e',
+      0.16,
+      false,
+      vIdx,
+      true
+    );
   }
 
   // =========================================================================
@@ -579,7 +697,26 @@ export function buildPineForestSurroundings(options: {
   }
   group.add(clearingCairn);
 
+  freezeStaticMatrices(group, true);
+
   options.onLoaded?.();
+
+  const update = (camPos?: THREE.Vector3) => {
+    if (!camPos) return;
+    const enterLod1Sq = 66 * 66;
+    const exitLod1Sq = 76 * 76;
+    for (const pair of treeLodPairs) {
+      const dx = camPos.x - pair.cx;
+      const dz = camPos.z - pair.cz;
+      const distSq = dx * dx + dz * dz;
+      const nextUseLod1 = pair.usingLod1 ? distSq <= exitLod1Sq : distSq <= enterLod1Sq;
+      if (nextUseLod1 !== pair.usingLod1) {
+        pair.usingLod1 = nextUseLod1;
+        for (const m of pair.lod1) m.visible = nextUseLod1;
+        for (const m of pair.lod2) m.visible = !nextUseLod1;
+      }
+    }
+  };
 
   const setShadowsEnabled = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
@@ -593,6 +730,7 @@ export function buildPineForestSurroundings(options: {
   };
 
   const dispose = () => {
+    treeLodPairs.length = 0;
     ecoLayer?.dispose();
     ecoLayer = null;
     for (const im of instancedMeshes) im.dispose();
@@ -607,5 +745,5 @@ export function buildPineForestSurroundings(options: {
     keptMats.clear();
   };
 
-  return { group, readyPromise: Promise.resolve(), setShadowsEnabled, dispose };
+  return { group, readyPromise: Promise.resolve(), update, setShadowsEnabled, dispose };
 }

@@ -27,7 +27,9 @@ export type NextTurnStartStage = 'ORDINARY' | 'READY';
  * None of these defaults are presented as settled universal traditional law.
  */
 export interface MatchBlockerConfig {
-  /** Section 3 & 9: Agreed before match, max 3 */
+  /** Ordinary class progression extra chances on OFF (default 0 = immediate turn end, resume same class next turn; optional 1–3) */
+  ordinaryChanceAllowance: AgreedChanceAllowance;
+  /** Section 3 & 9: READY & House-Building agreed chance allowance, max 3 */
   agreedChanceAllowance: AgreedChanceAllowance;
   /** Section 13 item 2: Pending owner decision (attempts vs retries) */
   chanceAccountingMode: 'RETRIES_AFTER_INITIAL_PROVISIONAL' | 'TOTAL_ATTEMPTS_PROVISIONAL';
@@ -47,6 +49,7 @@ export interface MatchBlockerConfig {
 }
 
 export const DEFAULT_MATCH_BLOCKER_CONFIG: MatchBlockerConfig = {
+  ordinaryChanceAllowance: 0,
   agreedChanceAllowance: 3,
   chanceAccountingMode: 'RETRIES_AFTER_INITIAL_PROVISIONAL',
   chancePoolMode: 'INDEPENDENT_POOLS_PROVISIONAL',

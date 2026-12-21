@@ -16,6 +16,7 @@ import {
   buildUgandanEcosystemLayer,
   FloraPlacement,
 } from './ugandanFlora';
+import { batchStaticGroupByMaterial, freezeStaticMatrices } from './staticBatching';
 
 export interface PrimarySchoolyardRig {
   group: THREE.Group;
@@ -579,8 +580,9 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const trackedMats = new Set<THREE.Material>();
   const trackedTexs = new Set<THREE.Texture>();
   const trackedInsts: THREE.InstancedMesh[] = [];
-  const shadowCasters: THREE.Mesh[] = [];
-  const shadowReceivers: THREE.Mesh[] = [];
+  const staticBatchGroup = new THREE.Group();
+  staticBatchGroup.name = 'SchoolyardStaticProps';
+  group.add(staticBatchGroup);
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     trackedGeos.add(g);
     return g;
@@ -780,8 +782,9 @@ export function buildPrimarySchoolyardEnvironment(options: {
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'SchoolyardMurramAndPitchGround';
+  groundMesh.userData.__skipStaticBatch = true;
+  groundMesh.userData.__noCastShadow = true;
   groundMesh.receiveShadow = true;
-  shadowReceivers.push(groundMesh);
   group.add(groundMesh);
 
   // Seamless Wakiso Valley Horizon Skirt stitched cleanly to the 96x96m schoolyard border out to 192m
@@ -807,6 +810,9 @@ export function buildPrimarySchoolyardEnvironment(options: {
   });
   trackGeo(schoolOuterSkirt.geometry);
   trackMat(schoolOuterSkirt.material);
+  schoolOuterSkirt.mesh.userData.__skipStaticBatch = true;
+  schoolOuterSkirt.mesh.userData.__noCastShadow = true;
+  schoolOuterSkirt.mesh.userData.__noReceiveShadow = true;
   group.add(schoolOuterSkirt.mesh);
 
   // Embedded 3D laterite gravel pebbles across courtyard (clear of chalk court and veranda concrete pads)
@@ -825,8 +831,8 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const pebbles = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
   pebbles.name = 'SchoolyardMurramPebbles';
   pebbles.castShadow = false;
+  pebbles.userData.__noCastShadow = true;
   pebbles.receiveShadow = true;
-  shadowReceivers.push(pebbles);
 
   const dummy = new THREE.Object3D();
   const upVec = new THREE.Vector3(0, 1, 0);
@@ -1094,8 +1100,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     sill.position.set(0, -0.56, 0.08);
     sill.castShadow = true;
     sill.receiveShadow = true;
-    shadowCasters.push(sill);
-    shadowReceivers.push(sill);
     win.add(sill);
 
     const topFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.06, 0.1)), casementSteelMat);
@@ -1151,8 +1155,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     slab.position.set(slabCenterX, 0.08, 0);
     slab.receiveShadow = true;
     slab.castShadow = opts.castShadows;
-    shadowReceivers.push(slab);
-    if (opts.castShadows) shadowCasters.push(slab);
     blk.add(slab);
 
     const apron = new THREE.Mesh(
@@ -1161,7 +1163,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     );
     apron.position.set(slabCenterX, -0.06, 0);
     apron.receiveShadow = true;
-    shadowReceivers.push(apron);
     blk.add(apron);
 
     // Concrete entry steps onto the murram courtyard
@@ -1170,14 +1171,11 @@ export function buildPrimarySchoolyardEnvironment(options: {
       step1.position.set(dir * 0.2, 0.04, sz);
       step1.receiveShadow = true;
       step1.castShadow = opts.castShadows;
-      shadowReceivers.push(step1);
-      if (opts.castShadows) shadowCasters.push(step1);
       blk.add(step1);
 
       const step2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.09, 1.95)), verandaStepMat);
       step2.position.set(dir * 0.48, -0.02, sz);
       step2.receiveShadow = true;
-      shadowReceivers.push(step2);
       blk.add(step2);
     }
 
@@ -1189,8 +1187,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     brickBody.position.set(bodyCenterX, 0.3 + 1.525, 0);
     brickBody.castShadow = opts.castShadows;
     brickBody.receiveShadow = true;
-    shadowReceivers.push(brickBody);
-    if (opts.castShadows) shadowCasters.push(brickBody);
     blk.add(brickBody);
 
     // Upper cream plastered transom band along front facade (matches reference photo!)
@@ -1200,7 +1196,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     );
     frieze.position.set(wallFaceX + dir * 0.02, 0.3 + 2.74, 0);
     frieze.receiveShadow = true;
-    shadowReceivers.push(frieze);
     blk.add(frieze);
 
     // Dark lower brick rain-splash foundation band along classroom wall
@@ -1210,7 +1205,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     );
     wallSkirt.position.set(bodyCenterX, 0.3 + 0.12, 0);
     wallSkirt.receiveShadow = true;
-    shadowReceivers.push(wallSkirt);
     blk.add(wallSkirt);
 
     // 3. Classroom Doors + P1..P5 Stenciled Plaques + Clay Breeze-Block Vents
@@ -1275,16 +1269,12 @@ export function buildPrimarySchoolyardEnvironment(options: {
       boot.position.set(colCenterX, 0.3 + 0.16, cz);
       boot.castShadow = opts.castShadows;
       boot.receiveShadow = true;
-      shadowReceivers.push(boot);
-      if (opts.castShadows) shadowCasters.push(boot);
       blk.add(boot);
 
       const col = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 2.16, 0.28)), colPlasterMat);
       col.position.set(colCenterX, 0.3 + 0.32 + 1.08, cz);
       col.castShadow = opts.castShadows;
       col.receiveShadow = true;
-      shadowReceivers.push(col);
-      if (opts.castShadows) shadowCasters.push(col);
       blk.add(col);
     }
 
@@ -1295,8 +1285,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     headerBeam.position.set(colCenterX, beamY + 0.08, 0);
     headerBeam.castShadow = opts.castShadows;
     headerBeam.receiveShadow = true;
-    shadowReceivers.push(headerBeam);
-    if (opts.castShadows) shadowCasters.push(headerBeam);
     blk.add(headerBeam);
 
     // Exposed Eucalyptus Roof Rafters under Veranda Eaves
@@ -1317,8 +1305,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     frontSlope.rotation.z = -dir * 0.21;
     frontSlope.castShadow = opts.castShadows;
     frontSlope.receiveShadow = true;
-    shadowReceivers.push(frontSlope);
-    if (opts.castShadows) shadowCasters.push(frontSlope);
     blk.add(frontSlope);
 
     const backSlope = new THREE.Mesh(
@@ -1329,7 +1315,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     backSlope.rotation.z = dir * 0.21;
     backSlope.castShadow = opts.castShadows;
     backSlope.receiveShadow = true;
-    if (opts.castShadows) shadowCasters.push(backSlope);
     blk.add(backSlope);
 
     const ridgeCap = new THREE.Mesh(
@@ -1357,8 +1342,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
       gableMesh.position.z = zSign * endWallZ;
       gableMesh.castShadow = opts.castShadows;
       gableMesh.receiveShadow = true;
-      shadowReceivers.push(gableMesh);
-      if (opts.castShadows) shadowCasters.push(gableMesh);
       blk.add(gableMesh);
 
       const bargeZ = zSign * (opts.lengthZ * 0.5 + 0.32);
@@ -1397,8 +1380,8 @@ export function buildPrimarySchoolyardEnvironment(options: {
       gutterMat
     );
     downpipe.position.set(eaveX + dir * 0.03, 0.3 + 1.24, downpipeZ);
-    downpipe.castShadow = opts.castShadows;
-    if (opts.castShadows) shadowCasters.push(downpipe);
+    downpipe.castShadow = false;
+    downpipe.userData.__noCastShadow = true;
     blk.add(downpipe);
 
     const drainSplash = new THREE.Mesh(
@@ -1407,7 +1390,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
     );
     drainSplash.position.set(eaveX + dir * 0.12, -0.02, downpipeZ);
     drainSplash.receiveShadow = true;
-    shadowReceivers.push(drainSplash);
     blk.add(drainSplash);
 
     blk.position.set(opts.x, baseY, opts.zCenter);
@@ -1434,7 +1416,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     stepLocalZs: [-4.1, 2.2],
     castShadows: true,
   });
-  group.add(leftBlock);
+  staticBatchGroup.add(leftBlock);
 
   const rightBlock = buildClassroomBlock({
     name: 'RightClassroomBlock_P4_P5',
@@ -1451,7 +1433,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     stepLocalZs: [-2.4, 3.8],
     castShadows: true,
   });
-  group.add(rightBlock);
+  staticBatchGroup.add(rightBlock);
 
   // Rear left classroom wing peeking past the Hero Mango Tree (like reference photo!)
   const rearWing = buildClassroomBlock({
@@ -1467,7 +1449,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     castShadows: false,
   });
   rearWing.rotation.y = Math.PI * 0.44;
-  group.add(rearWing);
+  staticBatchGroup.add(rearWing);
 
   // Veranda School Details on Left Block: Hanging Steel Wheel-Rim Bell, Wooden Bench, 500L Blue Water Tank
   const leftBaseY = schoolyardHeightAt(-4.55, -3.3);
@@ -1487,7 +1469,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
   );
   rimBell.position.set(0.32, -0.34, 0);
   rimBell.castShadow = true;
-  shadowCasters.push(rimBell);
   bellGroup.add(rimBell);
   const strikerRod = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6)),
@@ -1496,7 +1477,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
   strikerRod.position.set(0.32, -0.45, 0.14);
   strikerRod.rotation.z = 0.35;
   bellGroup.add(strikerRod);
-  group.add(bellGroup);
+  staticBatchGroup.add(bellGroup);
 
   // Shaded Hardwood School Benches (Left & Right Verandas)
   const verandaBench = new THREE.Group();
@@ -1506,15 +1487,13 @@ export function buildPrimarySchoolyardEnvironment(options: {
     const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.34, 0.4, 0.07)), timberMat);
     leg.position.set(0, 0.2, lz);
     leg.castShadow = true;
-    shadowCasters.push(leg);
     verandaBench.add(leg);
   }
   const benchTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.045, 1.56)), timberMat);
   benchTop.position.set(0, 0.42, 0);
   benchTop.castShadow = true;
-  shadowCasters.push(benchTop);
   verandaBench.add(benchTop);
-  group.add(verandaBench);
+  staticBatchGroup.add(verandaBench);
 
   const rightBaseY = schoolyardHeightAt(6.2, -4.2);
   const rightBench = new THREE.Group();
@@ -1524,15 +1503,13 @@ export function buildPrimarySchoolyardEnvironment(options: {
     const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.34, 0.4, 0.07)), timberMat);
     leg.position.set(0, 0.2, lz);
     leg.castShadow = true;
-    shadowCasters.push(leg);
     rightBench.add(leg);
   }
   const rightBenchTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.045, 1.56)), timberMat);
   rightBenchTop.position.set(0, 0.42, 0);
   rightBenchTop.castShadow = true;
-  shadowCasters.push(rightBenchTop);
   rightBench.add(rightBenchTop);
-  group.add(rightBench);
+  staticBatchGroup.add(rightBench);
 
   // Blue Plastic Rainwater Harvesting Tank + Gutter Feeder Downpipe at Back Corner of Left Block
   const tankStand = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.55, 1.15)), brickMat);
@@ -1540,9 +1517,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
   tankStand.position.set(-4.2, tankY + 0.25, -11.7);
   tankStand.castShadow = true;
   tankStand.receiveShadow = true;
-  shadowCasters.push(tankStand);
-  shadowReceivers.push(tankStand);
-  group.add(tankStand);
+  staticBatchGroup.add(tankStand);
 
   const waterTankMat = trackMat(
     new THREE.MeshStandardMaterial({ color: '#144c82', roughness: 0.48, metalness: 0.05 })
@@ -1554,16 +1529,14 @@ export function buildPrimarySchoolyardEnvironment(options: {
   tankBody.position.set(-4.2, tankY + 0.52 + 0.74, -11.7);
   tankBody.castShadow = true;
   tankBody.receiveShadow = true;
-  shadowCasters.push(tankBody);
-  shadowReceivers.push(tankBody);
-  group.add(tankBody);
+  staticBatchGroup.add(tankBody);
 
   const tankLid = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.24, 0.52, 0.16, 20)),
     waterTankMat
   );
   tankLid.position.set(-4.2, tankY + 0.52 + 1.54, -11.7);
-  group.add(tankLid);
+  staticBatchGroup.add(tankLid);
 
   const tankFeederPipe = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.85, 8)),
@@ -1571,7 +1544,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
   );
   tankFeederPipe.position.set(-4.06, leftBaseY + 2.42, -11.7);
   tankFeederPipe.rotation.z = 0.34;
-  group.add(tankFeederPipe);
+  staticBatchGroup.add(tankFeederPipe);
 
   // =========================================================================
   // 4. CENTER-REAR ASSEMBLY SQUARE: NOTICEBOARD, FLAGPOLE & TIRE SWING
@@ -1585,7 +1558,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const nbPlinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.55, 0.36, 0.62)), concreteSkirtMat);
   nbPlinth.position.y = 0.14;
   nbPlinth.receiveShadow = true;
-  shadowReceivers.push(nbPlinth);
   nbGroup.add(nbPlinth);
 
   const nbTex = buildSchoolNoticeboardTexture(aniso);
@@ -1608,16 +1580,13 @@ export function buildPrimarySchoolyardEnvironment(options: {
   nbBody.position.y = 0.3 + 0.925;
   nbBody.castShadow = true;
   nbBody.receiveShadow = true;
-  shadowCasters.push(nbBody);
-  shadowReceivers.push(nbBody);
   nbGroup.add(nbBody);
 
   const nbCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.52, 0.12, 0.54)), sillConcreteMat);
   nbCap.position.y = 0.3 + 1.91;
   nbCap.castShadow = true;
-  shadowCasters.push(nbCap);
   nbGroup.add(nbCap);
-  group.add(nbGroup);
+  staticBatchGroup.add(nbGroup);
 
   // B. Assembly Stepped Flagpole + Waving Ugandan National Flag (1.45, -12.9)
   const fpGroup = new THREE.Group();
@@ -1628,7 +1597,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const baseStep1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.12, 0.22, 1.12)), colPlasterMat);
   baseStep1.position.y = 0.09;
   baseStep1.receiveShadow = true;
-  shadowReceivers.push(baseStep1);
   fpGroup.add(baseStep1);
 
   const baseStep2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.74, 0.2, 0.74)), colPlasterMat);
@@ -1642,7 +1610,6 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.048, 6.2, 12)), mastMat);
   mast.position.y = 0.36 + 3.1;
   mast.castShadow = true;
-  shadowCasters.push(mast);
   fpGroup.add(mast);
 
   const finial = new THREE.Mesh(
@@ -1688,9 +1655,9 @@ export function buildPrimarySchoolyardEnvironment(options: {
   flagMesh.position.set(0.03, 0.36 + 5.55, 0);
   flagMesh.rotation.y = 0.22;
   flagMesh.castShadow = true;
-  shadowCasters.push(flagMesh);
+  flagMesh.userData.__skipStaticBatch = true;
   fpGroup.add(flagMesh);
-  group.add(fpGroup);
+  staticBatchGroup.add(fpGroup);
 
   // C. Timber Tire Swing Frame beside Flagpole (3.65, -12.7) — matching real Ugandan school reference!
   const swingGroup = new THREE.Group();
@@ -1703,14 +1670,11 @@ export function buildPrimarySchoolyardEnvironment(options: {
     post.position.set(px, 1.1, 0);
     post.castShadow = true;
     post.receiveShadow = true;
-    shadowCasters.push(post);
-    shadowReceivers.push(post);
     swingGroup.add(post);
   }
   const crossbeam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.28, 0.15, 0.15)), timberMat);
   crossbeam.position.set(0, 2.25, 0);
   crossbeam.castShadow = true;
-  shadowCasters.push(crossbeam);
   swingGroup.add(crossbeam);
 
   const ropeMat = trackMat(new THREE.MeshStandardMaterial({ color: '#786246', roughness: 0.94 }));
@@ -1726,16 +1690,18 @@ export function buildPrimarySchoolyardEnvironment(options: {
 
   const tirePivot = new THREE.Group();
   tirePivot.position.set(0, 2.22, 0);
+  tirePivot.userData.__skipStaticBatch = true;
+  tirePivot.userData.__dynamicMatrix = true;
   const rope = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.85, 6)), ropeMat);
   rope.position.y = -0.425;
+  rope.userData.__noCastShadow = true;
   tirePivot.add(rope);
   const tire = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.38, 0.145, 12, 24)), tireMat);
   tire.position.y = -1.16;
   tire.castShadow = true;
-  shadowCasters.push(tire);
   tirePivot.add(tire);
   swingGroup.add(tirePivot);
-  group.add(swingGroup);
+  staticBatchGroup.add(swingGroup);
 
   // =========================================================================
   // 5. REAR SPORTS PITCH EUCALYPTUS GOALPOSTS
@@ -1757,7 +1723,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, 2.2, 0);
     gg.add(bar);
-    group.add(gg);
+    staticBatchGroup.add(gg);
   };
   addGoalpost(0.4, -27.5);
   addGoalpost(0.4, -44.0);
@@ -1783,7 +1749,7 @@ export function buildPrimarySchoolyardEnvironment(options: {
     pennant.position.set(0.16, 1.22, 0);
     pennant.rotation.y = 0.28;
     cfGrp.add(pennant);
-    group.add(cfGrp);
+    staticBatchGroup.add(cfGrp);
   }
 
   // Welcoming Front School Entrance Brick Gate Pillars (well outside play court & camera corridors)
@@ -1798,15 +1764,12 @@ export function buildPrimarySchoolyardEnvironment(options: {
     shaft.position.y = 0.28 + 0.775;
     shaft.castShadow = true;
     shaft.receiveShadow = true;
-    shadowCasters.push(shaft);
-    shadowReceivers.push(shaft);
     pier.add(shaft);
     const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.66, 0.12, 0.66)), sillConcreteMat);
     cap.position.y = 1.88;
     cap.castShadow = true;
-    shadowCasters.push(cap);
     pier.add(cap);
-    group.add(pier);
+    staticBatchGroup.add(pier);
   }
 
   // =========================================================================
@@ -2106,8 +2069,8 @@ export function buildPrimarySchoolyardEnvironment(options: {
   const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftSpots.length * 2);
   tufts.name = 'SchoolyardSavannahGrassTufts';
   tufts.castShadow = false;
+  tufts.userData.__noCastShadow = true;
   tufts.receiveShadow = true;
-  shadowReceivers.push(tufts);
 
   let tIdx = 0;
   const tColor = new THREE.Color();
@@ -2344,24 +2307,54 @@ export function buildPrimarySchoolyardEnvironment(options: {
     cm.position.set(cp.x, cp.y, cp.z);
     cm.scale.set(cp.sx, cp.sy, 1);
     cm.lookAt(0, cp.y * 0.45, 0);
-    group.add(cm);
+    cm.castShadow = false;
+    cm.receiveShadow = false;
+    cm.userData.__noCastShadow = true;
+    cm.userData.__noReceiveShadow = true;
+    staticBatchGroup.add(cm);
   }
+
+  batchStaticGroupByMaterial(staticBatchGroup, {
+    trackedGeos,
+    namePrefix: 'SchoolyardStatic',
+  });
 
   // Initial shadow sync
   const applyShadows = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
-    for (const m of shadowCasters) {
-      m.castShadow = active;
-    }
-    for (const m of shadowReceivers) {
-      m.receiveShadow = active;
-    }
+    const subRigRoots = new Set<THREE.Object3D>([
+      schoolBananaGroves.group,
+      schoolPawpaws.group,
+      schoolFloraLayer.group,
+      schoolGrassField.group,
+    ]);
+    const walk = (obj: THREE.Object3D) => {
+      if (subRigRoots.has(obj)) return;
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        if (mesh.userData.__origCastShadow === undefined) {
+          mesh.userData.__origCastShadow = mesh.castShadow;
+        }
+        if (mesh.userData.__origReceiveShadow === undefined) {
+          mesh.userData.__origReceiveShadow = mesh.receiveShadow;
+        }
+        mesh.castShadow =
+          active && !mesh.userData.__noCastShadow && Boolean(mesh.userData.__origCastShadow);
+        mesh.receiveShadow =
+          active &&
+          !mesh.userData.__noReceiveShadow &&
+          Boolean(mesh.userData.__origReceiveShadow);
+      }
+      for (const child of obj.children) walk(child);
+    };
+    walk(group);
     schoolBananaGroves.setShadowsEnabled(enabled);
     schoolPawpaws.setShadowsEnabled(enabled);
     schoolFloraLayer.setShadowsEnabled(enabled);
     schoolGrassField.setShadowsEnabled(enabled);
   };
   applyShadows(options.shadowsEnabled());
+  freezeStaticMatrices(group, true);
 
   let lastWetness = -1;
   const update = (elapsed: number, wetness: number) => {

@@ -42,11 +42,14 @@ import {
   WorldCard,
 } from './ui';
 
+import type { AgreedChanceAllowance } from '../game/architecture/rulesetRegistry';
 import type { PlayableRulesetId } from '../game/matchPreferences';
 
 interface QuickMatchModalProps {
   selectedRulesetId: PlayableRulesetId;
   onSelectRulesetId: (id: PlayableRulesetId) => void;
+  selectedOrdinaryChances: AgreedChanceAllowance;
+  onSelectOrdinaryChances: (allowance: AgreedChanceAllowance) => void;
   selectedMode: PlayMode;
   onSelectMode: (mode: PlayMode) => void;
   selectedDifficulty: Difficulty;
@@ -80,6 +83,8 @@ const PERIOD_OPTIONS: Array<{ id: PeriodPreset; label: string }> = [
 export function QuickMatchModal({
   selectedRulesetId,
   onSelectRulesetId,
+  selectedOrdinaryChances,
+  onSelectOrdinaryChances,
   selectedMode,
   onSelectMode,
   selectedDifficulty,
@@ -156,9 +161,40 @@ export function QuickMatchModal({
             />
             <p className="mt-1.5 text-[11px] text-[#E5D3BE]/75">
               {isTraditional
-                ? 'Authentic Ugandan rules: P1–P7 & S1–S2 X-Court, CHANGE LEG, READY eyes-closed walk, backward house-building throw, Kiiyambi & withdrawal.'
+                ? 'Authentic Ugandan rules: P1–P7 & S1–S2 X-Court, OPEN straddle, CHANGE LEG, READY eyes-closed walk, backward house-building throw, Kiiyambi & withdrawal.'
                 : 'Fast digital hopscotch competition format preserved separately for national and international play.'}
             </p>
+            {isTraditional && (
+              <div className="mt-3 p-3 rounded-xl bg-black/25 border border-white/10">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[11px] font-semibold text-[#FAF3E8]">
+                    Ordinary Progression Chances (Optional)
+                  </span>
+                  <span className="text-[10px] text-[#E5D3BE]/65">
+                    {selectedOrdinaryChances === 0
+                      ? 'Off · Immediate turn end on OFF'
+                      : `${selectedOrdinaryChances} extra ${selectedOrdinaryChances === 1 ? 'retry' : 'retries'}`}
+                  </span>
+                </div>
+                <SegmentedControl
+                  options={[
+                    { id: 0 as AgreedChanceAllowance, label: 'Off (Default)' },
+                    { id: 1 as AgreedChanceAllowance, label: '1' },
+                    { id: 2 as AgreedChanceAllowance, label: '2' },
+                    { id: 3 as AgreedChanceAllowance, label: '3' },
+                  ]}
+                  value={selectedOrdinaryChances}
+                  onChange={onSelectOrdinaryChances}
+                  ariaLabel="Ordinary Progression Chances"
+                  variant="light"
+                  containerClassName="grid-cols-4 gap-1.5"
+                  buttonClassName="px-2 text-[11px] font-semibold"
+                />
+                <p className="mt-1.5 text-[10px] text-[#E5D3BE]/65">
+                  On OFF, your turn ends and you resume your exact class next turn. Enable extra chances only if agreed.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Mode */}

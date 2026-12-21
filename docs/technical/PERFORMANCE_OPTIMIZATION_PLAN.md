@@ -1,7 +1,7 @@
 # Sonko — Performance Optimization Plan (PF-02)
 
-> **Status:** **Proposed Plan Only — NOT Implemented.**
-> **Evidence Foundation:** [`PERFORMANCE_BASELINE.md`](./PERFORMANCE_BASELINE.md) and [`benchmarks/pf01b/`](./benchmarks/pf01b/) (`01_startup_home_chars.json`, `02_gameplay_camera_lifecycle.json`, `03_worlds_presets_multi.json`), consolidated under **PF-01E**.
+> **Status:** **`PF-02A` Implemented (Headless Scene-Graph Verified; Browser/GPU Capture Pending). `PF-02B`–`PF-02E` Proposed Only — NOT Implemented.**
+> **Evidence Foundation:** [`PERFORMANCE_BASELINE.md`](./PERFORMANCE_BASELINE.md) (incl. Section 12 `PF-02A` audit) and [`benchmarks/pf01b/`](./benchmarks/pf01b/) (`01_startup_home_chars.json`, `02_gameplay_camera_lifecycle.json`, `03_worlds_presets_multi.json`), consolidated under **PF-01E**.
 > **Strategic Guardrails:**
 > 1. Preserve the approved **Hybrid Procedural Character Engine** as the long-term character architecture (optimize current runtime bottlenecks cleanly and benchmark against future hybrid character integration).
 > 2. Preserve **Capacitor** as the Android deployment direction (browser bundle hygiene, asset packaging, and mobile WebView frame/memory budgets apply directly).
@@ -53,10 +53,10 @@ Runtime instrumentation under SwiftShader (`PF-01B`) and static build inspection
   - **Safeguard:** Merge strictly within each `WorldPlaceId` sub-group (`worldEnvs`) so world transitions continue hiding/showing cleanly.
 
 ### Measurable Acceptance Criteria (`PF-02A`)
-- Total rendered triangles per frame (kampala Home & 2v2, LOD0 courtyard): **`<= 1,100,000` tris** desktop (`>= 67%` reduction from `3.35M`) and **`<= 650,000` tris** compact mobile (`>= 80%` reduction from `3.57M`).
-- Far-world tree/sapling batches visible triangle sum: **`<= 250,000` tris** (down from `1,053,216` tris).
-- Draw calls (`renderer.info.render.calls`): **`<= 320`** desktop / **`<= 260`** compact mobile in Home/2v2/gameplay views.
-- Zero regression on grass, court chalk legibility, world switching, or Traditional/Digital camera presets.
+- Total rendered triangles per frame (kampala Home & 2v2, LOD0 courtyard): **`<= 1,100,000` tris** desktop (`>= 67%` reduction from `3.35M`) and **`<= 650,000` tris** compact mobile (`>= 80%` reduction from `3.57M`). *Note: `PF-02A` headless 360° unculled Kampala environment measures **`517,120` tris**; full runtime total incl. `PF-02B` character hair LOD0 requires real browser capture.*
+- Far-world tree/sapling batches visible triangle sum: **`<= 250,000` tris** (down from `1,053,216` tris). ***PF-02A Headless Measured: `52,110` tris** at `(0,0,0)` / `40,382` tris at `(0,0,80)` — **PASS** (`-95.1%`).*
+- Draw calls (`renderer.info.render.calls`): **`<= 320`** desktop / **`<= 260`** compact mobile in Home/2v2/gameplay views. *Note: `PF-02A` headless 360° unculled Kampala environment measures **`336` calls** (`312` core + `24` coop/hens) prior to frustum culling; live frustum-culled WebGL `renderer.info.render.calls` (plus characters/court) remains pending browser/GPU capture.*
+- Zero regression on grass, court chalk legibility, world switching, or Traditional/Digital camera presets. *(All 6 gameplay regression suites verified; visual screenshot comparison pending browser runtime.)*
 
 ---
 

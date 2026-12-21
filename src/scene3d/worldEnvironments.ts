@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WorldPlaceId } from '../game/progression';
-import { getProceduralOakTreePrototypes } from './distantWorld';
+import { getProceduralOakTreeLodPrototypes } from './distantWorld';
 import { buildEntebbeLakesideEnvironment, EntebbeLakesideRig } from './entebbeLakesideScene';
 import { isSharedResource } from './modelLoader';
 import { buildNdereFestivalEnvironment, NdereFestivalRig } from './ndereFestivalScene';
@@ -9,6 +9,7 @@ import {
   buildPrimarySchoolyardEnvironment,
   PrimarySchoolyardRig,
 } from './primarySchoolyardScene';
+import { batchStaticGroupByMaterial, freezeStaticMatrices } from './staticBatching';
 import { groundHeightAt, heightAtForPlace } from './terrain';
 import { buildTradingCentreEnvironment, TradingCentreRig } from './tradingCentreScene';
 
@@ -54,28 +55,34 @@ export function buildWorldEnvironments(options: {
     place: WorldPlaceId,
     spots: Array<{ x: number; z: number; height: number; rotY: number; variant: number }>
   ) => {
-    const protos = getProceduralOakTreePrototypes(aniso);
-    if (protos.length === 0 || spots.length === 0) return;
+    const lodSet = getProceduralOakTreeLodPrototypes(aniso);
+    if (lodSet.lod0.length === 0 || spots.length === 0) return;
     const sh = !options.isSoftwareGl && options.shadowsEnabled();
 
-    const buckets = new Map<number, THREE.Matrix4[]>();
+    const buckets = new Map<string, { parts: (typeof lodSet.lod0)[number]; matrices: THREE.Matrix4[] }>();
     const dummy = new THREE.Object3D();
     for (const s of spots) {
-      const vIdx = s.variant % protos.length;
+      const radial = Math.hypot(s.x, s.z);
+      const useLod1 = radial > 25 && lodSet.lod1.length > 0;
+      const pool = useLod1 ? lodSet.lod1 : lodSet.lod0;
+      const vIdx = s.variant % pool.length;
+      const key = `${useLod1 ? 'lod1' : 'lod0'}_${vIdx}`;
       dummy.position.set(s.x, heightAtForPlace(place, s.x, s.z) - 0.06, s.z);
       dummy.rotation.set(0, s.rotY, 0);
       dummy.scale.setScalar(s.height);
       dummy.updateMatrix();
-      const list = buckets.get(vIdx) ?? [];
-      list.push(dummy.matrix.clone());
-      buckets.set(vIdx, list);
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = { parts: pool[vIdx], matrices: [] };
+        buckets.set(key, bucket);
+      }
+      bucket.matrices.push(dummy.matrix.clone());
     }
 
-    for (const [vIdx, matrices] of buckets.entries()) {
-      const proto = protos[vIdx];
-      proto.forEach((part, pIdx) => {
+    for (const [key, { parts, matrices }] of buckets.entries()) {
+      parts.forEach((part, pIdx) => {
         const im = new THREE.InstancedMesh(part.geometry, part.material, matrices.length);
-        im.name = `WorldOakTree_v${vIdx}_p${pIdx}`;
+        im.name = `WorldOakTree_${key}_p${pIdx}`;
         matrices.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
         im.instanceMatrix.needsUpdate = true;
         im.computeBoundingSphere();
@@ -85,6 +92,8 @@ export function buildWorldEnvironments(options: {
         im.userData.__noReceiveShadow = part.isFoliage;
         im.castShadow = false;
         im.receiveShadow = sh && !part.isFoliage;
+        im.matrixAutoUpdate = false;
+        im.updateMatrix();
 
         targetGroup.add(im);
         instancedMeshesToDispose.push(im);
@@ -180,9 +189,11 @@ export function buildWorldEnvironments(options: {
     for (const ry of [0.76, 0.98, 1.18]) {
       const rFront = new THREE.Mesh(railGeo, wireMat);
       rFront.position.set(0.36, ry, 0.51);
+      rFront.userData.__noCastShadow = true;
       coop.add(rFront);
       const rBack = new THREE.Mesh(railGeo, wireMat);
       rBack.position.set(0.36, ry, -0.51);
+      rBack.userData.__noCastShadow = true;
       coop.add(rBack);
     }
 
@@ -198,6 +209,7 @@ export function buildWorldEnvironments(options: {
     ramp.rotation.x = 0.44;
     ramp.castShadow = sh;
     coop.add(ramp);
+    batchStaticGroupByMaterial(coop, { trackedGeos, namePrefix: 'KampalaChickenCoop' });
     pg.add(coop);
 
     // 3 Procedural Compound Hens pecking near the coop
@@ -207,6 +219,7 @@ export function buildWorldEnvironments(options: {
       const beakMat = tMat(new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.6 }));
 
       const hen = new THREE.Group();
+      hen.userData.__dynamicMatrix = true;
       const baseY = groundHeightAt(hx, hz);
       hen.position.set(hx, baseY, hz);
       hen.rotation.y = rotY;
@@ -353,6 +366,7 @@ export function buildWorldEnvironments(options: {
     } else if (place === 'ndere_festival') {
       buildNdereFestival(pg);
     }
+    freezeStaticMatrices(pg, true);
     placePromises.set(place, p);
     return p;
   };

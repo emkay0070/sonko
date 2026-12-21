@@ -20,6 +20,7 @@ import {
   MAIN_COMPOUND_GATE_CORRIDOR,
   NEIGHBORHOOD_COMPOUNDS,
 } from './murramRoads';
+import { freezeStaticMatrices } from './staticBatching';
 
 export {
   activeGroundHeightAt,
@@ -513,6 +514,7 @@ export function buildCompoundTerrain(textures: TerrainTextures): THREE.Group {
   group.userData.__weatherWetnessUniform = weatherWetnessUniform;
   group.userData.__basePlaceColorHex = '#ffffff';
   group.userData.__basePlaceRoughness = 0.96;
+  freezeStaticMatrices(group, true);
 
   return group;
 }

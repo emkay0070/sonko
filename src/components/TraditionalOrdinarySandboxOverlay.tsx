@@ -784,6 +784,30 @@ export function TraditionalOrdinarySandboxOverlay({
                       : 'Shared'}
                   </strong>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const current = isMatchMode
+                      ? matchState.config.ordinaryChanceAllowance
+                      : state.agreedChanceAllowance;
+                    const next = ((current + 1) % 4) as 0 | 1 | 2 | 3;
+                    driver?.setOrdinaryChanceAllowance(next);
+                  }}
+                  className="col-span-2 px-2 py-1 rounded border border-white/14 bg-black/30 text-left cursor-pointer"
+                >
+                  Ord. Chances:{' '}
+                  <strong className="text-[#EFB342]">
+                    {(isMatchMode
+                      ? matchState.config.ordinaryChanceAllowance
+                      : state.agreedChanceAllowance) === 0
+                      ? 'Off (default)'
+                      : `${
+                          isMatchMode
+                            ? matchState.config.ordinaryChanceAllowance
+                            : state.agreedChanceAllowance
+                        } retry`}
+                  </strong>
+                </button>
               </div>
             </div>
 

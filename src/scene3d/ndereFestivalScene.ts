@@ -13,6 +13,7 @@ import {
   buildUgandanEcosystemLayer,
   FloraPlacement,
 } from './ugandanFlora';
+import { batchStaticGroupByMaterial, freezeStaticMatrices } from './staticBatching';
 
 export interface NdereFestivalRig {
   group: THREE.Group;
@@ -350,12 +351,13 @@ export function buildNdereFestivalEnvironment(options: {
 }): NdereFestivalRig {
   const group = new THREE.Group();
   group.name = 'NdereFestivalEnvironment';
+  const staticBatchGroup = new THREE.Group();
+  staticBatchGroup.name = 'NdereStaticProps';
+  group.add(staticBatchGroup);
 
   const trackedGeos = new Set<THREE.BufferGeometry>();
   const trackedMats = new Set<THREE.Material>();
   const trackedTexs = new Set<THREE.Texture>();
-  const shadowCasters: THREE.Object3D[] = [];
-  const shadowReceivers: THREE.Object3D[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     trackedGeos.add(g);
@@ -457,6 +459,9 @@ export function buildNdereFestivalEnvironment(options: {
   const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
   skyDome.name = 'NdereNightSkyDome';
   skyDome.renderOrder = -2;
+  skyDome.userData.__skipStaticBatch = true;
+  skyDome.userData.__noCastShadow = true;
+  skyDome.userData.__noReceiveShadow = true;
   group.add(skyDome);
 
   // Twinkling Starfield
@@ -491,6 +496,7 @@ export function buildNdereFestivalEnvironment(options: {
   );
   const starField = new THREE.Points(starGeo, starMat);
   starField.name = 'NdereStarfield';
+  starField.userData.__skipStaticBatch = true;
   group.add(starField);
 
   // Glowing Crescent Moon over festival treeline
@@ -508,6 +514,9 @@ export function buildNdereFestivalEnvironment(options: {
   moonMesh.name = 'NdereCrescentMoon';
   moonMesh.position.set(-24, 34, -118);
   moonMesh.lookAt(0, 2, 0);
+  moonMesh.userData.__skipStaticBatch = true;
+  moonMesh.userData.__noCastShadow = true;
+  moonMesh.userData.__noReceiveShadow = true;
   group.add(moonMesh);
 
   // =========================================================================
@@ -668,8 +677,9 @@ export function buildNdereFestivalEnvironment(options: {
 
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'NdereFestivalGround';
+  groundMesh.userData.__skipStaticBatch = true;
+  groundMesh.userData.__noCastShadow = true;
   groundMesh.receiveShadow = true;
-  shadowReceivers.push(groundMesh);
   group.add(groundMesh);
 
   // Seamless Nocturnal Countryside Skirt stitched cleanly to Ndere ±36m border out to 190m
@@ -694,6 +704,9 @@ export function buildNdereFestivalEnvironment(options: {
   });
   trackGeo(ndereSkirt.geometry);
   trackMat(ndereSkirt.material);
+  ndereSkirt.mesh.userData.__skipStaticBatch = true;
+  ndereSkirt.mesh.userData.__noCastShadow = true;
+  ndereSkirt.mesh.userData.__noReceiveShadow = true;
   group.add(ndereSkirt.mesh);
 
   // Shared Architectural Materials
@@ -783,25 +796,21 @@ export function buildNdereFestivalEnvironment(options: {
   const pavSkirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.45, 0.36, 7.6)), stonePlinthMat);
   pavSkirt.position.set(0, 0.14, 0);
   pavSkirt.receiveShadow = true;
-  shadowReceivers.push(pavSkirt);
+  pavSkirt.userData.__noCastShadow = true;
   pavilion.add(pavSkirt);
 
   const pavDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.35, 0.12, 7.48)), timberMat);
   pavDeck.position.set(0.04, 0.36, 0);
-  pavDeck.castShadow = shadowsActive();
+  pavDeck.castShadow = true;
   pavDeck.receiveShadow = true;
-  shadowCasters.push(pavDeck);
-  shadowReceivers.push(pavDeck);
   pavilion.add(pavDeck);
 
   // Timber entry steps stepping down toward courtyard (+X)
   for (let s = 0; s < 2; s++) {
     const step = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.14, 2.2)), timberMat);
     step.position.set(1.85 + s * 0.32, 0.24 - s * 0.13, 0);
-    step.castShadow = shadowsActive();
+    step.castShadow = true;
     step.receiveShadow = true;
-    shadowCasters.push(step);
-    shadowReceivers.push(step);
     pavilion.add(step);
   }
 
@@ -810,13 +819,13 @@ export function buildNdereFestivalEnvironment(options: {
   for (const pz of [-3.45, -1.25, 1.25, 3.45]) {
     const frontPost = new THREE.Mesh(postGeo, darkTimberMat);
     frontPost.position.set(1.52, 0.42 + 1.275, pz);
-    frontPost.castShadow = shadowsActive();
-    shadowCasters.push(frontPost);
+    frontPost.castShadow = true;
     pavilion.add(frontPost);
 
     const backPost = new THREE.Mesh(postGeo, darkTimberMat);
     backPost.position.set(-1.42, 0.42 + 1.475, pz);
     backPost.scale.y = 1.15;
+    backPost.userData.__noCastShadow = true;
     pavilion.add(backPost);
   }
 
@@ -824,10 +833,12 @@ export function buildNdereFestivalEnvironment(options: {
   for (const rz of [-2.35, 2.35]) {
     const topRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.07, 2.15)), timberMat);
     topRail.position.set(1.52, 1.26, rz);
+    topRail.userData.__noCastShadow = true;
     pavilion.add(topRail);
     for (let b = -0.85; b <= 0.85; b += 0.34) {
       const baluster = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.8, 6)), darkTimberMat);
       baluster.position.set(1.52, 0.84, rz + b);
+      baluster.userData.__noCastShadow = true;
       pavilion.add(baluster);
     }
   }
@@ -836,7 +847,7 @@ export function buildNdereFestivalEnvironment(options: {
   const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.75, 7.2)), darkTimberMat);
   backWall.position.set(-1.48, 0.42 + 1.375, 0);
   backWall.receiveShadow = true;
-  shadowReceivers.push(backWall);
+  backWall.userData.__noCastShadow = true;
   pavilion.add(backWall);
 
   const tapestryMat = trackMat(
@@ -850,37 +861,36 @@ export function buildNdereFestivalEnvironment(options: {
   for (const tz of [-2.2, 0.0, 2.2]) {
     const hanging = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.03, 1.55, 1.35)), tapestryMat);
     hanging.position.set(-1.38, 1.85, tz);
+    hanging.userData.__noCastShadow = true;
     pavilion.add(hanging);
   }
 
   // Pitched Dual-Slope Grass-Thatch Roof with Woven Ridge Crown & Exposed Rafters
   const headerBeam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.18, 7.6)), darkTimberMat);
   headerBeam.position.set(1.52, 2.95, 0);
+  headerBeam.userData.__noCastShadow = true;
   pavilion.add(headerBeam);
 
   for (let rz = -3.4; rz <= 3.4; rz += 1.13) {
     const rafter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.75, 0.09, 0.075)), darkTimberMat);
     rafter.position.set(0.28, 3.16, rz);
     rafter.rotation.z = -0.2;
+    rafter.userData.__noCastShadow = true;
     pavilion.add(rafter);
   }
 
   const pavFrontSlope = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.55, 0.16, 8.2)), thatchMat);
   pavFrontSlope.position.set(0.95, 3.32, 0);
   pavFrontSlope.rotation.z = -0.32;
-  pavFrontSlope.castShadow = shadowsActive();
+  pavFrontSlope.castShadow = true;
   pavFrontSlope.receiveShadow = true;
-  shadowCasters.push(pavFrontSlope);
-  shadowReceivers.push(pavFrontSlope);
   pavilion.add(pavFrontSlope);
 
   const pavBackSlope = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.15, 0.16, 8.2)), thatchMat);
   pavBackSlope.position.set(-1.05, 3.38, 0);
   pavBackSlope.rotation.z = 0.32;
-  pavBackSlope.castShadow = shadowsActive();
+  pavBackSlope.castShadow = true;
   pavBackSlope.receiveShadow = true;
-  shadowCasters.push(pavBackSlope);
-  shadowReceivers.push(pavBackSlope);
   pavilion.add(pavBackSlope);
 
   const pavRidgeCrown = new THREE.Mesh(
@@ -889,15 +899,18 @@ export function buildNdereFestivalEnvironment(options: {
   );
   pavRidgeCrown.rotation.x = Math.PI * 0.5;
   pavRidgeCrown.position.set(-0.08, 3.68, 0);
+  pavRidgeCrown.userData.__noCastShadow = true;
   pavilion.add(pavRidgeCrown);
 
   // Shaded Hardwood Spectator Bench tucked along rear pavilion deck
   const pavBenchSeat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.06, 2.2)), timberMat);
   pavBenchSeat.position.set(-0.72, 0.84, 2.05);
+  pavBenchSeat.userData.__noCastShadow = true;
   pavilion.add(pavBenchSeat);
   for (const bz of [1.15, 2.95]) {
     const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.42, 0.08)), darkTimberMat);
     leg.position.set(-0.72, 0.62, bz);
+    leg.userData.__noCastShadow = true;
     pavilion.add(leg);
   }
 
@@ -912,8 +925,7 @@ export function buildNdereFestivalEnvironment(options: {
   );
   const signBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.68, 2.25)), signMat);
   signBoard.position.set(1.74, 2.58, 0);
-  signBoard.castShadow = shadowsActive();
-  shadowCasters.push(signBoard);
+  signBoard.castShadow = true;
   pavilion.add(signBoard);
 
   // Clay water pots & coiled wicker baskets beside steps
@@ -936,16 +948,16 @@ export function buildNdereFestivalEnvironment(options: {
   const potGeo = trackGeo(new THREE.LatheGeometry(potProfile, 20));
   const pot1 = new THREE.Mesh(potGeo, clayPotMat);
   pot1.position.set(1.92, 0.02, -1.65);
-  pot1.castShadow = shadowsActive();
-  shadowCasters.push(pot1);
+  pot1.castShadow = true;
   pavilion.add(pot1);
 
   const basketGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.16, 0.22, 16, 1, true));
   const basket1 = new THREE.Mesh(basketGeo, basketMat);
   basket1.position.set(1.95, 0.11, 1.55);
+  basket1.userData.__noCastShadow = true;
   pavilion.add(basket1);
 
-  group.add(pavilion);
+  staticBatchGroup.add(pavilion);
 
   // =========================================================================
   // 4. REAR COVERED PERFORMANCE STAGE (z ~ -9.6)
@@ -957,47 +969,48 @@ export function buildNdereFestivalEnvironment(options: {
 
   const rsSkirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.6, 0.38, 3.0)), stonePlinthMat);
   rsSkirt.position.y = 0.16;
+  rsSkirt.userData.__noCastShadow = true;
   rearStage.add(rsSkirt);
   const rsDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.5, 0.1, 2.9)), timberMat);
   rsDeck.position.y = 0.38;
   rsDeck.receiveShadow = true;
-  shadowReceivers.push(rsDeck);
+  rsDeck.userData.__noCastShadow = true;
   rearStage.add(rsDeck);
 
+  const stageSpeakerMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#1b1918', roughness: 0.72 })
+  );
   for (const sx of [-3.0, 3.0]) {
     for (const sz of [-1.25, 1.25]) {
       const col = new THREE.Mesh(postGeo, darkTimberMat);
       col.position.set(sx, 0.42 + 1.35, sz);
       col.scale.y = 1.08;
+      col.userData.__noCastShadow = true;
       rearStage.add(col);
     }
     // Speaker cabinets flanking stage
-    const spk = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.55, 0.92, 0.46)),
-      trackMat(new THREE.MeshStandardMaterial({ color: '#1b1918', roughness: 0.72 }))
-    );
+    const spk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.55, 0.92, 0.46)), stageSpeakerMat);
     spk.position.set(sx * 0.84, 0.88, 0.65);
+    spk.userData.__noCastShadow = true;
     rearStage.add(spk);
   }
   // Rear Timber Stage Screen + Gabled Thatch Canopy + Traditional Crest Plaque
   const rsBackScreen = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.1, 2.25, 0.1)), darkTimberMat);
   rsBackScreen.position.set(0, 1.56, -1.24);
   rsBackScreen.receiveShadow = true;
-  shadowReceivers.push(rsBackScreen);
+  rsBackScreen.userData.__noCastShadow = true;
   rearStage.add(rsBackScreen);
 
   const rsFrontSlope = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.2, 0.18, 2.05)), thatchMat);
   rsFrontSlope.position.set(0, 3.24, 0.85);
   rsFrontSlope.rotation.x = 0.28;
-  rsFrontSlope.castShadow = shadowsActive();
-  shadowCasters.push(rsFrontSlope);
+  rsFrontSlope.castShadow = true;
   rearStage.add(rsFrontSlope);
 
   const rsBackSlope = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.2, 0.18, 2.05)), thatchMat);
   rsBackSlope.position.set(0, 3.24, -0.85);
   rsBackSlope.rotation.x = -0.28;
-  rsBackSlope.castShadow = shadowsActive();
-  shadowCasters.push(rsBackSlope);
+  rsBackSlope.castShadow = true;
   rearStage.add(rsBackSlope);
 
   const rsRidge = new THREE.Mesh(
@@ -1006,23 +1019,34 @@ export function buildNdereFestivalEnvironment(options: {
   );
   rsRidge.rotation.z = Math.PI * 0.5;
   rsRidge.position.set(0, 3.52, 0);
+  rsRidge.userData.__noCastShadow = true;
   rearStage.add(rsRidge);
 
   const crestPlaque = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.45, 0.08)), tapestryMat);
   crestPlaque.position.set(0, 2.22, -1.16);
+  crestPlaque.userData.__noCastShadow = true;
   rearStage.add(crestPlaque);
 
   // Warm stage canopy string bulbs
   for (let b = -2.6; b <= 2.6; b += 0.65) {
     const sBulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 8, 6)), lanternCoreMat);
     sBulb.position.set(b, 2.86, 1.48);
+    sBulb.userData.__noCastShadow = true;
     rearStage.add(sBulb);
   }
-  group.add(rearStage);
+  staticBatchGroup.add(rearStage);
 
   // =========================================================================
   // 5. TRADITIONAL UGANDAN ROUND THATCHED VILLAGE HUTS (Procedural Multi-Part PBR)
   // =========================================================================
+  const hutWarmInteriorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#ffb95e',
+      emissive: '#f5921d',
+      emissiveIntensity: 0.92,
+      roughness: 0.4,
+    })
+  );
   const buildThatchedHut = (hx: number, hz: number, scale: number, rotY: number) => {
     const hut = new THREE.Group();
     hut.name = 'NdereVillageHut';
@@ -1034,34 +1058,27 @@ export function buildNdereFestivalEnvironment(options: {
     const plinth = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.05, 2.15, 0.22, 24)), stonePlinthMat);
     plinth.position.y = 0.08;
     plinth.receiveShadow = true;
-    shadowReceivers.push(plinth);
+    plinth.userData.__noCastShadow = true;
     hut.add(plinth);
 
     const wall = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.78, 1.82, 2.05, 24)), plasterMat);
     wall.position.y = 1.12;
-    wall.castShadow = shadowsActive();
+    wall.castShadow = true;
     wall.receiveShadow = true;
-    shadowCasters.push(wall);
-    shadowReceivers.push(wall);
     hut.add(wall);
 
     // Recessed warm lantern doorway opening with carved timber jambs
     const doorFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 1.62, 0.24)), darkTimberMat);
     doorFrame.position.set(0, 0.94, 1.71);
+    doorFrame.userData.__noCastShadow = true;
     hut.add(doorFrame);
 
     const warmInterior = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(0.68, 1.42)),
-      trackMat(
-        new THREE.MeshStandardMaterial({
-          color: '#ffb95e',
-          emissive: '#f5921d',
-          emissiveIntensity: 0.92,
-          roughness: 0.4,
-        })
-      )
+      hutWarmInteriorMat
     );
     warmInterior.position.set(0, 0.9, 1.84);
+    warmInterior.userData.__noCastShadow = true;
     hut.add(warmInterior);
 
     // Perimeter timber veranda poles supporting deep thatched eaves
@@ -1070,30 +1087,33 @@ export function buildNdereFestivalEnvironment(options: {
       const a = (k / 8) * Math.PI * 2 + 0.35;
       const ep = new THREE.Mesh(eavePostGeo, darkTimberMat);
       ep.position.set(Math.sin(a) * 2.12, 1.04, Math.cos(a) * 2.12);
+      ep.userData.__noCastShadow = true;
       hut.add(ep);
     }
 
     // Two-tier conical grass-thatch roof + woven rope collar ring + finial crown
     const lowerRoof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.68, 1.38, 24)), thatchMat);
     lowerRoof.position.y = 2.66;
-    lowerRoof.castShadow = shadowsActive();
-    shadowCasters.push(lowerRoof);
+    lowerRoof.castShadow = true;
     hut.add(lowerRoof);
 
     const collarRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.75, 0.06, 8, 24)), ropeMat);
     collarRing.rotation.x = Math.PI * 0.5;
     collarRing.position.y = 2.72;
+    collarRing.userData.__noCastShadow = true;
     hut.add(collarRing);
 
     const upperRoof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.75, 1.15, 20)), thatchMat);
     upperRoof.position.y = 3.22;
+    upperRoof.userData.__noCastShadow = true;
     hut.add(upperRoof);
 
     const finial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.16, 0.28, 10)), darkTimberMat);
     finial.position.y = 3.84;
+    finial.userData.__noCastShadow = true;
     hut.add(finial);
 
-    group.add(hut);
+    staticBatchGroup.add(hut);
   };
 
   buildThatchedHut(-6.6, -7.8, 1.0, 0.48);
@@ -1114,7 +1134,6 @@ export function buildNdereFestivalEnvironment(options: {
     [3.75, -6.5, 3.25],
   ];
 
-  const lanternCoreMeshes: THREE.Mesh[] = [];
   const lanternCapGeo = trackGeo(new THREE.ConeGeometry(0.16, 0.11, 8));
   const lanternCollarGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.1, 0.045, 8));
   const lanternCoreGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.072, 0.22, 10));
@@ -1126,28 +1145,32 @@ export function buildNdereFestivalEnvironment(options: {
 
     const hook = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.01, 0.01, 0.14, 6)), wroughtIronMat);
     hook.position.y = 0.18;
+    hook.userData.__noCastShadow = true;
     lGrp.add(hook);
 
     const cap = new THREE.Mesh(lanternCapGeo, wroughtIronMat);
     cap.position.y = 0.09;
+    cap.userData.__noCastShadow = true;
     lGrp.add(cap);
 
     const core = new THREE.Mesh(lanternCoreGeo, lanternCoreMat);
     core.position.y = -0.05;
+    core.userData.__noCastShadow = true;
     lGrp.add(core);
-    lanternCoreMeshes.push(core);
 
     const bot = new THREE.Mesh(lanternCollarGeo, wroughtIronMat);
     bot.position.y = -0.18;
+    bot.userData.__noCastShadow = true;
     lGrp.add(bot);
 
     for (let r = 0; r < 4; r++) {
       const a = (r / 4) * Math.PI * 2 + 0.4;
       const rib = new THREE.Mesh(lanternRibGeo, wroughtIronMat);
       rib.position.set(Math.cos(a) * 0.11, -0.05, Math.sin(a) * 0.11);
+      rib.userData.__noCastShadow = true;
       lGrp.add(rib);
     }
-    group.add(lGrp);
+    staticBatchGroup.add(lGrp);
   };
 
   const tallPostTops: THREE.Vector3[] = [];
@@ -1156,15 +1179,15 @@ export function buildNdereFestivalEnvironment(options: {
     const pGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.075, h, 8));
     const post = new THREE.Mesh(pGeo, darkTimberMat);
     post.position.set(px, gy + h * 0.5, pz);
-    post.castShadow = shadowsActive();
-    shadowCasters.push(post);
-    group.add(post);
+    post.castShadow = true;
+    staticBatchGroup.add(post);
 
     // Timber cross-arm bracket pointing inward toward court
     const dir = px < 0 ? 1 : -1;
     const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.45, 0.06, 0.06)), darkTimberMat);
     arm.position.set(px + dir * 0.2, gy + h - 0.15, pz);
-    group.add(arm);
+    arm.userData.__noCastShadow = true;
+    staticBatchGroup.add(arm);
 
     createLanternCage(px + dir * 0.36, gy + h - 0.36, pz);
     tallPostTops.push(new THREE.Vector3(px, gy + h - 0.06, pz));
@@ -1176,7 +1199,8 @@ export function buildNdereFestivalEnvironment(options: {
     const curve = new THREE.CatmullRomCurve3([a, mid, b]);
     const cableGeo = trackGeo(new THREE.TubeGeometry(curve, 18, 0.015, 6, false));
     const cable = new THREE.Mesh(cableGeo, ropeMat);
-    group.add(cable);
+    cable.userData.__noCastShadow = true;
+    staticBatchGroup.add(cable);
 
     for (let k = 1; k <= lanternCount; k++) {
       const t = k / (lanternCount + 1);
@@ -1200,6 +1224,7 @@ export function buildNdereFestivalEnvironment(options: {
   const warmLanternFill = new THREE.PointLight('#ffaa3b', 4.4, 16.0, 1.45);
   warmLanternFill.position.set(0.25, 3.1, -0.4);
   warmLanternFill.castShadow = false;
+  warmLanternFill.userData.__dynamicMatrix = true;
   group.add(warmLanternFill);
 
   // =========================================================================
@@ -1226,6 +1251,7 @@ export function buildNdereFestivalEnvironment(options: {
     st.position.set(Math.cos(a) * 0.56, 0.08, Math.sin(a) * 0.56);
     st.scale.set(1.2, 0.72, 0.95);
     st.rotation.y = a;
+    st.userData.__noCastShadow = true;
     fireGrp.add(st);
   }
 
@@ -1241,6 +1267,7 @@ export function buildNdereFestivalEnvironment(options: {
     )
   );
   emberBed.position.y = 0.03;
+  emberBed.userData.__noCastShadow = true;
   fireGrp.add(emberBed);
 
   const logMat = trackMat(new THREE.MeshStandardMaterial({ color: '#2b1b13', roughness: 0.94 }));
@@ -1250,6 +1277,7 @@ export function buildNdereFestivalEnvironment(options: {
     lg.position.set(Math.cos(l * 1.4) * 0.08, 0.14, Math.sin(l * 1.4) * 0.08);
     lg.rotation.z = Math.PI * 0.41;
     lg.rotation.y = l * 0.82;
+    lg.userData.__noCastShadow = true;
     fireGrp.add(lg);
   }
 
@@ -1271,13 +1299,20 @@ export function buildNdereFestivalEnvironment(options: {
   );
   const flameConeA = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.22, 0.65, 8)), flameMatOuter);
   flameConeA.position.y = 0.42;
+  flameConeA.userData.__skipStaticBatch = true;
+  flameConeA.userData.__dynamicMatrix = true;
+  flameConeA.userData.__noCastShadow = true;
   const flameConeB = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.14, 0.48, 8)), flameMatInner);
   flameConeB.position.set(0.04, 0.36, -0.02);
+  flameConeB.userData.__skipStaticBatch = true;
+  flameConeB.userData.__dynamicMatrix = true;
+  flameConeB.userData.__noCastShadow = true;
   fireGrp.add(flameConeA, flameConeB);
 
   const campfireLight = new THREE.PointLight('#ff8424', 5.2, 12.5, 1.5);
   campfireLight.position.set(0, 0.85, 0);
   campfireLight.castShadow = false;
+  campfireLight.userData.__dynamicMatrix = true;
   fireGrp.add(campfireLight);
 
   // Rising campfire spark motes
@@ -1304,8 +1339,10 @@ export function buildNdereFestivalEnvironment(options: {
     })
   );
   const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
+  sparkPoints.userData.__skipStaticBatch = true;
+  sparkPoints.userData.__dynamicMatrix = true;
   fireGrp.add(sparkPoints);
-  group.add(fireGrp);
+  staticBatchGroup.add(fireGrp);
 
   // Festival Timber Benches around campfire & right court edge
   const addBench = (bx: number, bz: number, rotY: number) => {
@@ -1316,18 +1353,15 @@ export function buildNdereFestivalEnvironment(options: {
     for (const lz of [-0.62, 0.62]) {
       const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.38, 0.1)), darkTimberMat);
       leg.position.set(0, 0.19, lz);
-      leg.castShadow = shadowsActive();
-      shadowCasters.push(leg);
+      leg.castShadow = true;
       bGrp.add(leg);
     }
     const plank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.06, 1.65)), timberMat);
     plank.position.y = 0.41;
-    plank.castShadow = shadowsActive();
+    plank.castShadow = true;
     plank.receiveShadow = true;
-    shadowCasters.push(plank);
-    shadowReceivers.push(plank);
     bGrp.add(plank);
-    group.add(bGrp);
+    staticBatchGroup.add(bGrp);
   };
   addBench(1.2, -5.6, 0.45);
   addBench(4.1, -5.2, -0.55);
@@ -1354,8 +1388,8 @@ export function buildNdereFestivalEnvironment(options: {
     mMesh.position.set(ms.x, ndereGroundHeightAt(ms.x, ms.z) + 0.012, ms.z);
     mMesh.rotation.y = ms.rotY;
     mMesh.receiveShadow = true;
-    shadowReceivers.push(mMesh);
-    group.add(mMesh);
+    mMesh.userData.__noCastShadow = true;
+    staticBatchGroup.add(mMesh);
   }
 
   const drumWoodMat = trackMat(
@@ -1403,15 +1437,14 @@ export function buildNdereFestivalEnvironment(options: {
     dGrp.rotation.z = ds.tiltZ;
 
     const shell = new THREE.Mesh(drumShellGeo, drumWoodMat);
-    shell.castShadow = shadowsActive();
+    shell.castShadow = true;
     shell.receiveShadow = true;
-    shadowCasters.push(shell);
-    shadowReceivers.push(shell);
     dGrp.add(shell);
 
     const head = new THREE.Mesh(drumHeadGeo, drumHideMat);
     head.position.y = 0.575;
     head.receiveShadow = true;
+    head.userData.__noCastShadow = true;
     dGrp.add(head);
 
     for (let c = 0; c < 10; c++) {
@@ -1420,9 +1453,10 @@ export function buildNdereFestivalEnvironment(options: {
       cord.position.set(Math.cos(a) * 0.165, 0.34, Math.sin(a) * 0.165);
       cord.rotation.z = (c % 2 === 0 ? 1 : -1) * 0.22;
       cord.rotation.y = -a;
+      cord.userData.__noCastShadow = true;
       dGrp.add(cord);
     }
-    group.add(dGrp);
+    staticBatchGroup.add(dGrp);
   }
 
   // Drumsticks resting on front reed mat
@@ -1432,7 +1466,8 @@ export function buildNdereFestivalEnvironment(options: {
     stick.position.set(3.55 + s * 0.12, ndereGroundHeightAt(3.6, 1.7) + 0.032, 1.7 + s * 0.08);
     stick.rotation.z = Math.PI * 0.5;
     stick.rotation.y = 0.4 + s * 0.55;
-    group.add(stick);
+    stick.userData.__noCastShadow = true;
+    staticBatchGroup.add(stick);
   }
 
   // Ugandan Adungu Bow Harp + Amadinda Xylophone on Second Woven Reed Mat (3.65, 2.05)
@@ -1444,13 +1479,13 @@ export function buildNdereFestivalEnvironment(options: {
   const soundBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.16, 0.42)), drumWoodMat);
   soundBox.scale.set(1.0, 1.0, 1.0);
   soundBox.position.set(0, 0.08, 0);
-  soundBox.castShadow = shadowsActive();
-  shadowCasters.push(soundBox);
+  soundBox.castShadow = true;
   adungu.add(soundBox);
 
   const hideTop = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.22, 0.38)), drumHideMat);
   hideTop.rotation.x = -Math.PI * 0.5;
   hideTop.position.set(0, 0.162, 0);
+  hideTop.userData.__noCastShadow = true;
   adungu.add(hideTop);
 
   const bowNeckCurve = new THREE.CatmullRomCurve3([
@@ -1463,6 +1498,7 @@ export function buildNdereFestivalEnvironment(options: {
     trackGeo(new THREE.TubeGeometry(bowNeckCurve, 14, 0.022, 7, false)),
     darkTimberMat
   );
+  bowNeck.userData.__noCastShadow = true;
   adungu.add(bowNeck);
 
   for (let s = 0; s < 5; s++) {
@@ -1479,9 +1515,10 @@ export function buildNdereFestivalEnvironment(options: {
       new THREE.Vector3(0, 1, 0),
       topPt.clone().sub(botPt).normalize()
     );
+    harpStr.userData.__noCastShadow = true;
     adungu.add(harpStr);
   }
-  group.add(adungu);
+  staticBatchGroup.add(adungu);
 
   // Compact Amadinda Hardwood Xylophone on Reed Mat (3.42, 1.98)
   const amadinda = new THREE.Group();
@@ -1495,15 +1532,22 @@ export function buildNdereFestivalEnvironment(options: {
     );
     rail.rotation.x = Math.PI * 0.5;
     rail.position.set(bx, 0.045, 0);
+    rail.userData.__noCastShadow = true;
     amadinda.add(rail);
   }
   for (let k = 0; k < 7; k++) {
     const barW = 0.44 - k * 0.022;
     const key = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(barW, 0.026, 0.068)), timberMat);
     key.position.set(0, 0.095, -0.27 + k * 0.09);
+    key.userData.__noCastShadow = true;
     amadinda.add(key);
   }
-  group.add(amadinda);
+  staticBatchGroup.add(amadinda);
+
+  batchStaticGroupByMaterial(staticBatchGroup, {
+    trackedGeos,
+    namePrefix: 'NdereStatic',
+  });
 
   // =========================================================================
   // 9. MOONLIT CULTURAL VILLAGE FLORA (Matooke, Hibiscus, Bougainvillea & Ferns)
@@ -1664,16 +1708,37 @@ export function buildNdereFestivalEnvironment(options: {
 
   const setShadowsEnabled = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
-    for (const c of shadowCasters) {
-      c.castShadow = active;
-    }
-    for (const r of shadowReceivers) {
-      r.receiveShadow = active;
-    }
+    const subRigRoots = new Set<THREE.Object3D>([
+      ndereBananaGroves.group,
+      ndereFloraLayer.group,
+      ndereGrassCarpet.group,
+    ]);
+    const walk = (obj: THREE.Object3D) => {
+      if (subRigRoots.has(obj)) return;
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        if (mesh.userData.__origCastShadow === undefined) {
+          mesh.userData.__origCastShadow = mesh.castShadow;
+        }
+        if (mesh.userData.__origReceiveShadow === undefined) {
+          mesh.userData.__origReceiveShadow = mesh.receiveShadow;
+        }
+        mesh.castShadow =
+          active && !mesh.userData.__noCastShadow && Boolean(mesh.userData.__origCastShadow);
+        mesh.receiveShadow =
+          active &&
+          !mesh.userData.__noReceiveShadow &&
+          Boolean(mesh.userData.__origReceiveShadow);
+      }
+      for (const child of obj.children) walk(child);
+    };
+    walk(group);
     ndereBananaGroves.setShadowsEnabled(enabled);
     ndereFloraLayer.setShadowsEnabled(enabled);
     ndereGrassCarpet.setShadowsEnabled(enabled);
   };
+  setShadowsEnabled(options.shadowsEnabled());
+  freezeStaticMatrices(group, true);
 
   const dispose = () => {
     ndereBananaGroves.dispose();

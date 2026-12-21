@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildStratifiedRockGeometry } from './environmentFoundation';
+import { markAsSharedResource } from './modelLoader';
 import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader, SHARED_TREE_WIND_UNIFORMS } from './treeWind';
 
@@ -11,6 +12,12 @@ export interface BiomeTreePart {
 }
 
 export type BiomeTreePrototype = BiomeTreePart[];
+
+export interface BiomeTreeLodSet {
+  lod0: BiomeTreePrototype[];
+  lod1: BiomeTreePrototype[];
+  lod2: BiomeTreePrototype[];
+}
 
 export type GrassVariantWeights =
   | [number, number, number]
@@ -780,20 +787,14 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
   }
 
   // Partition grass into radial distance tiers (near < 10.5m LOD0, mid 10.5-30m LOD1, far >= 30m LOD1)
-  // AND angular wedges around origin so Three.js automatically frustum-culls out-of-view grass sectors.
+  // AND compact sectors by density so rare species/tiers don't spawn tiny 1-clump draw calls.
   type GrassTier = 'near' | 'mid' | 'far';
-  const SECTOR_COUNT_BY_TIER: Record<GrassTier, number> = {
-    near: 4,
-    mid: 6,
-    far: 6,
-  };
-  const chunkBuckets = new Map<
+  const preparedByKindTier = new Map<
     string,
     {
       kind: GrassVariantKey;
       tier: GrassTier;
-      sector: number;
-      items: PreparedGrassChunkItem[];
+      items: Array<{ x: number; z: number; matrix: THREE.Matrix4; color: THREE.Color }>;
     }
   >();
 
@@ -836,17 +837,61 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
 
       const rSq = it.x * it.x + it.z * it.z;
       const tier: GrassTier = rSq < 10.5 * 10.5 ? 'near' : rSq < 30 * 30 ? 'mid' : 'far';
-      const nSectors = SECTOR_COUNT_BY_TIER[tier];
-      const angNorm = (Math.atan2(it.z, it.x) + Math.PI) / (Math.PI * 2);
-      const sector = Math.min(nSectors - 1, Math.max(0, Math.floor(angNorm * nSectors)));
-      const chunkKey = `${kind}_${tier}_S${sector}`;
+      const ktKey = `${kind}_${tier}`;
+      let ktBucket = preparedByKindTier.get(ktKey);
+      if (!ktBucket) {
+        ktBucket = { kind, tier, items: [] };
+        preparedByKindTier.set(ktKey, ktBucket);
+      }
+      ktBucket.items.push({ x: it.x, z: it.z, matrix: dummy.matrix.clone(), color: cInst.clone() });
+      totalClumps++;
+    }
+  }
+
+  const chunkBuckets = new Map<
+    string,
+    {
+      kind: GrassVariantKey;
+      tier: GrassTier;
+      sector: number;
+      items: PreparedGrassChunkItem[];
+    }
+  >();
+
+  for (const kt of preparedByKindTier.values()) {
+    const count = kt.items.length;
+    const nSectors =
+      kt.tier === 'near'
+        ? count >= 96
+          ? 4
+          : count >= 32
+            ? 2
+            : 1
+        : kt.tier === 'mid'
+          ? count >= 180
+            ? 4
+            : count >= 48
+              ? 2
+              : 1
+          : count >= 80
+            ? 2
+            : 1;
+
+    for (const item of kt.items) {
+      let sector = 0;
+      if (nSectors === 2) {
+        sector = item.z <= 0 ? 0 : 1;
+      } else if (nSectors > 2) {
+        const angNorm = (Math.atan2(item.z, item.x) + Math.PI) / (Math.PI * 2);
+        sector = Math.min(nSectors - 1, Math.max(0, Math.floor(angNorm * nSectors)));
+      }
+      const chunkKey = `${kt.kind}_${kt.tier}_S${sector}`;
       let chunk = chunkBuckets.get(chunkKey);
       if (!chunk) {
-        chunk = { kind, tier, sector, items: [] };
+        chunk = { kind: kt.kind, tier: kt.tier, sector, items: [] };
         chunkBuckets.set(chunkKey, chunk);
       }
-      chunk.items.push({ matrix: dummy.matrix.clone(), color: cInst.clone() });
-      totalClumps++;
+      chunk.items.push({ matrix: item.matrix, color: item.color });
     }
   }
 
@@ -861,6 +906,8 @@ export function buildGrassCoverField(config: GrassFieldConfig): GrassFieldRig {
     im.userData.__noCastShadow = true;
     im.userData.__noReceiveShadow = true;
     im.receiveShadow = false;
+    im.matrixAutoUpdate = false;
+    im.updateMatrix();
 
     for (let i = 0; i < chunk.items.length; i++) {
       im.setMatrixAt(i, chunk.items[i].matrix);
@@ -1163,18 +1210,36 @@ function buildCrossedPineSprayGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
-let cachedPinePrototypes: BiomeTreePrototype[] | null = null;
+function buildCrossedPineSprayLod1Geometry(): THREE.BufferGeometry {
+  // 2 crossed single-quad planes (4 tris vs 32 tris at LOD0) preserving alpha-cutout needle cluster volume
+  const p1 = new THREE.PlaneGeometry(1.04, 1.04, 1, 1);
+  p1.rotateX(-0.28);
+  const p2 = new THREE.PlaneGeometry(1.02, 1.02, 1, 1);
+  p2.rotateY(Math.PI * 0.5);
+  p2.rotateX(-0.28);
+  const merged = mergeGeometries([p1, p2], false);
+  p1.dispose();
+  p2.dispose();
+  return merged;
+}
+
+let cachedPineLodSet: BiomeTreeLodSet | null = null;
 const persistentBiomeGeos = new Set<THREE.BufferGeometry>();
 const persistentBiomeMats = new Set<THREE.Material>();
 const persistentBiomeTexs = new Set<THREE.Texture>();
 
-/**
- * Generates 4 normalized (~1.0m unit height so existing `scale: 3.4..4.4` yields 3.4..4.4m+ trees,
- * actually scaled to ~1.35m normalized height for commanding skyline!) procedural Pinus patula
- * conifer prototypes with curved tapered trunks, real whorled branches, and multi-layered needle sprays.
- */
 export function getProceduralPinePrototypes(maxAnisotropy: number): BiomeTreePrototype[] {
-  if (cachedPinePrototypes) return cachedPinePrototypes;
+  return getProceduralPineLodPrototypes(maxAnisotropy).lod0;
+}
+
+/**
+ * Generates multi-tier procedural Pinus patula conifer prototypes:
+ * - LOD0 (4 full-detail variants, ~4.9k tris): near hero inspection if needed
+ * - LOD1 (2 canonical variants, ~420 tris): mid-perimeter trees (22m..52m) with real boughs + needle sprays
+ * - LOD2 (2 canonical variants, ~105 tris): far-world ridges (>52m) & saplings using tiered conical needle cards
+ */
+export function getProceduralPineLodPrototypes(maxAnisotropy: number): BiomeTreeLodSet {
+  if (cachedPineLodSet) return cachedPineLodSet;
 
   const aniso = Math.min(4, Math.max(1, maxAnisotropy));
   const barkTex = buildPineBarkTextures(aniso);
@@ -1395,8 +1460,6 @@ export function getProceduralPinePrototypes(maxAnisotropy: number): BiomeTreePro
 
     barkGeo.computeBoundingSphere();
     foliageGeo.computeBoundingSphere();
-    barkGeo.userData.__sharedCacheResource = true;
-    foliageGeo.userData.__sharedCacheResource = true;
     persistentBiomeGeos.add(barkGeo);
     persistentBiomeGeos.add(foliageGeo);
 
@@ -1407,8 +1470,221 @@ export function getProceduralPinePrototypes(maxAnisotropy: number): BiomeTreePro
   }
 
   baseSpray.dispose();
-  cachedPinePrototypes = prototypes;
-  return prototypes;
+
+  // Build LOD1 (mid-range 22m..52m, ~420 tris) & LOD2 (far ridge >52m & saplings, ~105 tris)
+  const lod1Spray = buildCrossedPineSprayLod1Geometry();
+  const lod1Protos: BiomeTreePrototype[] = [];
+  const lod2Protos: BiomeTreePrototype[] = [];
+
+  for (let v = 0; v < 2; v++) {
+    const rng1 = mulberry32(5720 + v * 211);
+    const b1: THREE.BufferGeometry[] = [];
+    const f1: THREE.BufferGeometry[] = [];
+    const leanX = (rng1() - 0.5) * 0.065;
+    const leanZ = (rng1() - 0.5) * 0.065;
+    const topY = v === 0 ? 1.32 : 1.24;
+
+    b1.push(
+      buildTaperedLimbGeo(
+        [
+          new THREE.Vector3(0, -0.08, 0),
+          new THREE.Vector3(leanX * 0.5, topY * 0.48, leanZ * 0.5),
+          new THREE.Vector3(leanX, topY * 0.96, leanZ),
+        ],
+        0.052,
+        0.012,
+        5,
+        4,
+        1.42
+      )
+    );
+
+    const lod1Whorls = [0.34, 0.5, 0.66, 0.82, 0.97];
+    const targets1: Array<{ pos: THREE.Vector3; sc: number; hFrac: number }> = [];
+    for (let w = 0; w < lod1Whorls.length; w++) {
+      const hFrac = lod1Whorls[w];
+      const yBase = topY * hFrac;
+      const radius = (0.47 - hFrac * 0.28) * (v === 0 ? 0.95 : 1.08);
+      const limbs = w < 3 ? 3 : 2;
+      for (let b = 0; b < limbs; b++) {
+        const az = (b / limbs) * Math.PI * 2 + w * 0.92 + (rng1() - 0.5) * 0.35;
+        const start = new THREE.Vector3(leanX * hFrac, yBase, leanZ * hFrac);
+        const tip = new THREE.Vector3(
+          start.x + Math.cos(az) * radius,
+          yBase + 0.065 + hFrac * 0.05,
+          start.z + Math.sin(az) * radius
+        );
+        b1.push(buildTaperedLimbGeo([start, tip], 0.019 * (1 - hFrac * 0.42), 0.005, 3, 1));
+        targets1.push({ pos: start.clone().lerp(tip, 0.55), sc: 0.42 - hFrac * 0.12, hFrac });
+        targets1.push({ pos: tip, sc: 0.45 - hFrac * 0.14, hFrac });
+      }
+    }
+    targets1.push({ pos: new THREE.Vector3(leanX, topY * 0.99, leanZ), sc: 0.34, hFrac: 1.0 });
+
+    const barkGeo1 = mergeGeometries(b1, false);
+    for (const bg of b1) bg.dispose();
+
+    for (const t of targets1) {
+      for (let k = 0; k < 2; k++) {
+        tmpPos.set(
+          t.pos.x + (rng1() - 0.5) * 0.12,
+          t.pos.y + (rng1() - 0.4) * 0.07,
+          t.pos.z + (rng1() - 0.5) * 0.12
+        );
+        tmpEuler.set((rng1() - 0.5) * 0.55, rng1() * Math.PI * 2, (rng1() - 0.5) * 0.55);
+        tmpQuat.setFromEuler(tmpEuler);
+        const sc = t.sc * (0.9 + rng1() * 0.28);
+        tmpScale.set(sc, sc * 0.9, sc);
+        tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+        const spray = lod1Spray.clone();
+        spray.applyMatrix4(tmpMat);
+
+        const radialDist = Math.hypot(tmpPos.x, tmpPos.z);
+        const expose = THREE.MathUtils.clamp(t.hFrac * 0.56 + radialDist * 1.25, 0.08, 1.0);
+        cVert.copy(cCore).lerp(cSun, expose);
+        const vCount = spray.attributes.position.count;
+        const cols = new Float32Array(vCount * 3);
+        for (let vi = 0; vi < vCount; vi++) {
+          cols[vi * 3] = cVert.r;
+          cols[vi * 3 + 1] = cVert.g;
+          cols[vi * 3 + 2] = cVert.b;
+        }
+        spray.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        f1.push(spray);
+      }
+    }
+    const foliageGeo1 = mergeGeometries(f1, false);
+    for (const fg of f1) fg.dispose();
+
+    const fPos1 = foliageGeo1.attributes.position as THREE.BufferAttribute;
+    const fNrm1 = foliageGeo1.attributes.normal as THREE.BufferAttribute;
+    const ctr1 = new THREE.Vector3(leanX * 0.7, topY * 0.68, leanZ * 0.7);
+    const out1 = new THREE.Vector3();
+    const cur1 = new THREE.Vector3();
+    for (let vi = 0; vi < fPos1.count; vi++) {
+      out1.set(fPos1.getX(vi) - ctr1.x, fPos1.getY(vi) - ctr1.y, fPos1.getZ(vi) - ctr1.z);
+      if (out1.lengthSq() > 1e-5) out1.normalize();
+      else out1.set(0, 1, 0);
+      cur1.fromBufferAttribute(fNrm1, vi).lerp(out1, 0.64).normalize();
+      fNrm1.setXYZ(vi, cur1.x, cur1.y, cur1.z);
+    }
+
+    barkGeo1.computeBoundingSphere();
+    foliageGeo1.computeBoundingSphere();
+    persistentBiomeGeos.add(barkGeo1);
+    persistentBiomeGeos.add(foliageGeo1);
+    lod1Protos.push([
+      { geometry: barkGeo1, material: barkMat, isFoliage: false },
+      { geometry: foliageGeo1, material: foliageMat, isFoliage: true },
+    ]);
+
+    // LOD2: Tapered 4-sided trunk + 5 conical tiers of crossed single-quad pine cards (~100 tris)
+    const barkGeo2 = buildTaperedLimbGeo(
+      [
+        new THREE.Vector3(0, -0.08, 0),
+        new THREE.Vector3(leanX * 0.5, topY * 0.5, leanZ * 0.5),
+        new THREE.Vector3(leanX, topY * 0.96, leanZ),
+      ],
+      0.052,
+      0.012,
+      4,
+      2,
+      1.32
+    );
+
+    const rng2 = mulberry32(6720 + v * 179);
+    const f2: THREE.BufferGeometry[] = [];
+    const tierFrac = [0.34, 0.5, 0.65, 0.8, 0.93];
+    const singleQuad = new THREE.PlaneGeometry(1, 1, 1, 1);
+
+    for (let tIdx = 0; tIdx < tierFrac.length; tIdx++) {
+      const hFrac = tierFrac[tIdx];
+      const tierY = topY * hFrac;
+      const tierSpan = (0.72 - hFrac * 0.42) * (v === 0 ? 0.94 : 1.08);
+      const cardCount = tIdx < 3 ? 6 : 4;
+      for (let c = 0; c < cardCount; c++) {
+        const az = (c / cardCount) * Math.PI * 2 + tIdx * 0.62;
+        const rad = tierSpan * 0.34;
+        tmpPos.set(
+          leanX * hFrac + Math.cos(az) * rad,
+          tierY,
+          leanZ * hFrac + Math.sin(az) * rad
+        );
+        tmpEuler.set(-0.34, az, (rng2() - 0.5) * 0.2);
+        tmpQuat.setFromEuler(tmpEuler);
+        const w = tierSpan * 0.88;
+        const h = tierSpan * 0.78;
+        tmpScale.set(w, h, w);
+        tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+
+        const card = singleQuad.clone();
+        card.applyMatrix4(tmpMat);
+        const expose = THREE.MathUtils.clamp(hFrac * 0.72 + (c % 2) * 0.14, 0.12, 0.98);
+        cVert.copy(cCore).lerp(cSun, expose);
+        const vCount = card.attributes.position.count;
+        const cols = new Float32Array(vCount * 3);
+        for (let vi = 0; vi < vCount; vi++) {
+          cols[vi * 3] = cVert.r;
+          cols[vi * 3 + 1] = cVert.g;
+          cols[vi * 3 + 2] = cVert.b;
+        }
+        card.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        f2.push(card);
+      }
+    }
+    // Apex crossed spire cards
+    for (let a = 0; a < 2; a++) {
+      tmpPos.set(leanX, topY * 1.0, leanZ);
+      tmpEuler.set(0, a * Math.PI * 0.5 + 0.4, 0);
+      tmpQuat.setFromEuler(tmpEuler);
+      tmpScale.set(0.34, 0.38, 0.34);
+      tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+      const card = singleQuad.clone();
+      card.applyMatrix4(tmpMat);
+      cVert.copy(cSun);
+      const cols = new Float32Array(card.attributes.position.count * 3);
+      for (let vi = 0; vi < card.attributes.position.count; vi++) {
+        cols[vi * 3] = cVert.r;
+        cols[vi * 3 + 1] = cVert.g;
+        cols[vi * 3 + 2] = cVert.b;
+      }
+      card.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      f2.push(card);
+    }
+    singleQuad.dispose();
+
+    const foliageGeo2 = mergeGeometries(f2, false);
+    for (const fg of f2) fg.dispose();
+
+    const fPos2 = foliageGeo2.attributes.position as THREE.BufferAttribute;
+    const fNrm2 = foliageGeo2.attributes.normal as THREE.BufferAttribute;
+    const ctr2 = new THREE.Vector3(leanX * 0.7, topY * 0.66, leanZ * 0.7);
+    const out2 = new THREE.Vector3();
+    for (let vi = 0; vi < fPos2.count; vi++) {
+      out2.set(fPos2.getX(vi) - ctr2.x, fPos2.getY(vi) - ctr2.y, fPos2.getZ(vi) - ctr2.z);
+      if (out2.lengthSq() > 1e-5) out2.normalize();
+      else out2.set(0, 1, 0);
+      fNrm2.setXYZ(vi, out2.x, out2.y, out2.z);
+    }
+
+    barkGeo2.computeBoundingSphere();
+    foliageGeo2.computeBoundingSphere();
+    persistentBiomeGeos.add(barkGeo2);
+    persistentBiomeGeos.add(foliageGeo2);
+    lod2Protos.push([
+      { geometry: barkGeo2, material: barkMat, isFoliage: false },
+      { geometry: foliageGeo2, material: foliageMat, isFoliage: true },
+    ]);
+  }
+
+  lod1Spray.dispose();
+
+  for (const g of persistentBiomeGeos) markAsSharedResource(g);
+  for (const m of persistentBiomeMats) markAsSharedResource(m);
+  for (const t of persistentBiomeTexs) markAsSharedResource(t);
+
+  cachedPineLodSet = { lod0: prototypes, lod1: lod1Protos, lod2: lod2Protos };
+  return cachedPineLodSet;
 }
 
 // ============================================================================

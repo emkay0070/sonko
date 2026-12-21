@@ -104,9 +104,14 @@ export function decideBotReadyAction(
     return { action: 'ALT_EXIT' };
   }
   if (phase === 'READY_EYES_CLOSED_STEP') {
-    // Pure spatial-memory dead reckoning: never reads hidden house positions or stone coords
-    const slightDrift = seededJitter(seed + knownStepCount * 11, 0.09);
-    const estDistance = Math.max(0.11, Math.min(0.19, 0.145 + seededJitter(seed + knownStepCount, 0.02)));
+    // Pure spatial-memory dead reckoning: never reads hidden house positions or stone coords.
+    // Standard tiers are ~0.13 apart; stepping into P4/P5 (after P3) and out to P6 is ~0.07.
+    const isDiamondTransition = knownStepCount === 3 || knownStepCount === 4;
+    const nominalDistance = isDiamondTransition ? 0.072 : 0.13;
+    const slightDrift = seededJitter(seed + knownStepCount * 11, isDiamondTransition ? 0.04 : 0.07);
+    const estDistance = isDiamondTransition
+      ? Math.max(0.055, Math.min(0.09, nominalDistance + seededJitter(seed + knownStepCount, 0.008)))
+      : Math.max(0.105, Math.min(0.155, nominalDistance + seededJitter(seed + knownStepCount, 0.012)));
     return {
       action: 'STEP',
       angleRad: slightDrift,

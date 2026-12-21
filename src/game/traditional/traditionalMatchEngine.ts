@@ -79,7 +79,7 @@ function buildOrdinaryForActive(
     scenarioId: 'clean_court',
     players: ordered,
     preconfiguredHouses: { ...state.houses },
-    agreedChanceAllowance: state.config.agreedChanceAllowance,
+    agreedChanceAllowance: state.config.ordinaryChanceAllowance,
     blockerConfig: state.config.ordinaryBlockers,
   });
 
@@ -96,7 +96,7 @@ function buildOrdinaryForActive(
     const chances =
       mp.participantId === activeMatch.participantId
         ? mp.ordinaryChancesRemaining
-        : state.config.agreedChanceAllowance;
+        : state.config.ordinaryChanceAllowance;
     return {
       ...op,
       currentTargetRegionId: resumedTarget,
@@ -368,7 +368,7 @@ export function createTraditionalMatchState(
       completedAllOrdinary: allCleared,
       readyQualified: allCleared,
       supportingLeg: 'LEFT',
-      ordinaryChancesRemaining: config.agreedChanceAllowance,
+      ordinaryChancesRemaining: config.ordinaryChanceAllowance,
       readyChancesRemaining: config.agreedChanceAllowance,
       sharedChancesRemaining: config.agreedChanceAllowance,
       houseBuildingChancesRemaining:
@@ -449,6 +449,21 @@ export function updateMatchBlockerConfig(
 ): TraditionalMatchState {
   const next = cloneMatchState(state);
   next.config = { ...next.config, ...patch };
+  if (patch.ordinaryChanceAllowance !== undefined) {
+    const ordAllowance = next.config.ordinaryChanceAllowance;
+    next.participants = next.participants.map((p) => ({
+      ...p,
+      ordinaryChancesRemaining: ordAllowance,
+    }));
+    next.ordinary = {
+      ...next.ordinary,
+      agreedChanceAllowance: ordAllowance,
+      participants: next.ordinary.participants.map((op) => ({
+        ...op,
+        chancesRemaining: ordAllowance,
+      })),
+    };
+  }
   return next;
 }
 
@@ -632,7 +647,7 @@ export function rotateMatchTurn(state: TraditionalMatchState): TraditionalMatchS
   next.activeParticipantIndex = nextIdx;
   next.turnNumber += 1;
   const incoming = next.participants[nextIdx];
-  incoming.ordinaryChancesRemaining = next.config.agreedChanceAllowance;
+  incoming.ordinaryChancesRemaining = next.config.ordinaryChanceAllowance;
   incoming.readyChancesRemaining = next.config.agreedChanceAllowance;
   incoming.sharedChancesRemaining = next.config.agreedChanceAllowance;
   incoming.houseBuildingChancesRemaining = next.config.agreedChanceAllowance;

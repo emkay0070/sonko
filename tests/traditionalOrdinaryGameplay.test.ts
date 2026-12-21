@@ -396,5 +396,20 @@ assert(getActiveParticipant(readyPending.state).readyPending, 'Participant ready
   assert(getActiveParticipant(doneP4.state).currentTargetRegionId === 'P5', 'Target advances to P5');
 }
 
+// 11. Ordinary progression chances default to 0 (optional, not mandatory)
+{
+  const defaultMatch = createTraditionalOrdinaryMatch({
+    ...TRADITIONAL_SCENARIOS.clean_court.setup,
+    initialTargetOverrideByPlayer: { kato: 'P3' },
+  });
+  assert(defaultMatch.agreedChanceAllowance === 0, 'Default ordinary chance allowance must be 0');
+  const firstMiss = resolveTraditionalStoneThrow(defaultMatch, { x: 0.05, y: 0.5 });
+  assert(!firstMiss.legal && firstMiss.state.phase === 'TURN_OFF', 'First OFF ends turn immediately when optional chances are off');
+  assert(getActiveParticipant(firstMiss.state).currentTargetRegionId === 'P3', 'Immediate TURN_OFF still preserves target P3 (TRC-01 Rule 1)');
+  const nextPlayer = advanceTraditionalTurn(firstMiss.state);
+  const backToKato = advanceTraditionalTurn(nextPlayer);
+  assert(getActiveParticipant(backToKato).currentTargetRegionId === 'P3', 'Kato resumes at exact target P3 after default immediate turn end');
+}
+
 console.log('All Phase 09C + TRC-01 Traditional SONKO Ordinary Gameplay Tests passed successfully!');
 

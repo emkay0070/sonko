@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildStratifiedRockGeometry } from './environmentFoundation';
 import { markAsSharedResource } from './modelLoader';
 import { CompoundTextureLibrary } from './pbrTextures';
+import { freezeStaticMatrices } from './staticBatching';
 import { applyNaturalWindShader } from './treeWind';
 
 // ============================================================================
@@ -1484,6 +1485,7 @@ export function buildOptimizedBananaGroves(options: {
   makeInst(`${group.name}_LeafBlades`, bladeGeo, bananaLeafMat, leafMatrices, leafColors, false, false);
   makeInst(`${group.name}_MatookeBunches`, fruitGeo, matookeFruitMat, bunchMatrices, null, false, false);
   makeInst(`${group.name}_EmpumumpuBells`, bellGeo, empumumpuMat, bunchMatrices, null, false, false);
+  freezeStaticMatrices(group, true);
 
   return {
     group,
@@ -1708,6 +1710,7 @@ export function buildInstancedPawpawTrees(options: {
   makeInst(`${group.name}_Trunks`, trunkGeo, trunkMat, trunkMatrices, null, true);
   makeInst(`${group.name}_PalmateCrowns`, leafCrownGeo, leafMat, leafMatrices, leafColors, false);
   makeInst(`${group.name}_Papayas`, fruitGeo, fruitMat, fruitMatrices, fruitColors, false);
+  freezeStaticMatrices(group, true);
 
   return {
     group,
@@ -2069,16 +2072,45 @@ export function buildUgandanEcosystemLayer(options: {
     }
   };
 
-  const buckets = new Map<string, { sp: FloraSpeciesId; items: FloraPlacement[] }>();
+  const bySpecies = new Map<FloraSpeciesId, FloraPlacement[]>();
   for (const p of options.placements) {
-    const sector = options.chunkByQuadrant ? (p.z <= 0 ? (p.x >= 0 ? 'NE' : 'NW') : p.x >= 0 ? 'SE' : 'SW') : 'ALL';
-    const key = `${p.species}_${sector}`;
-    let b = buckets.get(key);
-    if (!b) {
-      b = { sp: p.species, items: [] };
-      buckets.set(key, b);
+    const arr = bySpecies.get(p.species) ?? [];
+    arr.push(p);
+    bySpecies.set(p.species, arr);
+  }
+
+  const buckets = new Map<string, { sp: FloraSpeciesId; items: FloraPlacement[] }>();
+  for (const [sp, spItems] of bySpecies.entries()) {
+    const mode: 'quadrant' | 'hemisphere' | 'all' = !options.chunkByQuadrant
+      ? 'all'
+      : spItems.length >= 24
+        ? 'quadrant'
+        : spItems.length >= 12
+          ? 'hemisphere'
+          : 'all';
+    for (const p of spItems) {
+      const sector =
+        mode === 'quadrant'
+          ? p.z <= 0
+            ? p.x >= 0
+              ? 'NE'
+              : 'NW'
+            : p.x >= 0
+              ? 'SE'
+              : 'SW'
+          : mode === 'hemisphere'
+            ? p.z <= 0
+              ? 'N'
+              : 'S'
+            : 'ALL';
+      const key = `${sp}_${sector}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { sp, items: [] };
+        buckets.set(key, b);
+      }
+      b.items.push(p);
     }
-    b.items.push(p);
   }
 
   const dummy = new THREE.Object3D();
@@ -2100,6 +2132,8 @@ export function buildUgandanEcosystemLayer(options: {
       im.userData.__noReceiveShadow = !part.receiveShadow;
       im.castShadow = sh && part.castShadow;
       im.receiveShadow = sh && part.receiveShadow;
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
 
       items.forEach((it, i) => {
         const sc = it.scale ?? 1.0;
@@ -2131,6 +2165,7 @@ export function buildUgandanEcosystemLayer(options: {
       insts.push(im);
     }
   }
+  freezeStaticMatrices(group, true);
 
   return {
     group,

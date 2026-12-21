@@ -180,18 +180,104 @@ for (const tipId of requiredTips) {
   assert(postWithdrawPoses.auma?.mode === 'DEFEAT_SLUMP', 'Withdrawn player displays respectful DEFEAT_SLUMP pose');
 
   // TRC-01 Driver Integration Checks:
-  // A) Rule 1: Ordinary OFF with remaining chances must NOT auto-rotate turn after stone flight + 2.0s; retries same target
+  // A1) Default Ordinary Progression Chances = 0: first OFF immediately ends turn & passes to next player
   driver.loadScenario('clean_court');
-  driver.handleCourtPointerClick(0.05, 0.5); // Outside foul -> starts flight then consumes 1 of 3 chances
+  assert(
+    driver.getSnapshot().state.agreedChanceAllowance === 0,
+    'Default ordinary chance allowance must be 0 (optional, not mandatory)'
+  );
+  driver.handleCourtPointerClick(0.05, 0.5); // Outside foul -> flight + bounce + settle -> TURN_OFF -> auto rotate
+  for (let i = 0; i < 14; i++) {
+    driver.update(0.25, 3.0 + i * 0.25);
+  }
+  const afterDefaultOff = driver.getSnapshot();
+  const afterDefaultActive =
+    afterDefaultOff.state.participants[afterDefaultOff.state.activeParticipantIndex];
+  assert(
+    afterDefaultActive.participantId === 'namukasa',
+    'Default ordinary OFF immediately ends Kato turn and passes to Namukasa'
+  );
+  driver.advanceTurn();
+  const katoResumed =
+    driver.getSnapshot().state.participants[driver.getSnapshot().state.activeParticipantIndex];
+  assert(
+    katoResumed.participantId === 'kato' && katoResumed.currentTargetRegionId === 'P1',
+    'Kato resumes exact target P1 when his turn returns'
+  );
+
+  // A2) Optional Ordinary Progression Chances (when opted into 3): OFF retains turn with 2 retries left
+  driver.loadScenario('clean_court');
+  driver.setOrdinaryChanceAllowance(3);
+  driver.handleCourtPointerClick(0.05, 0.5); // Outside foul -> consumes 1 of 3 optional chances
   for (let i = 0; i < 12; i++) {
     driver.update(0.25, 4.0 + i * 0.25);
   }
   const afterRetryWait = driver.getSnapshot();
   const activeAfterRetry = afterRetryWait.state.participants[afterRetryWait.state.activeParticipantIndex];
-  assert(activeAfterRetry.participantId === 'kato', 'Kato keeps turn after OFF with remaining chances (no turn steal)');
+  assert(activeAfterRetry.participantId === 'kato', 'Kato keeps turn after OFF when optional chances remain');
   assert(afterRetryWait.state.phase === 'TOSS_AIM', 'Driver stays in TOSS_AIM to retry same target');
   assert(activeAfterRetry.currentTargetRegionId === 'P1', 'Target P1 preserved');
   assert(activeAfterRetry.chancesRemaining === 2, 'Chances decremented cleanly to 2');
+
+  // A3) Digital-matched toss charge start power, min-hold cancel, and ballistic bounce
+  driver.loadScenario('clean_court');
+  driver.startTossCharge();
+  assert(
+    driver.getSnapshot().isChargingToss && Math.abs(driver.getSnapshot().tossChargePower - 0.02) < 0.001,
+    'startTossCharge begins from AIM_CHARGE_START_POWER (0.02) matching Digital 5/10'
+  );
+  driver.releaseTossCharge(); // immediate release < 65ms cancels gently
+  assert(
+    !driver.getSnapshot().stoneInFlight && driver.getSnapshot().state.phase === 'TOSS_AIM',
+    'Quick release under min-hold cancels toss gently matching Digital 5/10'
+  );
+  const p1CenterCheck = getRegionVisualLabelPoint(
+    driver.getSnapshot().state.topology.regions.find((r) => r.id === 'P1')!
+  );
+  driver.launchStoneThrow(p1CenterCheck);
+  let sawBounce1 = false;
+  for (let i = 0; i < 40; i++) {
+    driver.update(0.04, 10.0 + i * 0.04);
+    if (driver.getCameraFocusState().stoneBounces === 1) sawBounce1 = true;
+    if (!driver.getSnapshot().stoneInFlight) break;
+  }
+  assert(sawBounce1, 'Traditional stone flight performs realistic first bounce matching Digital 5/10');
+  assert(
+    driver.getSnapshot().state.phase === 'HOP_OUT',
+    'Stone settles cleanly into P1 and transitions to HOP_OUT'
+  );
+
+  // A4) Clicking central X diagonal (0.5, 0.485) with AUTO straddles P4/P5 as TWO_FEET_OPEN instead of line foul
+  const diagTopo = driver.getSnapshot().state.topology;
+  const diagRegPt = (id: string) => getRegionVisualLabelPoint(diagTopo.regions.find((r) => r.id === id)!);
+  for (const pt of [diagRegPt('P2'), diagRegPt('P3'), { x: 0.5, y: 0.485 }]) {
+    driver.handleCourtPointerClick(pt.x, pt.y);
+    driver.update(0.35, 12.0);
+  }
+  const afterDiagClick = driver.getSnapshot();
+  assert(
+    afterDiagClick.state.phase === 'HOP_OUT' &&
+      afterDiagClick.state.lastStance === 'TWO_FEET_OPEN' &&
+      afterDiagClick.state.currentTierIndex === 3,
+    'AUTO click on central X (0.5, 0.485) cleanly straddles P4/P5 with TWO_FEET_OPEN'
+  );
+
+  // A5) READY mode central X diagonal straddle succeeds with OPEN peek call
+  driver.loadReadyScenario('ready_clean_court');
+  driver.launchReadyPrepThrow();
+  const rTopo = driver.getSnapshot().readyState.topology;
+  const rRegPt = (id: string) => getRegionVisualLabelPoint(rTopo.regions.find((r) => r.id === id)!);
+  for (const id of ['P1', 'P2', 'P3'] as const) {
+    driver.takeReadyStep(rRegPt(id));
+    driver.readyCallQuery();
+    driver.readyCloseEyes();
+  }
+  driver.takeReadyStep({ x: 0.5, y: 0.485 });
+  const readyDiagSnap = driver.getSnapshot().readyState;
+  assert(
+    readyDiagSnap.phase === 'READY_AWAITING_CALL' && readyDiagSnap.pendingStep?.eligiblePeekCall === 'OPEN',
+    'READY straddle across central X (0.5, 0.485) lands legally with OPEN call available'
+  );
 
   // B) Rule 3: Failed backward throw in driver MATCH mode with chances left resets directly to READY P1
   driver.loadMatchScenario('match_invalid_backward_throw');

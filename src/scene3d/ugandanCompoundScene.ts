@@ -1513,6 +1513,7 @@ export function mountUgandanCompoundScene(
   let sandboxDownX = 0;
   let sandboxDownY = 0;
   let sandboxPointerPending = false;
+  let sandboxChargingPointer = false;
 
   const isTraditionalSandboxInteractive = () =>
     traditionalSandbox.isActive() &&
@@ -1538,6 +1539,16 @@ export function mountUgandanCompoundScene(
   const onPointerDown = (e: PointerEvent) => {
     renderer.domElement.focus({ preventScroll: true });
     if (isTraditionalSandboxInteractive() && e.button === 0) {
+      if (traditionalSandbox.isInChargeableTossPhase()) {
+        const norm = getCourtNormFromPointer(e.clientX, e.clientY);
+        if (norm) {
+          traditionalSandbox.handleCourtPointerMove(norm.nx, norm.ny);
+        }
+        sandboxChargingPointer = true;
+        sandboxPointerPending = false;
+        traditionalSandbox.startTossCharge();
+        return;
+      }
       sandboxDownX = e.clientX;
       sandboxDownY = e.clientY;
       sandboxPointerPending = true;
@@ -1554,6 +1565,11 @@ export function mountUgandanCompoundScene(
 
   const onPointerUp = (e: PointerEvent) => {
     if (e.button !== 0) return;
+    if (sandboxChargingPointer) {
+      sandboxChargingPointer = false;
+      traditionalSandbox.releaseTossCharge();
+      return;
+    }
     if (sandboxPointerPending) {
       sandboxPointerPending = false;
       const moveDist = Math.hypot(e.clientX - sandboxDownX, e.clientY - sandboxDownY);
@@ -2130,6 +2146,12 @@ export function mountUgandanCompoundScene(
 
     const tWorldEnv0 = performance.now();
     worldEnvs.update(dt, elapsed, smoothedWetness, camera.position);
+    if (pineForest.group.visible) {
+      pineForest.update?.(camera.position);
+    }
+    if (distantWorld.group.visible) {
+      distantWorld.update?.(camera.position);
+    }
     const tWorldEnv1 = performance.now();
 
     const tPart0 = performance.now();
@@ -3369,6 +3391,14 @@ export function mountUgandanCompoundScene(
     const archExtraTex = archGroup.userData.__extraTextures as THREE.Texture[] | undefined;
     if (archExtraTex) {
       for (const t of archExtraTex) t.dispose();
+    }
+    const archExtraGeos = archGroup.userData.__extraGeos as Set<THREE.BufferGeometry> | THREE.BufferGeometry[] | undefined;
+    if (archExtraGeos) {
+      for (const g of archExtraGeos) g.dispose();
+    }
+    const archExtraMats = archGroup.userData.__extraMats as Set<THREE.Material> | THREE.Material[] | undefined;
+    if (archExtraMats) {
+      for (const m of archExtraMats) m.dispose();
     }
     pineForest.dispose();
     vegetation.dispose();

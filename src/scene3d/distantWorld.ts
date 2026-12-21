@@ -16,10 +16,13 @@ import { CompoundTextureLibrary } from './pbrTextures';
 import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader } from './treeWind';
 
+import { batchStaticGroupByMaterial, freezeStaticMatrices } from './staticBatching';
+
 export interface DistantWorldRig {
   group: THREE.Group;
   readyPromise: Promise<void>;
   setPlace: (place: WorldPlaceId) => void;
+  update?: (camPos?: THREE.Vector3) => void;
   setShadowsEnabled: (enabled: boolean) => void;
   dispose: () => void;
 }
@@ -31,6 +34,12 @@ export interface TreePart {
 }
 
 export type TreePrototype = TreePart[];
+
+export interface OakTreeLodSet {
+  lod0: TreePrototype[];
+  lod1: TreePrototype[];
+  lod2: TreePrototype[];
+}
 
 function hash(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -309,20 +318,40 @@ function buildCrossedLeafSprayGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+function buildCrossedLeafSprayLod1Geometry(): THREE.BufferGeometry {
+  // 2 crossed single-quad planes (4 tris vs 32 tris at LOD0) for mid-distance volumetric foliage
+  const c1 = new THREE.PlaneGeometry(1.06, 1.06, 1, 1);
+  const c2 = new THREE.PlaneGeometry(1.02, 1.02, 1, 1);
+  c2.rotateY(Math.PI * 0.5);
+  c2.rotateZ(0.22);
+  const merged = mergeGeometries([c1, c2], false);
+  c1.dispose();
+  c2.dispose();
+  return merged;
+}
+
 // Shared module-level cache so procedural East African shade tree prototypes are built once per session
-let cachedProceduralOakPrototypes: TreePrototype[] | null = null;
+let cachedProceduralOakLodSet: OakTreeLodSet | null = null;
 const persistentOakGeos = new Set<THREE.BufferGeometry>();
 const persistentOakMats = new Set<THREE.Material>();
 const persistentOakTexs = new Set<THREE.Texture>();
 
 /**
- * Generates 6 distinct normalized East African broadleaf shade tree prototypes
- * (broad spreading fig/omugavu, tiered savannah acacia, and rounded shade crowns)
- * with fine tertiary twig transitions and dense 3-tier AO-shaded volumetric canopies.
+ * Generates 6 distinct normalized East African broadleaf shade tree prototypes (LOD0).
  */
 export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreePrototype[] {
-  if (cachedProceduralOakPrototypes) {
-    return cachedProceduralOakPrototypes;
+  return getProceduralOakTreeLodPrototypes(maxAnisotropy).lod0;
+}
+
+/**
+ * Generates multi-tier procedural East African broadleaf shade tree prototypes:
+ * - LOD0 (6 variants): detailed courtyard shade trees
+ * - LOD1 (2 canonical variants, ~540 tris): mid-perimeter shade trees (25m..52m)
+ * - LOD2 (2 canonical variants, ~125 tris): far hillside / horizon oaks (>52m)
+ */
+export function getProceduralOakTreeLodPrototypes(maxAnisotropy: number): OakTreeLodSet {
+  if (cachedProceduralOakLodSet) {
+    return cachedProceduralOakLodSet;
   }
 
   const aniso = Math.min(4, Math.max(1, maxAnisotropy));
@@ -626,12 +655,282 @@ export function getProceduralOakTreePrototypes(maxAnisotropy: number): TreeProto
 
   baseSprayGeo.dispose();
 
+  // Build LOD1 (2 canonical silhouettes: 0=Domed Ficus shade, 1=Flat-top Savannah Acacia, ~540 tris)
+  // and LOD2 (~125 tris) for mid/far woodland rings.
+  const lod1SprayGeo = buildCrossedLeafSprayLod1Geometry();
+  const lod1Protos: TreePrototype[] = [];
+  const lod2Protos: TreePrototype[] = [];
+
+  for (let v = 0; v < 2; v++) {
+    const isFlatCrown = v === 1;
+    const rng1 = mulberry32(9500 + v * 313);
+    const branchGeos1: THREE.BufferGeometry[] = [];
+    const crownNodes1: Array<{ pos: THREE.Vector3; weight: number }> = [];
+
+    const leanX = (rng1() - 0.5) * 0.34;
+    const leanZ = (rng1() - 0.5) * 0.34;
+    const splitY = isFlatCrown ? 2.3 : 1.95;
+    const treeTopY = isFlatCrown ? 5.2 : 5.9;
+
+    branchGeos1.push(
+      buildTaperedBranchGeometry(
+        [
+          new THREE.Vector3(0, -0.24, 0),
+          new THREE.Vector3(leanX * 0.4, splitY * 0.5, leanZ * 0.4),
+          new THREE.Vector3(leanX * 0.85, splitY, leanZ * 0.85),
+        ],
+        0.35,
+        0.2,
+        6,
+        4,
+        1.4
+      )
+    );
+
+    const limbCount1 = 5;
+    for (let l = 0; l < limbCount1; l++) {
+      const az = (l / limbCount1) * Math.PI * 2 + rng1() * 0.45;
+      const spread = (isFlatCrown ? 2.3 : 1.8) + rng1() * 0.65;
+      const tipY = isFlatCrown ? splitY + 1.65 + rng1() * 0.65 : splitY + 2.0 + rng1() * 1.1;
+      const start = new THREE.Vector3(leanX * 0.82, splitY - 0.1, leanZ * 0.82);
+      const tip = new THREE.Vector3(start.x + Math.cos(az) * spread, tipY, start.z + Math.sin(az) * spread);
+      const mid = start.clone().lerp(tip, 0.54);
+      mid.y += isFlatCrown ? 0.2 : 0.38;
+      branchGeos1.push(buildTaperedBranchGeometry([start, mid, tip], 0.15, 0.048, 4, 2));
+      crownNodes1.push({ pos: mid.clone().lerp(tip, 0.45), weight: 0.78 });
+      crownNodes1.push({ pos: tip, weight: 1.0 });
+
+      const subAz = az + (l % 2 === 0 ? -0.62 : 0.62);
+      const subTip = mid.clone().add(
+        new THREE.Vector3(
+          Math.cos(subAz) * (isFlatCrown ? 1.25 : 0.98),
+          isFlatCrown ? 0.35 : 0.68,
+          Math.sin(subAz) * (isFlatCrown ? 1.25 : 0.98)
+        )
+      );
+      branchGeos1.push(buildTaperedBranchGeometry([mid, subTip], 0.068, 0.022, 3, 1));
+      crownNodes1.push({ pos: subTip, weight: 0.92 });
+    }
+    const apexTip1 = new THREE.Vector3(leanX * 0.9, treeTopY, leanZ * 0.9);
+    branchGeos1.push(
+      buildTaperedBranchGeometry(
+        [new THREE.Vector3(leanX * 0.85, splitY - 0.05, leanZ * 0.85), apexTip1],
+        0.13,
+        0.042,
+        4,
+        2
+      )
+    );
+    crownNodes1.push({ pos: apexTip1, weight: 1.1 });
+
+    const barkGeo1 = mergeGeometries(branchGeos1, false);
+    for (const bg of branchGeos1) bg.dispose();
+    const bPos1 = barkGeo1.attributes.position as THREE.BufferAttribute;
+    const bCols1 = new Float32Array(bPos1.count * 3);
+    const cRootDark = new THREE.Color('#6c5848');
+    const cBarkLit = new THREE.Color('#ffffff');
+    const cBarkMix = new THREE.Color();
+    for (let bi = 0; bi < bPos1.count; bi++) {
+      cBarkMix.copy(cRootDark).lerp(cBarkLit, THREE.MathUtils.smoothstep(bPos1.getY(bi), -0.05, 0.52));
+      bCols1[bi * 3] = cBarkMix.r;
+      bCols1[bi * 3 + 1] = cBarkMix.g;
+      bCols1[bi * 3 + 2] = cBarkMix.b;
+    }
+    barkGeo1.setAttribute('color', new THREE.BufferAttribute(bCols1, 3));
+
+    const crownCenter1 = new THREE.Vector3(leanX * 0.75, (splitY + treeTopY) * 0.56, leanZ * 0.75);
+    const foliageGeos1: THREE.BufferGeometry[] = [];
+    for (const node of crownNodes1) {
+      const spraysHere = Math.max(3, Math.round(4.5 * node.weight));
+      for (let k = 0; k < spraysHere; k++) {
+        const r = 0.2 + Math.pow(rng1(), 0.75) * (isFlatCrown ? 1.15 : 1.0);
+        const theta = rng1() * Math.PI * 2;
+        const phi = (rng1() - 0.3) * (isFlatCrown ? Math.PI * 0.44 : Math.PI * 0.72);
+        tmpPos.set(
+          node.pos.x + Math.cos(theta) * Math.cos(phi) * r,
+          node.pos.y + Math.sin(phi) * r * (isFlatCrown ? 0.42 : 0.65),
+          node.pos.z + Math.sin(theta) * Math.cos(phi) * r
+        );
+        tmpEuler.set((rng1() - 0.5) * 0.85, rng1() * Math.PI * 2, (rng1() - 0.5) * 0.85);
+        tmpQuat.setFromEuler(tmpEuler);
+        const sc = (1.0 + rng1() * 0.65) * (0.9 + node.weight * 0.14);
+        tmpScale.set(sc, sc * (isFlatCrown ? 0.84 : 0.96), sc);
+        tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
+
+        const spray = lod1SprayGeo.clone();
+        spray.applyMatrix4(tmpMatrix);
+        const distFromCore = tmpPos.distanceTo(crownCenter1);
+        const heightRatio = THREE.MathUtils.clamp((tmpPos.y - splitY) / Math.max(0.5, treeTopY - splitY + 0.4), 0, 1);
+        const sunExpose = THREE.MathUtils.clamp((distFromCore / 2.95) * 0.58 + heightRatio * 0.48, 0.08, 1.0);
+        if (sunExpose < 0.5) cLeafTint.copy(cDeepCore).lerp(cMidCrown, sunExpose * 2.0);
+        else cLeafTint.copy(cMidCrown).lerp(cOuterSun, (sunExpose - 0.5) * 2.0);
+        const vertCount = spray.attributes.position.count;
+        const cols = new Float32Array(vertCount * 3);
+        for (let ci = 0; ci < vertCount; ci++) {
+          cols[ci * 3] = cLeafTint.r;
+          cols[ci * 3 + 1] = cLeafTint.g;
+          cols[ci * 3 + 2] = cLeafTint.b;
+        }
+        spray.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        foliageGeos1.push(spray);
+      }
+    }
+
+    const foliageGeo1 = mergeGeometries(foliageGeos1, false);
+    for (const fg of foliageGeos1) fg.dispose();
+    const fPos1 = foliageGeo1.attributes.position as THREE.BufferAttribute;
+    const fNrm1 = foliageGeo1.attributes.normal as THREE.BufferAttribute;
+    const outDir1 = new THREE.Vector3();
+    const curNrm1 = new THREE.Vector3();
+    for (let fi = 0; fi < fPos1.count; fi++) {
+      outDir1.set(fPos1.getX(fi) - crownCenter1.x, fPos1.getY(fi) - crownCenter1.y, fPos1.getZ(fi) - crownCenter1.z);
+      if (outDir1.lengthSq() > 1e-5) outDir1.normalize();
+      else outDir1.set(0, 1, 0);
+      curNrm1.fromBufferAttribute(fNrm1, fi).lerp(outDir1, 0.86).normalize();
+      fNrm1.setXYZ(fi, curNrm1.x, curNrm1.y, curNrm1.z);
+    }
+
+    barkGeo1.computeBoundingBox();
+    foliageGeo1.computeBoundingBox();
+    const totalBox1 = new THREE.Box3();
+    if (barkGeo1.boundingBox) totalBox1.union(barkGeo1.boundingBox);
+    if (foliageGeo1.boundingBox) totalBox1.union(foliageGeo1.boundingBox);
+    const center1 = totalBox1.getCenter(new THREE.Vector3());
+    const size1 = totalBox1.getSize(new THREE.Vector3());
+    const normScale1 = 1 / Math.max(0.05, size1.y);
+    for (const g of [barkGeo1, foliageGeo1]) {
+      g.translate(-center1.x, -totalBox1.min.y, -center1.z);
+      g.scale(normScale1, normScale1, normScale1);
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      persistentOakGeos.add(g);
+    }
+    lod1Protos.push([
+      { geometry: barkGeo1, material: barkMat, isFoliage: false },
+      { geometry: foliageGeo1, material: foliageMat, isFoliage: true },
+    ]);
+
+    // LOD2: 4-sided trunk + 4 short forks (~60 bark tris) + ~28 crossed volumetric crown quads (~56 foliage tris)
+    const branchGeos2: THREE.BufferGeometry[] = [];
+    branchGeos2.push(
+      buildTaperedBranchGeometry(
+        [
+          new THREE.Vector3(0, -0.24, 0),
+          new THREE.Vector3(leanX * 0.45, splitY * 0.55, leanZ * 0.45),
+          new THREE.Vector3(leanX * 0.85, splitY, leanZ * 0.85),
+        ],
+        0.34,
+        0.2,
+        4,
+        2,
+        1.35
+      )
+    );
+    const forkCoords: THREE.Vector3[] = [];
+    for (let f = 0; f < 4; f++) {
+      const az = (f / 4) * Math.PI * 2 + (isFlatCrown ? 0.4 : 0.15);
+      const reach = isFlatCrown ? 2.1 : 1.55;
+      const tipY = isFlatCrown ? splitY + 1.45 : splitY + 1.85;
+      const start = new THREE.Vector3(leanX * 0.82, splitY - 0.1, leanZ * 0.82);
+      const tip = new THREE.Vector3(start.x + Math.cos(az) * reach, tipY, start.z + Math.sin(az) * reach);
+      branchGeos2.push(buildTaperedBranchGeometry([start, tip], 0.14, 0.045, 3, 1));
+      forkCoords.push(tip);
+    }
+    const barkGeo2 = mergeGeometries(branchGeos2, false);
+    for (const bg of branchGeos2) bg.dispose();
+    const bPos2 = barkGeo2.attributes.position as THREE.BufferAttribute;
+    const bCols2 = new Float32Array(bPos2.count * 3);
+    for (let bi = 0; bi < bPos2.count; bi++) {
+      cBarkMix.copy(cRootDark).lerp(cBarkLit, THREE.MathUtils.smoothstep(bPos2.getY(bi), -0.05, 0.52));
+      bCols2[bi * 3] = cBarkMix.r;
+      bCols2[bi * 3 + 1] = cBarkMix.g;
+      bCols2[bi * 3 + 2] = cBarkMix.b;
+    }
+    barkGeo2.setAttribute('color', new THREE.BufferAttribute(bCols2, 3));
+
+    const singleQuad = new THREE.PlaneGeometry(1, 1, 1, 1);
+    const foliageGeos2: THREE.BufferGeometry[] = [];
+    const crownSlots = [
+      ...forkCoords.map((p) => ({ pos: p, sc: isFlatCrown ? 2.45 : 2.25 })),
+      { pos: new THREE.Vector3(leanX * 0.8, treeTopY * 0.88, leanZ * 0.8), sc: isFlatCrown ? 2.65 : 2.5 },
+      { pos: new THREE.Vector3(leanX * 0.65, (splitY + treeTopY) * 0.52, leanZ * 0.65), sc: 2.2 },
+    ];
+    for (let sIdx = 0; sIdx < crownSlots.length; sIdx++) {
+      const slot = crownSlots[sIdx];
+      const planes = sIdx >= 4 ? 6 : 4;
+      for (let p = 0; p < planes; p++) {
+        const yaw = (p / planes) * Math.PI + sIdx * 0.45;
+        const tilt = p % 2 === 0 ? 0.35 : -0.82;
+        tmpPos.set(
+          slot.pos.x + (rng1() - 0.5) * 0.45,
+          slot.pos.y + (rng1() - 0.42) * 0.35,
+          slot.pos.z + (rng1() - 0.5) * 0.45
+        );
+        tmpEuler.set(tilt, yaw, (rng1() - 0.5) * 0.3);
+        tmpQuat.setFromEuler(tmpEuler);
+        tmpScale.set(slot.sc, slot.sc * (isFlatCrown ? 0.72 : 0.9), slot.sc);
+        tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
+        const card = singleQuad.clone();
+        card.applyMatrix4(tmpMatrix);
+
+        const distFromCore = tmpPos.distanceTo(crownCenter1);
+        const heightRatio = THREE.MathUtils.clamp((tmpPos.y - splitY) / Math.max(0.5, treeTopY - splitY + 0.4), 0, 1);
+        const sunExpose = THREE.MathUtils.clamp((distFromCore / 2.8) * 0.55 + heightRatio * 0.5, 0.14, 1.0);
+        if (sunExpose < 0.5) cLeafTint.copy(cDeepCore).lerp(cMidCrown, sunExpose * 2.0);
+        else cLeafTint.copy(cMidCrown).lerp(cOuterSun, (sunExpose - 0.5) * 2.0);
+        const cols = new Float32Array(card.attributes.position.count * 3);
+        for (let ci = 0; ci < card.attributes.position.count; ci++) {
+          cols[ci * 3] = cLeafTint.r;
+          cols[ci * 3 + 1] = cLeafTint.g;
+          cols[ci * 3 + 2] = cLeafTint.b;
+        }
+        card.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        foliageGeos2.push(card);
+      }
+    }
+    singleQuad.dispose();
+
+    const foliageGeo2 = mergeGeometries(foliageGeos2, false);
+    for (const fg of foliageGeos2) fg.dispose();
+    const fPos2 = foliageGeo2.attributes.position as THREE.BufferAttribute;
+    const fNrm2 = foliageGeo2.attributes.normal as THREE.BufferAttribute;
+    const outDir2 = new THREE.Vector3();
+    for (let fi = 0; fi < fPos2.count; fi++) {
+      outDir2.set(fPos2.getX(fi) - crownCenter1.x, fPos2.getY(fi) - crownCenter1.y, fPos2.getZ(fi) - crownCenter1.z);
+      if (outDir2.lengthSq() > 1e-5) outDir2.normalize();
+      else outDir2.set(0, 1, 0);
+      fNrm2.setXYZ(fi, outDir2.x, outDir2.y, outDir2.z);
+    }
+
+    barkGeo2.computeBoundingBox();
+    foliageGeo2.computeBoundingBox();
+    const totalBox2 = new THREE.Box3();
+    if (barkGeo2.boundingBox) totalBox2.union(barkGeo2.boundingBox);
+    if (foliageGeo2.boundingBox) totalBox2.union(foliageGeo2.boundingBox);
+    const center2 = totalBox2.getCenter(new THREE.Vector3());
+    const size2 = totalBox2.getSize(new THREE.Vector3());
+    const normScale2 = 1 / Math.max(0.05, size2.y);
+    for (const g of [barkGeo2, foliageGeo2]) {
+      g.translate(-center2.x, -totalBox2.min.y, -center2.z);
+      g.scale(normScale2, normScale2, normScale2);
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      persistentOakGeos.add(g);
+    }
+    lod2Protos.push([
+      { geometry: barkGeo2, material: barkMat, isFoliage: false },
+      { geometry: foliageGeo2, material: foliageMat, isFoliage: true },
+    ]);
+  }
+
+  lod1SprayGeo.dispose();
+
   for (const g of persistentOakGeos) markAsSharedResource(g);
   for (const m of persistentOakMats) markAsSharedResource(m);
   for (const t of persistentOakTexs) markAsSharedResource(t);
 
-  cachedProceduralOakPrototypes = prototypes;
-  return prototypes;
+  cachedProceduralOakLodSet = { lod0: prototypes, lod1: lod1Protos, lod2: lod2Protos };
+  return cachedProceduralOakLodSet;
 }
 
 export function buildDistantWorldSurroundings(options: {
@@ -1049,6 +1348,22 @@ export function buildDistantWorldSurroundings(options: {
     normalScale: new THREE.Vector2(0.85, 0.85),
     roughness: 0.9,
   });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    normalMap: texLib?.plasterNormal ?? null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.9,
+    metalness: 0.02,
+    vertexColors: true,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    normalMap: texLib?.mabatiNormal ?? null,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.56,
+    metalness: 0.42,
+    vertexColors: true,
+  });
 
   trackedMats.add(plinthStoneMat);
   trackedMats.add(trimMat);
@@ -1061,6 +1376,8 @@ export function buildDistantWorldSurroundings(options: {
   trackedMats.add(splashMat);
   trackedMats.add(clayPotMat);
   trackedMats.add(gatePillarMat);
+  trackedMats.add(wallMat);
+  trackedMats.add(roofMat);
 
   const trackAndReturnGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     trackedGeos.add(g);
@@ -1078,7 +1395,7 @@ export function buildDistantWorldSurroundings(options: {
   const benchSeatGeo = trackAndReturnGeo(new THREE.BoxGeometry(1.3, 0.08, 0.34));
   const benchLegGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.1, 0.36, 0.3));
   const jerryGeo = trackAndReturnGeo(new THREE.BoxGeometry(0.26, 0.36, 0.18));
-  const drumGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.27, 0.28, 0.82, 14));
+  const drumGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.27, 0.28, 0.82, 12));
   const clayPotGeo = trackAndReturnGeo(new THREE.SphereGeometry(0.17, 10, 8));
   clayPotGeo.scale(1, 1.15, 1);
   const railPostGeo = trackAndReturnGeo(new THREE.CylinderGeometry(0.045, 0.055, 0.92, 7));
@@ -1134,26 +1451,16 @@ export function buildDistantWorldSurroundings(options: {
   const kitGablePrism = makeGablePrismGeo(1.2, 0.52, 2.1);
 
   const neighborShadeTrees: Array<{ x: number; z: number; scale: number; variant: number }> = [];
+  const neighborSouthBatch = new THREE.Group();
+  neighborSouthBatch.name = 'NeighborHomesteads_S';
+  const neighborNorthBatch = new THREE.Group();
+  neighborNorthBatch.name = 'NeighborHomesteads_N';
+  kampalaPropsGroup.add(neighborSouthBatch);
+  kampalaNorthGroup.add(neighborNorthBatch);
 
   for (let hIdx = 0; hIdx < NEIGHBORHOOD_COMPOUNDS.length; hIdx++) {
     const h = NEIGHBORHOOD_COMPOUNDS[hIdx];
     const archetype = hIdx % 3;
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: h.wallColor,
-      normalMap: texLib?.plasterNormal ?? null,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.9,
-      metalness: 0.02,
-    });
-    const roofMat = new THREE.MeshStandardMaterial({
-      color: h.roofColor,
-      normalMap: texLib?.mabatiNormal ?? null,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughness: 0.56,
-      metalness: 0.42,
-    });
-    trackedMats.add(wallMat);
-    trackedMats.add(roofMat);
 
     const house = new THREE.Group();
     house.name = `NeighborHomestead_${h.id}`;
@@ -1442,7 +1749,18 @@ export function buildDistantWorldSurroundings(options: {
 
     house.position.set(h.x, groundHeightAt(h.x, h.z) - 0.04, h.z);
     house.rotation.y = h.rotY;
-    const neighborGroup = h.z < -10 ? kampalaNorthGroup : kampalaPropsGroup;
+
+    // Bake per-compound wall/roof tints into vertex colors so all South/North homesteads merge cleanly
+    for (const grp of [house, outGroup]) {
+      grp.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (!m.isMesh) return;
+        if (m.material === wallMat) m.userData.__bakeTintHex = h.wallColor;
+        else if (m.material === roofMat) m.userData.__bakeTintHex = h.roofColor;
+      });
+    }
+
+    const neighborGroup = h.z < -10 ? neighborNorthBatch : neighborSouthBatch;
     neighborGroup.add(house);
     neighborGroup.add(outGroup);
     neighborGroup.add(fenceGroup);
@@ -1463,6 +1781,16 @@ export function buildDistantWorldSurroundings(options: {
       }
     }
   }
+
+  // Merge all neighboring homestead meshes into compact static draw-call batches (~12 per hemisphere vs ~225)
+  batchStaticGroupByMaterial(neighborSouthBatch, {
+    trackedGeos,
+    namePrefix: 'NeighborHomesteads_S',
+  });
+  batchStaticGroupByMaterial(neighborNorthBatch, {
+    trackedGeos,
+    namePrefix: 'NeighborHomesteads_N',
+  });
 
   const perimeterInstancedTrees: THREE.InstancedMesh[] = [];
 
@@ -1598,34 +1926,97 @@ export function buildDistantWorldSurroundings(options: {
     buildFarBatch(farCottageSpecs.filter((s) => s.z < -10), kampalaNorthGroup, 'N');
   }
 
-  // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (Kampala Hills r = 55..138m)
-  const treeProtos = getProceduralOakTreePrototypes(options.maxAnisotropy);
-  const southByChunk = new Map<string, { varIdx: number; mats: THREE.Matrix4[] }>();
-  const northByChunk = new Map<string, { varIdx: number; mats: THREE.Matrix4[] }>();
+  // 4. Instanced Procedural Neighbor-Border & Far-Horizon Broadleaf Trees (LOD1 mid + LOD2 horizon)
+  const oakLodSet = getProceduralOakTreeLodPrototypes(options.maxAnisotropy);
   const td = new THREE.Object3D();
 
-  const pushPerimeterTree = (tx: number, tz: number, varIdx: number, mat: THREE.Matrix4) => {
-    const wedge = tx >= 0 ? 'E' : 'W';
-    const isNorth = tz < -10;
-    const mapTarget = isNorth ? northByChunk : southByChunk;
-    const key = `${varIdx}_${wedge}`;
-    let entry = mapTarget.get(key);
-    if (!entry) {
-      entry = { varIdx, mats: [] };
-      mapTarget.set(key, entry);
-    }
-    entry.mats.push(mat);
-  };
+  interface OakMidPair {
+    cx: number;
+    cz: number;
+    lod1: THREE.InstancedMesh[];
+    lod2: THREE.InstancedMesh[];
+    usingLod1: boolean;
+  }
+  const midLodPairs: OakMidPair[] = [];
 
+  // Mid-perimeter neighbor shade trees (r ~ 38..56m): LOD1 + dynamic LOD2 hysteresis fallback
+  const midBuckets = new Map<string, { vIdx: number; target: THREE.Group; cx: number; cz: number; mats: THREE.Matrix4[] }>();
   for (const nt of neighborShadeTrees) {
     const ty = groundHeightAt(nt.x, nt.z) - 0.16;
     td.position.set(nt.x, ty, nt.z);
     td.rotation.set(0, hash(nt.x * 13 + nt.z) * Math.PI * 2, 0);
     td.scale.setScalar(nt.scale);
     td.updateMatrix();
-    pushPerimeterTree(nt.x, nt.z, nt.variant % treeProtos.length, td.matrix.clone());
+    const vIdx = nt.variant % oakLodSet.lod1.length;
+    const isNorth = nt.z < -10;
+    const key = `${vIdx}_${isNorth ? 'N' : 'S'}`;
+    let entry = midBuckets.get(key);
+    if (!entry) {
+      entry = {
+        vIdx,
+        target: isNorth ? kampalaNorthGroup : kampalaPropsGroup,
+        cx: 0,
+        cz: isNorth ? -42 : 34,
+        mats: [],
+      };
+      midBuckets.set(key, entry);
+    }
+    entry.mats.push(td.matrix.clone());
   }
 
+  for (const [key, { vIdx, target, mats }] of midBuckets.entries()) {
+    let sumX = 0;
+    let sumZ = 0;
+    for (const m of mats) {
+      sumX += m.elements[12];
+      sumZ += m.elements[14];
+    }
+    const cx = sumX / mats.length;
+    const cz = sumZ / mats.length;
+
+    const lod1List: THREE.InstancedMesh[] = [];
+    const lod2List: THREE.InstancedMesh[] = [];
+    const proto1 = oakLodSet.lod1[vIdx];
+    const proto2 = oakLodSet.lod2[vIdx];
+
+    for (let pIdx = 0; pIdx < proto1.length; pIdx++) {
+      const part1 = proto1[pIdx];
+      const im1 = new THREE.InstancedMesh(part1.geometry, part1.material, mats.length);
+      im1.name = `FarWorldPerimeterOak_Mid_${key}_P${pIdx}`;
+      mats.forEach((mat4, idx) => im1.setMatrixAt(idx, mat4));
+      im1.instanceMatrix.needsUpdate = true;
+      im1.computeBoundingSphere();
+      if (im1.boundingSphere) im1.boundingSphere.radius += 1.6;
+      im1.castShadow = false;
+      im1.receiveShadow = false;
+      im1.matrixAutoUpdate = false;
+      im1.updateMatrix();
+      target.add(im1);
+      perimeterInstancedTrees.push(im1);
+      lod1List.push(im1);
+
+      const part2 = proto2[pIdx];
+      const im2 = new THREE.InstancedMesh(part2.geometry, part2.material, mats.length);
+      im2.name = `FarWorldPerimeterOak_MidLOD2_${key}_P${pIdx}`;
+      mats.forEach((mat4, idx) => im2.setMatrixAt(idx, mat4));
+      im2.instanceMatrix.needsUpdate = true;
+      im2.computeBoundingSphere();
+      if (im2.boundingSphere) im2.boundingSphere.radius += 1.6;
+      im2.castShadow = false;
+      im2.receiveShadow = false;
+      im2.visible = false;
+      im2.matrixAutoUpdate = false;
+      im2.updateMatrix();
+      target.add(im2);
+      perimeterInstancedTrees.push(im2);
+      lod2List.push(im2);
+    }
+    midLodPairs.push({ cx, cz, lod1: lod1List, lod2: lod2List, usingLod1: true });
+  }
+
+  // Far-horizon perimeter broadleaf oaks (r = 54..150m): consolidated 2 canonical LOD2 variants x N/S
+  const farSouthBuckets = new Map<number, THREE.Matrix4[]>();
+  const farNorthBuckets = new Map<number, THREE.Matrix4[]>();
   for (let i = 0; i < 64; i++) {
     const ang = (i / 64) * Math.PI * 2 + hash(i * 41) * 0.24;
     const rad = 54.0 + hash(i * 43) * 96.0;
@@ -1648,43 +2039,61 @@ export function buildDistantWorldSurroundings(options: {
     td.rotation.set(0, hash(i * 47) * Math.PI * 2, 0);
     td.scale.setScalar(height);
     td.updateMatrix();
-    pushPerimeterTree(tx, tz, i % treeProtos.length, td.matrix.clone());
+
+    const vIdx = i % oakLodSet.lod2.length;
+    const bucketMap = tz < -10 ? farNorthBuckets : farSouthBuckets;
+    const list = bucketMap.get(vIdx) ?? [];
+    list.push(td.matrix.clone());
+    bucketMap.set(vIdx, list);
   }
 
-  for (const [key, { varIdx, mats }] of southByChunk.entries()) {
-    const proto = treeProtos[varIdx];
-    for (let pIdx = 0; pIdx < proto.length; pIdx++) {
-      const part = proto[pIdx];
-      const im = new THREE.InstancedMesh(part.geometry, part.material, mats.length);
-      im.name = `FarWorldPerimeterOak_S_${key}_P${pIdx}`;
-      mats.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
-      im.instanceMatrix.needsUpdate = true;
-      im.computeBoundingSphere();
-      if (im.boundingSphere) im.boundingSphere.radius += 1.6;
-      im.castShadow = false;
-      im.receiveShadow = false;
-      kampalaPropsGroup.add(im);
-      perimeterInstancedTrees.push(im);
+  const spawnFarOakBuckets = (
+    bucketMap: Map<number, THREE.Matrix4[]>,
+    target: THREE.Group,
+    tag: string
+  ) => {
+    for (const [vIdx, mats] of bucketMap.entries()) {
+      const proto = oakLodSet.lod2[vIdx];
+      for (let pIdx = 0; pIdx < proto.length; pIdx++) {
+        const part = proto[pIdx];
+        const im = new THREE.InstancedMesh(part.geometry, part.material, mats.length);
+        im.name = `FarWorldPerimeterOak_${tag}_${vIdx}_P${pIdx}`;
+        mats.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        if (im.boundingSphere) im.boundingSphere.radius += 1.6;
+        im.castShadow = false;
+        im.receiveShadow = false;
+        im.matrixAutoUpdate = false;
+        im.updateMatrix();
+        target.add(im);
+        perimeterInstancedTrees.push(im);
+      }
     }
-  }
-  for (const [key, { varIdx, mats }] of northByChunk.entries()) {
-    const proto = treeProtos[varIdx];
-    for (let pIdx = 0; pIdx < proto.length; pIdx++) {
-      const part = proto[pIdx];
-      const im = new THREE.InstancedMesh(part.geometry, part.material, mats.length);
-      im.name = `FarWorldPerimeterOak_N_${key}_P${pIdx}`;
-      mats.forEach((mat4, idx) => im.setMatrixAt(idx, mat4));
-      im.instanceMatrix.needsUpdate = true;
-      im.computeBoundingSphere();
-      if (im.boundingSphere) im.boundingSphere.radius += 1.6;
-      im.castShadow = false;
-      im.receiveShadow = false;
-      kampalaNorthGroup.add(im);
-      perimeterInstancedTrees.push(im);
-    }
-  }
+  };
+  spawnFarOakBuckets(farSouthBuckets, kampalaPropsGroup, 'S');
+  spawnFarOakBuckets(farNorthBuckets, kampalaNorthGroup, 'N');
+
+  freezeStaticMatrices(group, true);
 
   const readyPromise = Promise.resolve();
+
+  const update = (camPos?: THREE.Vector3) => {
+    if (!camPos || activePlace !== 'kampala_compound') return;
+    const enterLod1Sq = 66 * 66;
+    const exitLod1Sq = 76 * 76;
+    for (const pair of midLodPairs) {
+      const dx = camPos.x - pair.cx;
+      const dz = camPos.z - pair.cz;
+      const distSq = dx * dx + dz * dz;
+      const nextUseLod1 = pair.usingLod1 ? distSq <= exitLod1Sq : distSq <= enterLod1Sq;
+      if (nextUseLod1 !== pair.usingLod1) {
+        pair.usingLod1 = nextUseLod1;
+        for (const m of pair.lod1) m.visible = nextUseLod1;
+        for (const m of pair.lod2) m.visible = !nextUseLod1;
+      }
+    }
+  };
 
   const setPlace = (place: WorldPlaceId) => {
     activePlace = place;
@@ -1735,6 +2144,7 @@ export function buildDistantWorldSurroundings(options: {
   const dispose = () => {
     void disposed;
     disposed = true;
+    midLodPairs.length = 0;
     for (const im of perimeterInstancedTrees) {
       im.dispose();
     }
@@ -1753,5 +2163,5 @@ export function buildDistantWorldSurroundings(options: {
     trackedMats.clear();
   };
 
-  return { group, readyPromise, setPlace, setShadowsEnabled, dispose };
+  return { group, readyPromise, setPlace, update, setShadowsEnabled, dispose };
 }

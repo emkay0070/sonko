@@ -398,7 +398,13 @@ export function TraditionalArcadeController({
         {showOpenOrdinary && (
           <button
             type="button"
-            onClick={() => driver?.callOpen()}
+            onClick={() => {
+              driver?.callOpen();
+              const openCand = candidates.find((c) => c.stance === 'TWO_FEET_OPEN');
+              if (openCand) {
+                driver?.executeCandidate(openCand.id);
+              }
+            }}
             className={`pointer-events-auto min-h-[30px] px-2.5 rounded-full border text-[11px] font-bold cursor-pointer transition-colors shadow-lg ${
               openCallAnnounced
                 ? 'bg-amber-400 border-amber-200 text-[#18251F]'
@@ -483,12 +489,13 @@ export function TraditionalArcadeController({
           <div className="pointer-events-auto flex items-center gap-1 p-0.5 rounded-full bg-black/68 border border-white/22 shadow-lg">
             {(
               [
-                { label: 'Short', dist: 0.12 },
-                { label: 'Med', dist: 0.18 },
-                { label: 'Long', dist: 0.28 },
+                { label: 'Half', dist: 0.07 },
+                { label: 'Short', dist: 0.13 },
+                { label: 'Med', dist: 0.19 },
+                { label: 'Long', dist: 0.27 },
               ] as const
             ).map((s) => {
-              const active = Math.abs(readyState.stepDistanceNorm - s.dist) < 0.04;
+              const active = Math.abs(readyState.stepDistanceNorm - s.dist) < 0.03;
               return (
                 <button
                   key={s.label}

@@ -1,12 +1,106 @@
 import * as THREE from 'three';
 import { CompoundTextureLibrary } from './pbrTextures';
+import { batchStaticGroupByMaterial, freezeStaticMatrices } from './staticBatching';
 import { groundHeightAt } from './terrain';
 
-function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
+interface SharedArchHelperMats {
+  jerrycanPlastic: THREE.MeshStandardMaterial;
+  jerrycanCap: THREE.MeshStandardMaterial;
+  jerrycanDust: THREE.MeshStandardMaterial;
+  potBody: THREE.MeshStandardMaterial;
+  potBand: THREE.MeshStandardMaterial;
+  potLid: THREE.MeshStandardMaterial;
+  stoolWood: THREE.MeshStandardMaterial;
+  sigiriMetal: THREE.MeshStandardMaterial;
+  sigiriAsh: THREE.MeshStandardMaterial;
+  winWood: THREE.MeshStandardMaterial;
+  winIron: THREE.MeshStandardMaterial;
+  winGlass: THREE.MeshStandardMaterial;
+  winRecess: THREE.MeshStandardMaterial;
+  winSill: THREE.MeshStandardMaterial;
+  gateFrame: THREE.MeshStandardMaterial;
+}
+
+function createSharedArchHelperMats(tex: CompoundTextureLibrary): SharedArchHelperMats {
+  return {
+    jerrycanPlastic: new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.42,
+      metalness: 0.02,
+    }),
+    jerrycanCap: new THREE.MeshStandardMaterial({
+      color: '#1e1d1b',
+      roughness: 0.52,
+      metalness: 0.04,
+    }),
+    jerrycanDust: new THREE.MeshStandardMaterial({
+      color: '#8f523a',
+      roughness: 0.96,
+      transparent: true,
+      opacity: 0.42,
+    }),
+    potBody: new THREE.MeshStandardMaterial({
+      color: '#8b3e24',
+      roughness: 0.78,
+      metalness: 0.03,
+    }),
+    potBand: new THREE.MeshStandardMaterial({
+      color: '#3f2017',
+      roughness: 0.94,
+      transparent: true,
+      opacity: 0.4,
+      side: THREE.DoubleSide,
+    }),
+    potLid: new THREE.MeshStandardMaterial({ color: '#8f6942', roughness: 0.84 }),
+    stoolWood: new THREE.MeshStandardMaterial({
+      map: tex.timberAlbedo,
+      normalMap: tex.timberNormal,
+      roughness: 0.78,
+      metalness: 0.02,
+    }),
+    sigiriMetal: new THREE.MeshStandardMaterial({
+      color: '#46494c',
+      roughness: 0.58,
+      metalness: 0.65,
+    }),
+    sigiriAsh: new THREE.MeshStandardMaterial({ color: '#2b2928', roughness: 0.96 }),
+    winWood: new THREE.MeshStandardMaterial({
+      map: tex.timberAlbedo,
+      normalMap: tex.timberNormal,
+      color: '#8f643e',
+      roughness: 0.7,
+      metalness: 0.04,
+    }),
+    winIron: new THREE.MeshStandardMaterial({
+      color: '#222427',
+      roughness: 0.45,
+      metalness: 0.72,
+    }),
+    winGlass: new THREE.MeshStandardMaterial({
+      color: '#1b2830',
+      roughness: 0.14,
+      metalness: 0.18,
+      envMapIntensity: 0.72,
+    }),
+    winRecess: new THREE.MeshStandardMaterial({ color: '#2c1f16', roughness: 0.9 }),
+    winSill: new THREE.MeshStandardMaterial({ color: '#9b9184', roughness: 0.88 }),
+    gateFrame: new THREE.MeshStandardMaterial({
+      color: '#282a2c',
+      roughness: 0.48,
+      metalness: 0.72,
+    }),
+  };
+}
+
+function buildJerrycan(
+  yellowTone: string,
+  mats: SharedArchHelperMats,
+  dustCoat = false
+): THREE.Group {
   const grp = new THREE.Group();
   grp.name = 'YellowJerrycan20L';
 
-  // Sculpted beveled HDPE body
   const shape = new THREE.Shape();
   const w = 0.25;
   const d = 0.19;
@@ -30,33 +124,28 @@ function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
   });
   bodyGeo.rotateX(-Math.PI / 2);
 
-  const plasticMat = new THREE.MeshStandardMaterial({
-    color: yellowTone,
-    roughness: 0.42,
-    metalness: 0.02,
-  });
-
-  const body = new THREE.Mesh(bodyGeo, plasticMat);
+  const body = new THREE.Mesh(bodyGeo, mats.jerrycanPlastic);
+  body.userData.__bakeTintHex = yellowTone;
   body.position.y = 0.018;
   body.castShadow = true;
   body.receiveShadow = true;
   grp.add(body);
 
-  // Molded horizontal stiffening ribs
   const ribGeo = new THREE.BoxGeometry(w + 0.032, 0.014, d + 0.032);
   for (const ry of [0.13, 0.25]) {
-    const rib = new THREE.Mesh(ribGeo, plasticMat);
+    const rib = new THREE.Mesh(ribGeo, mats.jerrycanPlastic);
+    rib.userData.__bakeTintHex = yellowTone;
     rib.position.y = ry;
     rib.castShadow = false;
     rib.userData.__noCastShadow = true;
     grp.add(rib);
   }
 
-  // Top shoulder slope + integrated grip bar
   const topShoulder = new THREE.Mesh(
     new THREE.BoxGeometry(0.14, 0.06, 0.14),
-    plasticMat
+    mats.jerrycanPlastic
   );
+  topShoulder.userData.__bakeTintHex = yellowTone;
   topShoulder.position.set(-0.04, 0.38, 0);
   topShoulder.castShadow = false;
   topShoulder.userData.__noCastShadow = true;
@@ -64,21 +153,19 @@ function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
 
   const handleBar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.016, 0.016, 0.13, 10),
-    plasticMat
+    mats.jerrycanPlastic
   );
+  handleBar.userData.__bakeTintHex = yellowTone;
   handleBar.rotation.z = Math.PI / 2;
   handleBar.position.set(0.055, 0.405, 0);
   handleBar.castShadow = false;
   handleBar.userData.__noCastShadow = true;
   grp.add(handleBar);
 
-  // Threaded spout & dark HDPE screw cap
-  const capMat = new THREE.MeshStandardMaterial({
-    color: '#1e1d1b',
-    roughness: 0.52,
-    metalness: 0.04,
-  });
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.032, 14), capMat);
+  const cap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.03, 0.032, 14),
+    mats.jerrycanCap
+  );
   cap.position.set(-0.065, 0.415, 0);
   cap.castShadow = false;
   cap.userData.__noCastShadow = true;
@@ -87,21 +174,18 @@ function buildJerrycan(yellowTone: string, dustCoat = false): THREE.Group {
   if (dustCoat) {
     const dustRing = new THREE.Mesh(
       new THREE.BoxGeometry(w + 0.03, 0.045, d + 0.03),
-      new THREE.MeshStandardMaterial({
-        color: '#8f523a',
-        roughness: 0.96,
-        transparent: true,
-        opacity: 0.42,
-      })
+      mats.jerrycanDust
     );
     dustRing.position.y = 0.024;
+    dustRing.castShadow = false;
+    dustRing.userData.__noCastShadow = true;
     grp.add(dustRing);
   }
 
   return grp;
 }
 
-function buildClayWaterPot(): THREE.Group {
+function buildClayWaterPot(mats: SharedArchHelperMats): THREE.Group {
   const grp = new THREE.Group();
   grp.name = 'EnsuwaClayPot';
 
@@ -118,35 +202,21 @@ function buildClayWaterPot(): THREE.Group {
     new THREE.Vector2(0.09, 0.36),
   ];
   const geo = new THREE.LatheGeometry(profile, 28);
-  const potMat = new THREE.MeshStandardMaterial({
-    color: '#8b3e24',
-    roughness: 0.78,
-    metalness: 0.03,
-  });
-  const pot = new THREE.Mesh(geo, potMat);
+  const pot = new THREE.Mesh(geo, mats.potBody);
   pot.castShadow = true;
   pot.receiveShadow = true;
   grp.add(pot);
 
-  // Subtle dark soot/moisture band around lower belly
   const band = new THREE.Mesh(
     new THREE.CylinderGeometry(0.228, 0.215, 0.08, 24, 1, true),
-    new THREE.MeshStandardMaterial({
-      color: '#3f2017',
-      roughness: 0.94,
-      transparent: true,
-      opacity: 0.4,
-      side: THREE.DoubleSide,
-    })
+    mats.potBand
   );
   band.position.y = 0.18;
+  band.castShadow = false;
+  band.userData.__noCastShadow = true;
   grp.add(band);
 
-  // Wooden calabash / lid disk
-  const lid = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.145, 0.135, 0.018, 20),
-    new THREE.MeshStandardMaterial({ color: '#8f6942', roughness: 0.84 })
-  );
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.135, 0.018, 20), mats.potLid);
   lid.position.y = 0.498;
   lid.castShadow = false;
   lid.userData.__noCastShadow = true;
@@ -155,34 +225,26 @@ function buildClayWaterPot(): THREE.Group {
   return grp;
 }
 
-function buildWoodenStool(tex: CompoundTextureLibrary): THREE.Group {
+function buildWoodenStool(mats: SharedArchHelperMats): THREE.Group {
   const grp = new THREE.Group();
   grp.name = 'AkatebeWoodenStool';
-  const woodMat = new THREE.MeshStandardMaterial({
-    map: tex.timberAlbedo,
-    normalMap: tex.timberNormal,
-    roughness: 0.78,
-    metalness: 0.02,
-  });
 
-  // Dish-carved circular seat
   const seatPts = [
     new THREE.Vector2(0.0, 0.255),
     new THREE.Vector2(0.15, 0.262),
     new THREE.Vector2(0.195, 0.275),
-    new THREE.Vector2(0.20, 0.235),
+    new THREE.Vector2(0.2, 0.235),
     new THREE.Vector2(0.0, 0.235),
   ];
-  const seat = new THREE.Mesh(new THREE.LatheGeometry(seatPts, 24), woodMat);
+  const seat = new THREE.Mesh(new THREE.LatheGeometry(seatPts, 24), mats.stoolWood);
   seat.castShadow = true;
   seat.receiveShadow = true;
   grp.add(seat);
 
-  // Three slightly splayed legs
   const legGeo = new THREE.CylinderGeometry(0.022, 0.017, 0.26, 10);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.3;
-    const leg = new THREE.Mesh(legGeo, woodMat);
+    const leg = new THREE.Mesh(legGeo, mats.stoolWood);
     leg.position.set(Math.cos(a) * 0.125, 0.125, Math.sin(a) * 0.125);
     leg.rotation.z = -Math.cos(a) * 0.14;
     leg.rotation.x = Math.sin(a) * 0.14;
@@ -192,15 +254,9 @@ function buildWoodenStool(tex: CompoundTextureLibrary): THREE.Group {
   return grp;
 }
 
-function buildCharcoalSigiri(): THREE.Group {
+function buildCharcoalSigiri(mats: SharedArchHelperMats): THREE.Group {
   const grp = new THREE.Group();
   grp.name = 'CharcoalSigiriStove';
-
-  const metalMat = new THREE.MeshStandardMaterial({
-    color: '#46494c',
-    roughness: 0.58,
-    metalness: 0.65,
-  });
 
   const bodyPts = [
     new THREE.Vector2(0.11, 0.0),
@@ -211,24 +267,21 @@ function buildCharcoalSigiri(): THREE.Group {
     new THREE.Vector2(0.09, 0.12),
     new THREE.Vector2(0.0, 0.12),
   ];
-  const body = new THREE.Mesh(new THREE.LatheGeometry(bodyPts, 20), metalMat);
+  const body = new THREE.Mesh(new THREE.LatheGeometry(bodyPts, 20), mats.sigiriMetal);
   body.castShadow = true;
   body.receiveShadow = true;
   grp.add(body);
 
-  // Dark ash bed inside upper bowl
-  const ash = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.09, 0.025, 16),
-    new THREE.MeshStandardMaterial({ color: '#2b2928', roughness: 0.96 })
-  );
+  const ash = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.025, 16), mats.sigiriAsh);
   ash.position.y = 0.15;
+  ash.castShadow = false;
+  ash.userData.__noCastShadow = true;
   grp.add(ash);
 
-  // Three forged pot-rest prongs around rim
   const prongGeo = new THREE.BoxGeometry(0.032, 0.024, 0.016);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2;
-    const prong = new THREE.Mesh(prongGeo, metalMat);
+    const prong = new THREE.Mesh(prongGeo, mats.sigiriMetal);
     prong.position.set(Math.cos(a) * 0.135, 0.252, Math.sin(a) * 0.135);
     prong.rotation.y = -a;
     prong.castShadow = false;
@@ -239,50 +292,28 @@ function buildCharcoalSigiri(): THREE.Group {
   return grp;
 }
 
-function buildWindowUnit(tex: CompoundTextureLibrary): THREE.Group {
+function buildWindowUnit(mats: SharedArchHelperMats): THREE.Group {
   const grp = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({
-    map: tex.timberAlbedo,
-    normalMap: tex.timberNormal,
-    color: '#8f643e',
-    roughness: 0.7,
-    metalness: 0.04,
-  });
-  const ironMat = new THREE.MeshStandardMaterial({
-    color: '#222427',
-    roughness: 0.45,
-    metalness: 0.72,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: '#1b2830',
-    roughness: 0.14,
-    metalness: 0.18,
-    envMapIntensity: 0.72,
-  });
 
-  // Recessed shadow reveal & reflective glass backing pane
-  const recessBox = new THREE.Mesh(
-    new THREE.BoxGeometry(1.24, 1.1, 0.04),
-    new THREE.MeshStandardMaterial({ color: '#2c1f16', roughness: 0.9 })
-  );
+  const recessBox = new THREE.Mesh(new THREE.BoxGeometry(1.24, 1.1, 0.04), mats.winRecess);
   recessBox.position.z = 0.002;
+  recessBox.castShadow = false;
+  recessBox.userData.__noCastShadow = true;
   grp.add(recessBox);
 
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 1.05), glassMat);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 1.05), mats.winGlass);
   pane.position.z = 0.024;
+  pane.castShadow = false;
+  pane.userData.__noCastShadow = true;
   grp.add(pane);
 
-  // Timber frame surround + protruding sloped cement sill (under veranda eaves)
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.085, 0.13), woodMat);
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.085, 0.13), mats.winWood);
   topBar.position.set(0, 0.545, 0.055);
   topBar.castShadow = false;
   topBar.userData.__noCastShadow = true;
   grp.add(topBar);
 
-  const sill = new THREE.Mesh(
-    new THREE.BoxGeometry(1.38, 0.075, 0.19),
-    new THREE.MeshStandardMaterial({ color: '#9b9184', roughness: 0.88 })
-  );
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.075, 0.19), mats.winSill);
   sill.position.set(0, -0.55, 0.075);
   sill.castShadow = false;
   sill.userData.__noCastShadow = true;
@@ -290,23 +321,26 @@ function buildWindowUnit(tex: CompoundTextureLibrary): THREE.Group {
   grp.add(sill);
 
   for (const sx of [-0.61, 0, 0.61]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.08, 0.11), woodMat);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.08, 0.11), mats.winWood);
     post.position.set(sx, 0, 0.05);
     post.castShadow = false;
     post.userData.__noCastShadow = true;
     grp.add(post);
   }
 
-  // Ugandan wrought-iron security burglar bars (vertical & horizontal grid)
   for (const bx of [-0.42, -0.21, 0.21, 0.42]) {
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.04, 8), ironMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.04, 8), mats.winIron);
     bar.position.set(bx, 0, 0.055);
+    bar.castShadow = false;
+    bar.userData.__noCastShadow = true;
     grp.add(bar);
   }
   for (const by of [-0.26, 0.26]) {
-    const hbar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.18, 8), ironMat);
+    const hbar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.18, 8), mats.winIron);
     hbar.rotation.z = Math.PI / 2;
     hbar.position.set(0, by, 0.055);
+    hbar.castShadow = false;
+    hbar.userData.__noCastShadow = true;
     grp.add(hbar);
   }
 
@@ -334,8 +368,13 @@ export function buildCompoundArchitecture(
   const root = new THREE.Group();
   root.name = 'UgandanCompoundArchitecture';
   const extraTextures: THREE.Texture[] = [];
+  const extraGeos = new Set<THREE.BufferGeometry>();
+  const extraMats = new Set<THREE.Material>();
   root.userData.__extraTextures = extraTextures;
+  root.userData.__extraGeos = extraGeos;
+  root.userData.__extraMats = extraMats;
   root.userData.__disposed = false;
+  const helperMats = createSharedArchHelperMats(tex);
 
   const cloneTexRepeat = (base: THREE.Texture, rx: number, ry: number) => {
     const t = base.clone();
@@ -544,6 +583,7 @@ export function buildCompoundArchitecture(
   );
   apron.position.set(-7.1, baseGroundY - 0.04, -1.7);
   apron.receiveShadow = true;
+  apron.userData.__noCastShadow = true;
   house.add(apron);
 
   // Broad concrete steps stepping down onto murram courtyard
@@ -582,6 +622,7 @@ export function buildCompoundArchitecture(
   );
   skirt.position.set(-8.0, baseGroundY + 0.3 + 0.045, -1.7);
   skirt.receiveShadow = true;
+  skirt.userData.__noCastShadow = true;
   house.add(skirt);
 
   // Masonry Kiln-Brick Corner Pilasters & Stone Caps for crisp animated-film warmth
@@ -632,22 +673,23 @@ export function buildCompoundArchitecture(
     new THREE.MeshStandardMaterial({ color: '#c49d46', roughness: 0.28, metalness: 0.85 })
   );
   doorHandle.position.set(-6.21, baseGroundY + 0.3 + 0.98, -1.86);
+  doorHandle.userData.__noCastShadow = true;
   house.add(doorHandle);
 
   // Front, Side & Rear Recessed Security-Barred Windows so 360° orbit feels complete
   for (const wz of [-3.95, 0.65]) {
-    const win = buildWindowUnit(tex);
+    const win = buildWindowUnit(helperMats);
     win.rotation.y = Math.PI / 2;
     win.position.set(-6.29, baseGroundY + 0.3 + 1.55, wz);
     house.add(win);
   }
   // South gable window facing garden & approach
-  const southWin = buildWindowUnit(tex);
+  const southWin = buildWindowUnit(helperMats);
   southWin.position.set(-8.0, baseGroundY + 0.3 + 1.55, 2.11);
   house.add(southWin);
   // Rear (West) bedroom & sitting-room windows
   for (const wz of [-3.55, 0.35]) {
-    const rearWin = buildWindowUnit(tex);
+    const rearWin = buildWindowUnit(helperMats);
     rearWin.rotation.y = -Math.PI / 2;
     rearWin.position.set(-9.71, baseGroundY + 0.3 + 1.55, wz);
     house.add(rearWin);
@@ -900,7 +942,7 @@ export function buildCompoundArchitecture(
   kitchenWing.add(kitchenFascia);
 
   // West exterior kitchen casement window
-  const kitchenWestWin = buildWindowUnit(tex);
+  const kitchenWestWin = buildWindowUnit(helperMats);
   kitchenWestWin.rotation.y = -Math.PI / 2;
   kitchenWestWin.position.set(-10.32, kBaseY + 1.46, -6.82);
   kitchenWing.add(kitchenWestWin);
@@ -924,6 +966,7 @@ export function buildCompoundArchitecture(
     new THREE.MeshStandardMaterial({ color: '#58534e', roughness: 0.9 })
   );
   ventFrame.position.set(-8.6, kBaseY + 2.02, -8.05);
+  ventFrame.userData.__noCastShadow = true;
   kitchenWing.add(ventFrame);
 
   const chimneyPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 1.15, 12), gutterMat);
@@ -933,6 +976,7 @@ export function buildCompoundArchitecture(
 
   const chimneyCap = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 14), gutterMat);
   chimneyCap.position.set(-9.55, kBaseY + 3.83, -7.25);
+  chimneyCap.userData.__noCastShadow = true;
   kitchenWing.add(chimneyCap);
 
   house.add(kitchenWing);
@@ -950,15 +994,15 @@ export function buildCompoundArchitecture(
   mat.receiveShadow = true;
   house.add(mat);
 
-  const stool = buildWoodenStool(tex);
+  const stool = buildWoodenStool(helperMats);
   stool.position.set(-5.32, baseGroundY + 0.3, -2.55);
   house.add(stool);
 
-  const clayPot = buildClayWaterPot();
+  const clayPot = buildClayWaterPot(helperMats);
   clayPot.position.set(-5.78, baseGroundY + 0.3, 1.35);
   house.add(clayPot);
 
-  const sigiri = buildCharcoalSigiri();
+  const sigiri = buildCharcoalSigiri(helperMats);
   sigiri.position.set(-5.68, baseGroundY + 0.3, 0.35);
   house.add(sigiri);
 
@@ -975,6 +1019,7 @@ export function buildCompoundArchitecture(
     new THREE.MeshStandardMaterial({ color: '#4d301d', roughness: 0.85 })
   );
   broomTie.position.y = 0.68;
+  broomTie.userData.__noCastShadow = true;
   broomGroup.add(broomTie);
   broomGroup.position.set(-4.95, baseGroundY + 0.3, 1.98);
   broomGroup.rotation.z = -0.22;
@@ -982,18 +1027,22 @@ export function buildCompoundArchitecture(
   house.add(broomGroup);
 
   // Pair of Yellow 20L Jerrycans beside veranda steps on the red murram dirt
-  const j1 = buildJerrycan('#d49b1a', true);
+  const j1 = buildJerrycan('#d49b1a', helperMats, true);
   const j1y = groundHeightAt(-4.48, 0.45);
   j1.position.set(-4.48, j1y, 0.45);
   j1.rotation.y = 0.35;
   house.add(j1);
 
-  const j2 = buildJerrycan('#dfb12d', true);
+  const j2 = buildJerrycan('#dfb12d', helperMats, true);
   const j2y = groundHeightAt(-4.52, 0.82);
   j2.position.set(-4.52, j2y, 0.82);
   j2.rotation.y = -0.45;
   house.add(j2);
 
+  batchStaticGroupByMaterial(house, {
+    trackedGeos: extraGeos,
+    namePrefix: 'HomesteadHouse',
+  });
   root.add(house);
 
   // =========================================================================
@@ -1059,16 +1108,13 @@ export function buildCompoundArchitecture(
   // Wooden & Iron Slatted Compound Gate (partially ajar at x = 7.6, z in [2.6, 5.1])
   const buildGateLeaf = (width: number) => {
     const leaf = new THREE.Group();
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: '#282a2c',
-      roughness: 0.48,
-      metalness: 0.72,
-    });
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, width), frameMat);
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, width), helperMats.gateFrame);
     topRail.position.set(0, 1.62, width * 0.5);
+    topRail.userData.__noCastShadow = true;
     leaf.add(topRail);
-    const botRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, width), frameMat);
+    const botRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, width), helperMats.gateFrame);
     botRail.position.set(0, 0.16, width * 0.5);
+    botRail.userData.__noCastShadow = true;
     leaf.add(botRail);
 
     const slats = 7;
@@ -1093,6 +1139,10 @@ export function buildCompoundArchitecture(
   leafB.rotation.y = Math.PI - 0.12;
   walls.add(leafB);
 
+  batchStaticGroupByMaterial(walls, {
+    trackedGeos: extraGeos,
+    namePrefix: 'PerimeterWalls',
+  });
   root.add(walls);
 
   // Subtle weathered wooden garden bench tucked under the mango tree shade
@@ -1118,6 +1168,10 @@ export function buildCompoundArchitecture(
     plank.receiveShadow = true;
     bench.add(plank);
   }
+  batchStaticGroupByMaterial(bench, {
+    trackedGeos: extraGeos,
+    namePrefix: 'GardenBench',
+  });
   root.add(bench);
 
   // =========================================================================
@@ -1159,37 +1213,52 @@ export function buildCompoundArchitecture(
     gardenFence.add(rail);
   }
 
-  // Hand-split wooden garden pickets with natural rustic height & tilt variation
+  // Batch fence posts & cross rails cleanly before attaching InstancedMesh pickets
+  batchStaticGroupByMaterial(gardenFence, {
+    trackedGeos: extraGeos,
+    namePrefix: 'WoodGardenFence',
+  });
+
+  // Hand-split wooden garden pickets with natural rustic height & tilt variation (1 InstancedMesh)
   const slatTones = ['#8f623d', '#7d5434', '#9c6d45', '#875c39'];
-  const slatMats = slatTones.map(
-    (c) =>
-      new THREE.MeshStandardMaterial({
-        map: tex.timberAlbedo,
-        normalMap: tex.timberNormal,
-        color: c,
-        roughness: 0.82,
-        metalness: 0.02,
-      })
-  );
+  const picketMat = new THREE.MeshStandardMaterial({
+    map: tex.timberAlbedo,
+    normalMap: tex.timberNormal,
+    color: '#ffffff',
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  extraMats.add(picketMat);
   const slatCount = 34;
   const slatGeo = new THREE.BoxGeometry(0.105, 0.8, 0.024);
+  extraGeos.add(slatGeo);
+  const picketInst = new THREE.InstancedMesh(slatGeo, picketMat, slatCount);
+  picketInst.name = 'WoodGardenFence_Pickets';
+  const picketDummy = new THREE.Object3D();
+  const picketCol = new THREE.Color();
   for (let i = 0; i < slatCount; i++) {
     const t = i / (slatCount - 1);
     const sx = fenceStartX + 0.14 + t * (fenceLen - 0.28);
     const sz = fenceZ + 0.015 + Math.sin(i * 3.1) * 0.008;
     const sy = groundHeightAt(sx, sz);
     const hScale = 0.92 + ((i * 7) % 5) * 0.035;
-    const picket = new THREE.Mesh(slatGeo, slatMats[i % slatMats.length]);
-    picket.position.set(sx, sy + 0.43 * hScale, sz);
-    picket.scale.y = hScale;
-    picket.rotation.z = Math.sin(i * 4.3) * 0.045;
-    picket.rotation.x = Math.cos(i * 2.1) * 0.02;
-    picket.castShadow = true;
-    picket.receiveShadow = true;
-    gardenFence.add(picket);
+    picketDummy.position.set(sx, sy + 0.43 * hScale, sz);
+    picketDummy.scale.set(1, hScale, 1);
+    picketDummy.rotation.set(Math.cos(i * 2.1) * 0.02, 0, Math.sin(i * 4.3) * 0.045);
+    picketDummy.updateMatrix();
+    picketInst.setMatrixAt(i, picketDummy.matrix);
+    picketInst.setColorAt(i, picketCol.set(slatTones[i % slatTones.length]));
   }
+  picketInst.instanceMatrix.needsUpdate = true;
+  if (picketInst.instanceColor) picketInst.instanceColor.needsUpdate = true;
+  picketInst.computeBoundingSphere();
+  picketInst.castShadow = false;
+  picketInst.userData.__noCastShadow = true;
+  picketInst.receiveShadow = true;
+  gardenFence.add(picketInst);
   root.add(gardenFence);
 
+  freezeStaticMatrices(root, true);
   setCompoundArchitectureShadows(root, shadowsEnabled);
   return root;
 }

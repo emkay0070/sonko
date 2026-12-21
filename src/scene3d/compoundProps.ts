@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { isSharedResource } from './modelLoader';
+import { batchStaticGroupByMaterial, freezeStaticMatrices } from './staticBatching';
 import { groundHeightAt } from './terrain';
 
 export interface CompoundPropsRig {
@@ -19,7 +20,6 @@ export function buildCompoundProps(options: {
 
   const trackedGeos = new Set<THREE.BufferGeometry>();
   const trackedMats = new Set<THREE.Material>();
-  const shadowsActive = !options.isSoftwareGl && options.shadowsEnabled();
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     trackedGeos.add(g);
@@ -59,15 +59,21 @@ export function buildCompoundProps(options: {
       const w = new THREE.Group();
       w.position.set(wx, wheelRadius, 0);
       const tire = new THREE.Mesh(tireGeo, tireMat);
-      tire.castShadow = shadowsActive;
+      tire.castShadow = true;
       w.add(tire);
       const rim = new THREE.Mesh(rimGeo, chromeMat);
+      rim.castShadow = false;
+      rim.userData.__noCastShadow = true;
       w.add(rim);
       const hub = new THREE.Mesh(hubGeo, chromeMat);
+      hub.castShadow = false;
+      hub.userData.__noCastShadow = true;
       w.add(hub);
       for (let s = 0; s < 6; s++) {
         const sp = new THREE.Mesh(spokeGeo, chromeMat);
         sp.rotation.z = (s / 6) * Math.PI;
+        sp.castShadow = false;
+        sp.userData.__noCastShadow = true;
         w.add(sp);
       }
       return w;
@@ -82,7 +88,7 @@ export function buildCompoundProps(options: {
       const mesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(r, r, len, 8)), mat);
       mesh.position.copy(p1).addScaledVector(dir, 0.5);
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-      mesh.castShadow = shadowsActive;
+      mesh.castShadow = true;
       bike.add(mesh);
     };
 
@@ -112,6 +118,8 @@ export function buildCompoundProps(options: {
       const grip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.09, 8)), tireMat);
       grip.rotation.z = Math.PI * 0.45;
       grip.position.copy(gp);
+      grip.castShadow = false;
+      grip.userData.__noCastShadow = true;
       bike.add(grip);
     }
 
@@ -120,13 +128,13 @@ export function buildCompoundProps(options: {
     addTube(pSeatTop, saddlePost, 0.013, chromeMat);
     const saddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.055, 0.14)), leatherMat);
     saddle.position.copy(saddlePost).add(new THREE.Vector3(-0.02, 0.025, 0));
-    saddle.castShadow = shadowsActive;
+    saddle.castShadow = true;
     bike.add(saddle);
 
     // Heavy-duty Black Mamba rear carrier rack
     const rackTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.02, 0.16)), frameMat);
     rackTop.position.set(-0.52, 0.72, 0);
-    rackTop.castShadow = shadowsActive;
+    rackTop.castShadow = true;
     bike.add(rackTop);
     addTube(pRear, new THREE.Vector3(-0.66, 0.72, 0), 0.01, frameMat);
 
@@ -134,6 +142,8 @@ export function buildCompoundProps(options: {
     const ring = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.09, 0.016, 16)), chromeMat);
     ring.rotation.x = Math.PI / 2;
     ring.position.copy(pBB).setZ(0.03);
+    ring.castShadow = false;
+    ring.userData.__noCastShadow = true;
     bike.add(ring);
 
     return bike;
@@ -142,6 +152,10 @@ export function buildCompoundProps(options: {
   const leanPivot = new THREE.Group();
   leanPivot.add(buildBlackMambaBicycle());
   leanPivot.rotation.x = 0.14; // +Z leans subtly into +X brick wall
+  batchStaticGroupByMaterial(leanPivot, {
+    trackedGeos,
+    namePrefix: 'BlackMambaBike',
+  });
 
   const bikeWrapper = new THREE.Group();
   bikeWrapper.name = 'CompoundBicycle';
@@ -152,7 +166,7 @@ export function buildCompoundProps(options: {
   bikeWrapper.add(leanPivot);
   group.add(bikeWrapper);
 
-  // Woven Ekibbo winnowing basket & hand pump leaning cleanly beside bike
+  // Woven Ekibbo winnowing basket beside bike
   const ekibboMat = trackMat(new THREE.MeshStandardMaterial({ color: '#c49d64', roughness: 0.9 }));
   const ekibboProfile = [
     new THREE.Vector2(0.0, 0.0),
@@ -166,8 +180,8 @@ export function buildCompoundProps(options: {
   const ekX = 6.96;
   const ekZ = 0.72;
   ekibboMesh.position.set(ekX, groundHeightAt(ekX, ekZ) + 0.005, ekZ);
-  ekibboMesh.castShadow = shadowsActive;
-  ekibboMesh.receiveShadow = shadowsActive;
+  ekibboMesh.castShadow = true;
+  ekibboMesh.receiveShadow = true;
   group.add(ekibboMesh);
 
   // Household Timber-Post Laundry Clothesline along quiet north brick garden border (clear of court & banana clumps)
@@ -184,13 +198,13 @@ export function buildCompoundProps(options: {
   for (const p of [postA, postB]) {
     const pole = new THREE.Mesh(postGeo, postWoodMat);
     pole.position.set(p.x, p.y + 0.96, p.z);
-    pole.castShadow = shadowsActive;
-    pole.receiveShadow = shadowsActive;
+    pole.castShadow = true;
+    pole.receiveShadow = true;
     lineGroup.add(pole);
 
     const tee = new THREE.Mesh(crossGeo, postWoodMat);
     tee.position.set(p.x, p.y + 1.9, p.z);
-    tee.castShadow = shadowsActive;
+    tee.castShadow = true;
     lineGroup.add(tee);
   }
 
@@ -200,8 +214,19 @@ export function buildCompoundProps(options: {
     new THREE.Vector3(postB.x, postB.y + 1.88, postB.z),
   ]);
   const wireMesh = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(lineCurve, 18, 0.006, 5, false)), wireMat);
+  wireMesh.castShadow = false;
+  wireMesh.userData.__noCastShadow = true;
   lineGroup.add(wireMesh);
 
+  const sharedClothMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.88,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    })
+  );
   const garmentSpecs = [
     { t: 0.22, w: 0.58, h: 0.72, color: '#d8cfb8' }, // Cream cotton sheet/towel
     { t: 0.42, w: 0.46, h: 0.56, color: '#a84f34' }, // Warm terracotta kitenge cloth
@@ -210,33 +235,37 @@ export function buildCompoundProps(options: {
   ];
   for (const g of garmentSpecs) {
     const pt = lineCurve.getPoint(g.t);
-    const clothMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: g.color,
-        roughness: 0.88,
-        metalness: 0.0,
-        side: THREE.DoubleSide,
-      })
-    );
     const clothGeo = trackGeo(new THREE.BoxGeometry(g.w, g.h, 0.025));
-    const cloth = new THREE.Mesh(clothGeo, clothMat);
+    const cloth = new THREE.Mesh(clothGeo, sharedClothMat);
+    cloth.userData.__bakeTintHex = g.color;
     cloth.position.set(pt.x, pt.y - g.h * 0.5 + 0.02, pt.z);
     cloth.rotation.x = 0.05;
-    cloth.castShadow = shadowsActive;
-    cloth.receiveShadow = shadowsActive;
+    cloth.castShadow = true;
+    cloth.receiveShadow = true;
     lineGroup.add(cloth);
   }
+  batchStaticGroupByMaterial(lineGroup, {
+    trackedGeos,
+    namePrefix: 'Clothesline',
+  });
   group.add(lineGroup);
 
   const setShadowsEnabled = (enabled: boolean) => {
     const active = !options.isSoftwareGl && enabled;
     group.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
-        obj.castShadow = active;
-        obj.receiveShadow = active;
+        if (obj.userData.__origCastShadow === undefined) {
+          obj.userData.__origCastShadow = obj.castShadow;
+          obj.userData.__origReceiveShadow = obj.receiveShadow;
+        }
+        obj.castShadow = active && !obj.userData.__noCastShadow && Boolean(obj.userData.__origCastShadow);
+        obj.receiveShadow = active && !obj.userData.__noReceiveShadow && Boolean(obj.userData.__origReceiveShadow);
       }
     });
   };
+
+  setShadowsEnabled(options.shadowsEnabled());
+  freezeStaticMatrices(group, true);
 
   const dispose = () => {
     for (const g of trackedGeos) {
@@ -251,4 +280,3 @@ export function buildCompoundProps(options: {
 
   return { group, readyPromise: Promise.resolve(), setShadowsEnabled, dispose };
 }
-

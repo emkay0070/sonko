@@ -1,4 +1,6 @@
 import { sonkoAudio } from '../game/audio';
+import { AIM_CHARGE_START_POWER, AIM_MIN_HOLD_MS } from '../game/courtLayout';
+import { DIFFICULTY_PROFILES } from '../game/difficulty';
 import {
   advanceTraditionalTurn,
   applyBalanceAdjustment,
@@ -84,7 +86,10 @@ import {
   type TraditionalStepCandidate,
   type TraditionalTipId,
 } from '../game/traditional';
-import type { KiiyambiGrantDuration } from '../game/architecture/rulesetRegistry';
+import type {
+  AgreedChanceAllowance,
+  KiiyambiGrantDuration,
+} from '../game/architecture/rulesetRegistry';
 import {
   evaluateTopologyRegionHit,
   getRegionVisualLabelPoint,
@@ -111,6 +116,8 @@ export interface TraditionalMatchStartOptions {
   equippedStencil?: StencilId;
   primaryColor?: string;
   accentColor?: string;
+  /** Optional extra chances in ordinary class progression (default 0 = immediate turn end on OFF) */
+  ordinaryChanceAllowance?: AgreedChanceAllowance;
 }
 
 export type ClickStanceMode = 'AUTO' | 'ONE_FOOT' | 'TWO_FEET_OPEN' | 'HOUSE_REST' | 'KIIYAMBI_ONE_FOOT';
@@ -157,15 +164,24 @@ interface ActiveHopAnimation {
 }
 
 interface ActiveStoneFlight {
-  startX: number;
-  startY: number;
-  targetX: number;
-  targetY: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  bounces: number;
   elapsed: number;
-  duration: number;
+  maxDuration: number;
 }
 
 const SLOTS_ORDER: ChildStyle[] = ['kato', 'namukasa', 'auma', 'ssemakula'];
+const TOSS_GRAVITY = 2.6;
+const TOSS_FLIGHT_TIME = 0.56;
+const TOSS_START_Z = 0.08;
+const TOSS_CHARGE_SPEED = DIFFICULTY_PROFILES.NORMAL.chargeSpeed;
+const TOSS_CHARGE_REV_MULT = DIFFICULTY_PROFILES.NORMAL.chargeReverseMultiplier;
+const TOSS_CHARGE_OSC_AMP = DIFFICULTY_PROFILES.NORMAL.chargeOscillationAmp;
 
 function toChildStyle(participantId: string): ChildStyle {
   if (participantId === 'namukasa') return 'namukasa';
@@ -187,6 +203,9 @@ export class TraditionalSandboxDriver {
   private tossChargeDir: 1 | -1 = 1;
   private isChargingBackward = false;
   private backwardChargeDir: 1 | -1 = 1;
+  private chargeStartTime = 0;
+  private preChargeAimPower = 0.25;
+  private preChargeBackwardPower = 0.45;
   private touchAxis = 0;
   private heldKeys = new Set<string>();
   private balanceNudgeCooldown = 0;
@@ -324,6 +343,9 @@ export class TraditionalSandboxDriver {
       players,
       preconfiguredHouses: {},
       initialStage: 'ORDINARY',
+      config: {
+        ordinaryChanceAllowance: options.ordinaryChanceAllowance ?? 0,
+      },
     });
     this.state = this.matchState.ordinary;
     if (this.matchState.ready) {
@@ -466,7 +488,44 @@ export class TraditionalSandboxDriver {
 
   public setMatchConfig(patch: Partial<MatchBlockerConfig>) {
     this.matchState = updateMatchBlockerConfig(this.matchState, patch);
+    if (patch.ordinaryChanceAllowance !== undefined && this.matchState.stage === 'ORDINARY') {
+      this.state = this.matchState.ordinary;
+    }
     this.emitSnapshot();
+  }
+
+  public setOrdinaryChanceAllowance(allowance: AgreedChanceAllowance) {
+    if (this.sandboxMode === 'MATCH') {
+      this.setMatchConfig({ ordinaryChanceAllowance: allowance });
+      return;
+    }
+    this.state = {
+      ...this.state,
+      agreedChanceAllowance: allowance,
+      participants: this.state.participants.map((p) => ({
+        ...p,
+        chancesRemaining: allowance,
+      })),
+    };
+    this.emitSnapshot();
+  }
+
+  public isInChargeableTossPhase(): boolean {
+    if (!this.active || this.stoneFlight || this.hopAnim) return false;
+    if (
+      this.sandboxMode === 'MATCH' &&
+      this.matchState.stage === 'HOUSE_BUILDING' &&
+      Boolean(this.matchState.houseBuilding)
+    ) {
+      return true;
+    }
+    if (
+      this.sandboxMode === 'READY' ||
+      (this.sandboxMode === 'MATCH' && this.matchState.stage === 'READY')
+    ) {
+      return false;
+    }
+    return this.state.phase === 'TOSS_AIM';
   }
 
   public setBackwardAim(params: { throwAngleOffset?: number; throwPower?: number }) {
@@ -1018,28 +1077,56 @@ export class TraditionalSandboxDriver {
 
   public startTossCharge() {
     if (!this.active || this.stoneFlight) return;
-    if (this.sandboxMode === 'MATCH' && this.matchState.stage === 'HOUSE_BUILDING' && this.matchState.houseBuilding) {
+    if (
+      this.sandboxMode === 'MATCH' &&
+      this.matchState.stage === 'HOUSE_BUILDING' &&
+      this.matchState.houseBuilding
+    ) {
+      this.preChargeBackwardPower = this.matchState.houseBuilding.throwPower;
       this.isChargingBackward = true;
       this.backwardChargeDir = 1;
       this.isChargingToss = true;
+      this.chargeStartTime = performance.now();
+      this.matchState = setBackwardThrowParams(this.matchState, {
+        throwPower: AIM_CHARGE_START_POWER,
+      });
       this.emitSnapshot();
       return;
     }
-    if (this.sandboxMode === 'READY' || (this.sandboxMode === 'MATCH' && this.matchState.stage === 'READY')) {
+    if (
+      this.sandboxMode === 'READY' ||
+      (this.sandboxMode === 'MATCH' && this.matchState.stage === 'READY')
+    ) {
       if (this.readyState.phase === 'READY_PREP_AIM') {
         this.launchReadyPrepThrow();
       }
       return;
     }
     if (this.state.phase !== 'TOSS_AIM') return;
+    this.preChargeAimPower = this.state.aimPower;
     this.isChargingBackward = false;
     this.isChargingToss = true;
     this.tossChargeDir = 1;
+    this.chargeStartTime = performance.now();
+    this.state = {
+      ...this.state,
+      aimPower: AIM_CHARGE_START_POWER,
+    };
     this.emitSnapshot();
   }
 
   public cancelTossCharge() {
     if (!this.isChargingToss && !this.isChargingBackward) return;
+    if (this.isChargingBackward && this.matchState.houseBuilding) {
+      this.matchState = setBackwardThrowParams(this.matchState, {
+        throwPower: this.preChargeBackwardPower,
+      });
+    } else if (this.state.phase === 'TOSS_AIM') {
+      this.state = {
+        ...this.state,
+        aimPower: this.preChargeAimPower,
+      };
+    }
     this.isChargingToss = false;
     this.isChargingBackward = false;
     this.emitSnapshot();
@@ -1047,14 +1134,32 @@ export class TraditionalSandboxDriver {
 
   public releaseTossCharge() {
     if (!this.active) return;
+    const heldMs = performance.now() - this.chargeStartTime;
     if (this.isChargingBackward) {
       this.isChargingBackward = false;
       this.isChargingToss = false;
+      if (heldMs < AIM_MIN_HOLD_MS && this.matchState.houseBuilding) {
+        this.matchState = setBackwardThrowParams(this.matchState, {
+          throwPower: this.preChargeBackwardPower,
+        });
+        this.pushLog('info', 'Hold briefly, then release to throw backwards.');
+        this.emitSnapshot();
+        return;
+      }
       this.throwBackwardHouse();
       return;
     }
-    if (this.state.phase !== 'TOSS_AIM' || this.stoneFlight) return;
+    if (!this.isChargingToss || this.state.phase !== 'TOSS_AIM' || this.stoneFlight) return;
     this.isChargingToss = false;
+    if (heldMs < AIM_MIN_HOLD_MS) {
+      this.state = {
+        ...this.state,
+        aimPower: this.preChargeAimPower,
+        statusMessage: 'Hold Toss briefly, then release to throw Ekyana.',
+      };
+      this.emitSnapshot();
+      return;
+    }
     this.launchStoneThrow();
   }
 
@@ -1068,24 +1173,33 @@ export class TraditionalSandboxDriver {
         this.state.aimPower,
         this.state.windX
       );
+    const startX = this.state.playerX;
+    const startY = this.state.playerY;
     this.stoneFlight = {
-      startX: this.state.playerX,
-      startY: this.state.playerY,
-      targetX: landing.x,
-      targetY: landing.y,
+      x: startX,
+      y: startY,
+      z: TOSS_START_Z,
+      vx: (landing.x - startX) / (TOSS_FLIGHT_TIME * 1.025),
+      vy: (landing.y - startY) / (TOSS_FLIGHT_TIME * 1.025),
+      vz: (0.5 * TOSS_GRAVITY * TOSS_FLIGHT_TIME * TOSS_FLIGHT_TIME - TOSS_START_Z) / TOSS_FLIGHT_TIME,
+      bounces: 0,
       elapsed: 0,
-      duration: 0.42,
+      maxDuration: 3.0,
     };
+    this.isChargingToss = false;
     this.state = {
       ...this.state,
       phase: 'STONE_FLIGHT',
       stone: {
         ...this.state.stone,
         location: 'IN_FLIGHT',
+        x: startX,
+        y: startY,
+        zLift: TOSS_START_Z,
       },
       statusMessage: 'Throwing Ekyana...',
     };
-    this.throwFollowTimer = 0.52;
+    this.throwFollowTimer = 0.36;
     sonkoAudio.playToss();
     this.emitSnapshot();
   }
@@ -1247,9 +1361,13 @@ export class TraditionalSandboxDriver {
       const top = this.matchState.topology.boundsNorm?.top ?? 0.09;
       const bottom = this.matchState.topology.boundsNorm?.bottom ?? 0.88;
       const spanY = Math.max(0.4, bottom - top);
-      const power = (ny - top) / spanY;
       const angleOffset = (nx - 0.5) / 0.36;
-      this.setBackwardAim({ throwPower: power, throwAngleOffset: angleOffset });
+      if (this.isChargingBackward) {
+        this.setBackwardAim({ throwAngleOffset: angleOffset });
+      } else {
+        const power = (ny - top) / spanY;
+        this.setBackwardAim({ throwPower: power, throwAngleOffset: angleOffset });
+      }
       return;
     }
     if (this.state.phase !== 'TOSS_AIM') return;
@@ -1257,12 +1375,19 @@ export class TraditionalSandboxDriver {
     const bottom = this.state.topology.boundsNorm?.bottom ?? 0.88;
     const spanY = Math.max(0.4, bottom - top);
     const startX = 0.5;
-    const nextPower = (bottom - ny) / (spanY * 0.99) + 0.04;
     const nextAngle = (nx - startX) / 0.36;
-    this.state = setTraditionalAimParams(this.state, {
-      aimPower: nextPower,
-      aimAngleOffset: nextAngle,
-    });
+    if (this.isChargingToss) {
+      // Keep live left/right Traditional aiming while power charge oscillates (Digital 5/10 feel)
+      this.state = setTraditionalAimParams(this.state, {
+        aimAngleOffset: nextAngle,
+      });
+    } else {
+      const nextPower = (bottom - ny) / (spanY * 0.99) + 0.04;
+      this.state = setTraditionalAimParams(this.state, {
+        aimPower: nextPower,
+        aimAngleOffset: nextAngle,
+      });
+    }
     this.emitContinuousThrottled();
   }
 
@@ -1322,30 +1447,80 @@ export class TraditionalSandboxDriver {
     let resolvedStance: HopStance;
     if (this.clickStanceMode !== 'AUTO') {
       resolvedStance = this.clickStanceMode;
-    } else if (hit.insideRegion && hit.region) {
-      const regId = hit.region.id;
-      const house = this.state.houses[regId];
-      const tier = this.state.topology.outboundTiers.find(
-        (t) => t.tierIndex === hit.region!.tierIndex
-      );
-      if (house && house.ownerId === active.participantId) {
-        resolvedStance = 'HOUSE_REST';
-      } else if (tier?.isOpenSection) {
-        // Default smart posture on open tier if both halves clear unless user explicitly overrides clickStanceMode.
-        // Uses isRegionBlockedForPlayer so the stone's class stays blocked throughout the entire traversal (Rule 4).
-        const openCount = tier.regionIds.filter(
-          (id) => !isRegionBlockedForPlayer(this.state, id, active.participantId)
-        ).length;
+    } else {
+      // Check if clicking on/near the P4/P5 central X diagonal or S1/S2 divider actually straddles an OPEN tier cleanly
+      const onOpenDivider =
+        hit.isOnLine &&
+        (hit.nearestSegmentId === 'diag_tl_br' ||
+          hit.nearestSegmentId === 'diag_tr_bl' ||
+          hit.nearestSegmentId === 'div_s1_s2');
+      let straddleTierOpenCount: number | null = null;
+      if (hit.isOnLine || !hit.insideRegion || onOpenDivider) {
+        const leftHit = evaluateTopologyRegionHit(this.state.topology, {
+          x: point.x - 0.135,
+          y: point.y,
+        });
+        const rightHit = evaluateTopologyRegionHit(this.state.topology, {
+          x: point.x + 0.135,
+          y: point.y,
+        });
+        if (
+          leftHit.insideRegion &&
+          !leftHit.isOnLine &&
+          rightHit.insideRegion &&
+          !rightHit.isOnLine &&
+          leftHit.region &&
+          rightHit.region &&
+          leftHit.region.id !== rightHit.region.id &&
+          leftHit.region.tierIndex === rightHit.region.tierIndex
+        ) {
+          const straddleTier = this.state.topology.outboundTiers.find(
+            (t) => t.tierIndex === leftHit.region!.tierIndex
+          );
+          if (straddleTier?.isOpenSection) {
+            straddleTierOpenCount = straddleTier.regionIds.filter(
+              (id) => !isRegionBlockedForPlayer(this.state, id, active.participantId)
+            ).length;
+          }
+        }
+      }
+
+      if (straddleTierOpenCount !== null) {
         resolvedStance =
-          openCount === 2
+          straddleTierOpenCount === 2
             ? 'TWO_FEET_OPEN'
             : this.state.blockerConfig.restrictedOpenPosture === 'TWO_FEET_PENDING_OWNER'
               ? 'TWO_FEET_OPEN'
               : 'ONE_FOOT';
+      } else if (hit.insideRegion && hit.region) {
+        const regId = hit.region.id;
+        const house = this.state.houses[regId];
+        const tier = this.state.topology.outboundTiers.find(
+          (t) => t.tierIndex === hit.region!.tierIndex
+        );
+        if (house && house.ownerId === active.participantId) {
+          resolvedStance = 'HOUSE_REST';
+        } else if (tier?.isOpenSection) {
+          // Default smart posture on open tier if both halves clear unless user explicitly overrides clickStanceMode.
+          // Uses isRegionBlockedForPlayer so the stone's class stays blocked throughout the entire traversal (Rule 4).
+          const openCount = tier.regionIds.filter(
+            (id) => !isRegionBlockedForPlayer(this.state, id, active.participantId)
+          ).length;
+          resolvedStance =
+            openCount === 2
+              ? 'TWO_FEET_OPEN'
+              : this.state.blockerConfig.restrictedOpenPosture === 'TWO_FEET_PENDING_OWNER'
+                ? 'TWO_FEET_OPEN'
+                : 'ONE_FOOT';
+        } else {
+          resolvedStance = 'ONE_FOOT';
+        }
       } else {
-        resolvedStance = 'ONE_FOOT';
+        resolvedStance = 'TURN_EXIT';
       }
-    } else {
+    }
+
+    if (this.clickStanceMode === 'AUTO' && !hit.insideRegion && resolvedStance === 'TURN_EXIT') {
       // Check exterior Kiiyambi vs Start/Far Exit
       const inKiiyambi = this.state.activeKiiyambiZones.some(
         (z) =>
@@ -1585,23 +1760,33 @@ export class TraditionalSandboxDriver {
     }
 
     if (this.isChargingToss && this.isChargingBackward && this.matchState.houseBuilding) {
-      let nextP = this.matchState.houseBuilding.throwPower + this.backwardChargeDir * dt * 0.9;
-      if (nextP >= 0.96) {
-        nextP = 0.96;
+      const waveFactor = 1 + Math.sin(_elapsed * 9.5) * TOSS_CHARGE_OSC_AMP;
+      const chargeVel =
+        TOSS_CHARGE_SPEED *
+        (this.backwardChargeDir < 0 ? TOSS_CHARGE_REV_MULT : 1) *
+        Math.max(0.45, waveFactor);
+      let nextP = this.matchState.houseBuilding.throwPower + this.backwardChargeDir * chargeVel * dt;
+      if (nextP >= 1) {
+        nextP = 1;
         this.backwardChargeDir = -1;
-      } else if (nextP <= 0.14) {
-        nextP = 0.14;
+      } else if (nextP <= AIM_CHARGE_START_POWER) {
+        nextP = AIM_CHARGE_START_POWER;
         this.backwardChargeDir = 1;
       }
       this.matchState = setBackwardThrowParams(this.matchState, { throwPower: nextP });
       continuousDirty = true;
     } else if (this.isChargingToss && this.state.phase === 'TOSS_AIM') {
-      let nextP = this.state.aimPower + this.tossChargeDir * dt * 0.92;
-      if (nextP >= 0.98) {
-        nextP = 0.98;
+      const waveFactor = 1 + Math.sin(_elapsed * 9.5) * TOSS_CHARGE_OSC_AMP;
+      const chargeVel =
+        TOSS_CHARGE_SPEED *
+        (this.tossChargeDir < 0 ? TOSS_CHARGE_REV_MULT : 1) *
+        Math.max(0.45, waveFactor);
+      let nextP = this.state.aimPower + this.tossChargeDir * chargeVel * dt;
+      if (nextP >= 1) {
+        nextP = 1;
         this.tossChargeDir = -1;
-      } else if (nextP <= 0.08) {
-        nextP = 0.08;
+      } else if (nextP <= AIM_CHARGE_START_POWER) {
+        nextP = AIM_CHARGE_START_POWER;
         this.tossChargeDir = 1;
       }
       this.state = {
@@ -1612,27 +1797,65 @@ export class TraditionalSandboxDriver {
     }
 
     if (this.stoneFlight) {
-      this.stoneFlight.elapsed += dt;
-      const u = Math.min(1, this.stoneFlight.elapsed / this.stoneFlight.duration);
-      const easeU = 1 - Math.pow(1 - u, 2);
-      const x = this.stoneFlight.startX + (this.stoneFlight.targetX - this.stoneFlight.startX) * easeU;
-      const y = this.stoneFlight.startY + (this.stoneFlight.targetY - this.stoneFlight.startY) * easeU;
-      const zLift = Math.sin(u * Math.PI) * 0.56;
+      const f = this.stoneFlight;
+      let remDt = Math.min(dt, 0.5);
+      let rot = this.state.stone.rot;
+      let settleNow = false;
+
+      while (remDt > 1e-6 && !settleNow) {
+        const stepDt = Math.min(remDt, 0.02);
+        remDt -= stepDt;
+        f.elapsed += stepDt;
+        f.x += f.vx * stepDt;
+        f.y += f.vy * stepDt;
+        f.z += f.vz * stepDt;
+        f.vz -= TOSS_GRAVITY * stepDt;
+        rot += stepDt * 7.5;
+        if (f.elapsed >= f.maxDuration) {
+          settleNow = true;
+        }
+
+        if (f.z <= 0) {
+          f.z = 0;
+          f.bounces += 1;
+          if (f.bounces === 1) {
+            if (this.venueId === 'entebbe_sand') {
+              sonkoAudio.playStoneBounce(0.65);
+              this.onDustBurst?.(f.x, f.y, 12, '#FDE68A');
+              f.vz = 0.14;
+              f.vx *= 0.06;
+              f.vy *= 0.06;
+            } else {
+              sonkoAudio.playStoneBounce(1);
+              this.onDustBurst?.(f.x, f.y, 12, '#D68C6B');
+              f.vz = 0.22;
+              f.vx *= 0.09;
+              f.vy *= 0.09;
+            }
+          } else {
+            f.vx = 0;
+            f.vy = 0;
+            f.vz = 0;
+            rot = this.state.stone.rot;
+            settleNow = true;
+          }
+        }
+      }
 
       this.state = {
         ...this.state,
         stone: {
           ...this.state.stone,
           location: 'IN_FLIGHT',
-          x,
-          y,
-          zLift,
-          rot: this.state.stone.rot + dt * 9.5,
+          x: f.x,
+          y: f.y,
+          zLift: f.z,
+          rot,
         },
       };
 
-      if (u >= 1) {
-        const landedPt = { x: this.stoneFlight.targetX, y: this.stoneFlight.targetY };
+      if (settleNow) {
+        const landedPt = { x: f.x, y: f.y };
         this.stoneFlight = null;
         const outcome = resolveTraditionalStoneThrow(this.state, landedPt);
         this.state = outcome.state;
@@ -1643,9 +1866,8 @@ export class TraditionalSandboxDriver {
         const slot = toChildStyle(active.participantId);
 
         if (outcome.legal) {
-          sonkoAudio.playStoneBounce(0.95);
           sonkoAudio.playTossSuccess(false);
-          this.onDustBurst?.(landedPt.x, landedPt.y, 12, '#EAD4B2');
+          this.onDustBurst?.(landedPt.x, landedPt.y, 8, '#EAD4B2');
           this.pushLog('success', outcome.message);
         } else if (outcome.offEvent) {
           this.foulFlashTimer = 1.45;
@@ -2115,7 +2337,7 @@ export class TraditionalSandboxDriver {
       stoneWorldX: stoneW.x,
       stoneWorldY: this.state.stone.zLift * 2.15,
       stoneWorldZ: stoneW.z,
-      stoneBounces: 0,
+      stoneBounces: this.stoneFlight?.bounces ?? 0,
       targetSquareWorldX: targetW.x,
       targetSquareWorldZ: targetW.z,
       predictedWorldX: predW.x,

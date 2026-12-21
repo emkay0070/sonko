@@ -70,6 +70,7 @@ import { TourModal } from './TourModal';
 import { UpdateNotification } from './UpdateNotification';
 import { PlayerHudAvatar, UI_BORDER, UI_CONTROL, UI_SURFACE } from './ui';
 import { TraditionalOrdinarySandboxOverlay } from './TraditionalOrdinarySandboxOverlay';
+import type { AgreedChanceAllowance } from '../game/architecture/rulesetRegistry';
 import type { TraditionalSandboxSnapshot } from '../scene3d/traditionalSandboxDriver';
 import {
   CharacterViewportPose,
@@ -315,6 +316,7 @@ export function SonkoGameExperience() {
   const [selectedRulesetId, setSelectedRulesetId] = useState<PlayableRulesetId>(
     initialMatchPrefs.rulesetId
   );
+  const [selectedOrdinaryChances, setSelectedOrdinaryChances] = useState<AgreedChanceAllowance>(0);
   const [selectedMode, setSelectedMode] = useState<PlayMode>(initialMatchPrefs.mode);
   const [selectedPlayExpId, setSelectedPlayExpId] = useState<PlayExperienceId>(() =>
     getExperienceIdForMode(initialMatchPrefs.mode)
@@ -1104,6 +1106,7 @@ export function SonkoGameExperience() {
         equippedStencil: progression.equippedStencil,
         primaryColor: progression.avatar.primaryColor,
         accentColor: progression.avatar.accentColor,
+        ordinaryChanceAllowance: selectedOrdinaryChances,
       });
       setTraditionalSandboxSnapshot(driver.getSnapshot());
     },
@@ -1113,6 +1116,7 @@ export function SonkoGameExperience() {
       progression.avatar.primaryColor,
       progression.equippedStencil,
       progression.equippedStone,
+      selectedOrdinaryChances,
     ]
   );
 
@@ -3142,6 +3146,8 @@ export function SonkoGameExperience() {
         <QuickMatchModal
           selectedRulesetId={selectedRulesetId}
           onSelectRulesetId={handleSelectRulesetId}
+          selectedOrdinaryChances={selectedOrdinaryChances}
+          onSelectOrdinaryChances={setSelectedOrdinaryChances}
           selectedMode={selectedMode}
           onSelectMode={setSelectedMode}
           selectedDifficulty={selectedDifficulty}

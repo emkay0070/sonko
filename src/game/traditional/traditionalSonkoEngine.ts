@@ -287,7 +287,7 @@ export function createTraditionalOrdinaryMatch(
     ...DEFAULT_TRADITIONAL_BLOCKER_CONFIG,
     ...(setup.blockerConfig ?? {}),
   };
-  const agreedChanceAllowance = setup.agreedChanceAllowance ?? 3;
+  const agreedChanceAllowance = setup.agreedChanceAllowance ?? 0;
 
   const houses: Record<string, TraditionalHouseMarkingSpec> = {
     ...(setup.preconfiguredHouses ?? {}),

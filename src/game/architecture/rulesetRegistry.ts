@@ -46,7 +46,9 @@ export type KiiyambiGrantDuration = 'traversal' | 'turn';
 export interface TraditionalMatchOptions {
   /** Section 5.5: Original (jump & land on Ekyana) is confirmed default; Alternative is siblings variant */
   readyCompletionVariant: ReadyCompletionVariant;
-  /** Section 3 & 9: Agreed before match, max 3 */
+  /** Ordinary class progression extra chances on OFF (default 0 = immediate turn end, optional 1–3) */
+  ordinaryChanceAllowance: AgreedChanceAllowance;
+  /** Section 3 & 9: READY & House-Building agreed chance allowance, max 3 */
   agreedChanceAllowance: AgreedChanceAllowance;
   /** Section 8: One complete outward+return traversal or entire turn */
   kiiyambiDuration: KiiyambiGrantDuration;
@@ -62,6 +64,7 @@ export interface TraditionalMatchOptions {
 
 export const DEFAULT_TRADITIONAL_MATCH_OPTIONS: TraditionalMatchOptions = {
   readyCompletionVariant: 'original',
+  ordinaryChanceAllowance: 0,
   agreedChanceAllowance: 3,
   kiiyambiDuration: 'traversal',
   chanceAccountingMode: 'UNRESOLVED_ATTEMPTS_VS_RETRIES',

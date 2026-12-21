@@ -286,4 +286,62 @@ Ranked by measured impact from the real runtime baseline:
 - Real desktop GPU and physical Android WebView FPS, frame pacing, and shadow-enabled (`medium`/`high`) measurements remain pending external device capture (`?perf=1`).
 - `PF-01B` raw benchmark JSON files (`docs/technical/benchmarks/pf01b/*.json`) are preserved unmodified.
 
+---
+
+## 12. PF-02A — Environment Rendering Optimization Results *(Headless Scene-Graph Audit)*
+
+> **Status:** **Implemented (`PF-02A`).** Character runtime (`PF-02B`), code splitting (`PF-02C`), production packaging (`PF-02D`), and hardware GPU acceptance (`PF-02E`) remain untouched.
+> **Measurement Scope:** Headless Node.js (`tsx`) scene-graph audit with stubbed 2D `<canvas>`/`Image` APIs (`shadowsEnabled: false` startup matching `PF-01B`, **no** camera frustum culling applied). Headless Chromium / Playwright binaries are unavailable in this container, so **no WebGL/GPU FPS, `1% low`, `p95`, or live frustum-culled `renderer.info.render.calls` values are claimed here**.
+
+### 12.1 Key Architectural Changes
+- **Far-world vegetation LOD (`proceduralBiomeCover.ts`, `distantWorld.ts`, `pineForestEnvironment.ts`, `worldEnvironments.ts`):**
+  - Added 3-tier `LOD0` / `LOD1` / `LOD2` prototypes for pines and East African oaks (`lod1` ~420–540 tris, `lod2` ~105–125 tris), marking shared cache resources with `markAsSharedResource`.
+  - Split `FAR_WORLD_BIOME` mature pines & broadleaf at `52 m` (`lod1` inside with `66 m` / `76 m` hysteresis to `lod2`; `lod2` beyond `52 m` and for saplings).
+  - Updated `distantWorld.ts` mid-perimeter oaks to `lod1`/`lod2` hysteresis (`66 m` / `76 m`) and horizon rings (`r = 54..150 m`) to `lod2`.
+  - Wired `pineForest.update(camera.position)` and `distantWorld.update(camera.position)` in `ugandanCompoundScene.ts` `tick()`.
+  - Adaptive `quadrant` / `hemisphere` / `all` flora chunking in `ugandanFlora.ts` and density-compacted grass sectoring in `proceduralBiomeCover.ts`.
+- **Shared static batching & transform freezing (`src/scene3d/staticBatching.ts`):**
+  - Added `batchStaticGroupByMaterial(group, options?)` (buckets by `(material.uuid, castShadow, receiveShadow)`, preserves `__noCastShadow` / `__noReceiveShadow` / `__orig*`, skips `InstancedMesh`, `SkinnedMesh`, multi-material arrays, and `__skipStaticBatch` subtrees, enforces vertex-color compatibility per `material.uuid` via `matNeedsVertexColors`, and tracks merged geometries for clean disposal).
+  - Added `freezeStaticMatrices(root, skipSelf)` to freeze static `matrixAutoUpdate = false` while leaving dynamic rigs (`__dynamicMatrix`) active.
+  - Applied across Kampala (`compoundArchitecture.ts` incl. 34-picket `InstancedMesh`, `compoundProps.ts`, `murramRoads.ts`, `terrain.ts`, `vegetation.ts`, `distantWorld.ts` neighbor homesteads, `worldEnvironments.ts` Kampala coop) and all 4 non-Kampala courtyards (`entebbeLakesideScene.ts`, `primarySchoolyardScene.ts`, `tradingCentreScene.ts`, `ndereFestivalScene.ts`).
+  - Consolidated shared materials with per-vertex tint baking (`__bakeTintHex`) and canonicalized structural `castShadow`/`receiveShadow` flags before batching so shadows-OFF startup preserves proper caster/receiver splits.
+
+### 12.2 Measured Headless Scene-Graph Audit *(360° Unculled, Shadows OFF Startup)*
+
+#### Kampala Compound (`kampala_compound`) Subsystems
+| Subsystem | Calls | Instanced Meshes (Instances) | Triangles | ON Cast / Recv | NaN Bounds | Frozen / Dynamic Nodes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `terrain` | `3` | `1` (`280`) | `56,384` | — (recv `2`) | `0` | `3` / `0` |
+| `murramRoads` | `1` | `0` (`0`) | `9,304` | — (recv `1`) | `0` | `1` / `0` |
+| `compoundArch` | `60` | `1` (`34`) | `9,088` | `27` / `26` | `0` | `69` / `0` |
+| `compoundProps` | `11` | `0` (`0`) | `3,404` | `8` / `3` | `0` | `15` / `0` |
+| `courtyardVeg` | `104` | `103` (`8,851`) | `202,962` | — | `0` | `110` / `0` |
+| `distantWorld` | `53` | `26` (`282`) | `31,462` | — | `0` | `74` / `0` |
+| `pineForest` | `80` | `74` (`1,551`) | `203,412` | — | `0` | `106` / `0` |
+| `worldEnv(kampala)` | `24` | `0` (`0`) | `1,104` | `22` / `22` | `0` | `25` / `4` |
+| **Total (360° Unculled Environment)** | **`336`** | **`205` (`10,998`)** | **`517,120`** | — | **`0`** | **`403` / `4`** |
+
+*(Comparison vs `PF-01B` baseline: baseline top 15 visible far-world tree/sapling batches alone totaled **`1,053,216` tris**, and total rendered environment + court + sky was `~2.52M` tris after excluding `830,976` character tris. Under `PF-02A`, **far-world trees/saplings/broadleaf + distant oaks** measure **`52,110` tris** across all 360° at `(0,0,0)` — a **`95.1%` reduction** vs the PF-01B top-15 tree sum and well under the `<= 250,000` target.)*
+
+#### Far-World LOD & Hysteresis Sweep (`pineForest` + `distantWorld`)
+| Camera Position | `pineForest` Calls / Tris (Trees) | `distantWorld` Calls / Tris (Trees) | Combined Tree Tris | Duplicate Visible LOD Pairs |
+| --- | ---: | ---: | ---: | ---: |
+| `(0, 0, 0)` | `80` / `203,412` (`42,456`) | `53` / `31,462` (`9,654`) | **`52,110`** | **`0`** |
+| `(0, 0, 68)` | `80` / `194,950` (`33,994`) | `53` / `30,030` (`8,222`) | **`42,216`** | **`0`** |
+| `(0, 0, 80)` | `80` / `193,116` (`32,160`) | `53` / `30,030` (`8,222`) | **`40,382`** | **`0`** |
+| `(0, 0, 60)` *(hysteresis hold)* | `80` / `193,116` (`32,160`) | `53` / `30,030` (`8,222`) | **`40,382`** | **`0`** |
+| `(0, 0, 0)` *(return)* | `80` / `203,412` (`42,456`) | `53` / `31,462` (`9,654`) | **`52,110`** | **`0`** |
+
+#### All Other Courtyards *(360° Unculled, Shadows OFF Startup → ON → OFF → ON)*
+| Courtyard | Calls | Instanced (Instances) | Triangles | OFF Cast / ON Cast / ON Recv | Shadow Drift (`offDiff`/`onDiff`) | NaN Bounds | Frozen / Dynamic | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `entebbeLakeside` | `71` | `49` (`3,994`) | `115,916` | `0` / `9` / `24` | `0` / `0` | `0` | `77` / `2` | `EntebbeHorizonClouds` & `EntebbeSeseFishingBoat` kept `matrixAutoUpdate=true` |
+| `primarySchoolyard` | `115` | `58` (`3,998`) | `106,568` | `0` / `19` / `46` | `0` / `0` | `0` | `124` / `1` | Multi-material `nbBody` (`6` mats) & `tirePivot` preserved |
+| `tradingCentre` | `128` | `48` (`3,065`) | `79,142` | `0` / `28` / `32` | `0` / `0` | `0` | `147` / `3` | `3` animated hens kept `matrixAutoUpdate=true` |
+| `ndereFestival` | `74` | `38` (`1,885`) | `57,280` | `0` / `10` / `21` | `0` / `0` | `0` | `81` / `5` | `flameConeA/B`, `sparkPoints`, `2` lights kept `matrixAutoUpdate=true` |
+
+- **Shadow Roundtrip Integrity:** `offDiff=0` and `onDiff=0` across `compoundArch`, `compoundProps`, `worldEnv(kampala)`, `entebbeLakeside`, `primarySchoolyard`, `tradingCentre`, and `ndereFestival`.
+- **Disposal Verification:** All rigs disposed without error; Kampala `compoundArch` released `32` extra merged/instanced geometries, `1` extra material, and `17` extra textures cleanly.
+- **Unverified (Pending Real Browser/GPU Capture):** In-frustum WebGL `renderer.info.render.calls` (with active camera frustum culling + court/characters), real desktop/Android FPS, `1% low`, `p95`, shadow-map GPU cost, visual screenshot comparisons, and live SPA `/play -> / -> /play` disposal remain unmeasured in this headless container.
+
 

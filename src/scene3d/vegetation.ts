@@ -8,6 +8,7 @@ import {
 } from './murramRoads';
 import { CompoundTextureLibrary } from './pbrTextures';
 import { buildGrassCoverField } from './proceduralBiomeCover';
+import { freezeStaticMatrices } from './staticBatching';
 import { groundHeightAt, groundNormalAt } from './terrain';
 import { applyNaturalWindShader, SHARED_TREE_WIND_UNIFORMS } from './treeWind';
 import {
@@ -893,6 +894,7 @@ export function buildUgandanVegetation(
     ],
   });
   group.add(compoundEdgeGrass.group);
+  freezeStaticMatrices(group, true);
 
   return {
     group,

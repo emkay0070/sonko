@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GROUND_FBM_GLSL, terrainFbm2D } from './environmentFoundation';
 import { CompoundTextureLibrary } from './pbrTextures';
+import { batchStaticGroupByMaterial, freezeStaticMatrices } from './staticBatching';
 
 export interface MurramRoadPathSpec {
   id: string;
@@ -568,6 +569,14 @@ export function buildMurramRoadSystem(
     mesh.castShadow = false;
     group.add(mesh);
   }
+
+  const mergedGeoSet = new Set<THREE.BufferGeometry>();
+  batchStaticGroupByMaterial(group, {
+    trackedGeos: mergedGeoSet,
+    namePrefix: 'MurramRoads',
+  });
+  for (const mg of mergedGeoSet) geos.push(mg);
+  freezeStaticMatrices(group, true);
 
   // Note: Neighboring homestead clean murram yards are now blended organically directly inside
   // the terrain & perimeter skirt splatting shaders (zero separate red circle overlays).
