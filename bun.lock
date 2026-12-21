@@ -27,6 +27,8 @@
         "@types/node": "^22.14.0",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
+        "ara3d": "0.31.0",
+        "ara3d-data": "1.4.0",
         "autoprefixer": "^10.4.21",
         "esbuild": "^0.25.0",
         "meshoptimizer": "^1.3.0",
@@ -581,6 +583,10 @@
     "acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
 
     "ajv": ["ajv@8.20.0", "", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
+
+    "ara3d": ["ara3d@0.31.0", "", { "peerDependencies": { "three": ">=0.160.0" }, "optionalPeers": ["three"], "bin": { "ara3d": "dist/cli.js" } }, "sha512-F4MqvrEbbD2swnppMv/eY8YXkQEj7lEy71AbP/nXadRP6I0kPUR+hOD/mzpH6uaXeKC7ZTJTnHbz3r6GqqktcQ=="],
+
+    "ara3d-data": ["ara3d-data@1.4.0", "", {}, "sha512-qgfC8Y6zxFBqHnEQpLPBw77ork592V7IMYHe+UEmNWWqC7qPsPvtYW8VvFeMNxkH7yOGXRmckuMUQL0u1udtGQ=="],
 
     "array-buffer-byte-length": ["array-buffer-byte-length@1.0.2", "", { "dependencies": { "call-bound": "^1.0.3", "is-array-buffer": "^3.0.5" } }, "sha512-LHE+8BuR7RYGDKvnrmcuSq3tDcKv9OFEXQt/HpbZhY7V6h0zlUXutnAD82GiFx9rdieCMjkvtcsPqBwgUl1Iiw=="],
 

@@ -344,4 +344,58 @@ Ranked by measured impact from the real runtime baseline:
 - **Disposal Verification:** All rigs disposed without error; Kampala `compoundArch` released `32` extra merged/instanced geometries, `1` extra material, and `17` extra textures cleanly.
 - **Unverified (Pending Real Browser/GPU Capture):** In-frustum WebGL `renderer.info.render.calls` (with active camera frustum culling + court/characters), real desktop/Android FPS, `1% low`, `p95`, shadow-map GPU cost, visual screenshot comparisons, and live SPA `/play -> / -> /play` disposal remain unmeasured in this headless container.
 
+---
+
+## 13. SCE-01 — Hybrid Character Foundation & Namukasa Prototype *(PF-02B Integration)*
+
+> **Status:** **Implemented (`SCE-01`, Namukasa prototype ONLY).** Opt-in via `/studio?compare=namukasa` and `/play?hybrid=namukasa`. Default `/play` keeps all 4 legacy procedural characters unchanged until visual review.
+> **Measurement Scope:** Headless Node.js (`tsx` + `@gltf-transform/core` + `meshoptimizer`) asset/pipeline audit. **Browser GPU FPS, real WebGL decode/upload time, live shadow cost, and visual screenshot comparisons remain unmeasured in this container.**
+
+### 13.1 Legacy Procedural Namukasa vs. Hybrid Ara 3D Gen Namukasa
+
+| Metric | Legacy Procedural Namukasa (`PF-01B` Baseline) | Hybrid `gameplay` GLB (`low`, 512px WebP, Meshopt) | Hybrid `studio` GLB (`medium`, 1024px WebP, Meshopt) | Delta (`gameplay` vs Legacy) |
+| --- | ---: | ---: | ---: | ---: |
+| **Total Triangles** | `106,880` (`91,744` body + `15,136` hair) | **`26,934`** *(budget: 25k–50k)* | **`47,822`** *(budget: <=65k)* | **`-74.8%`** |
+| **Hair Triangles** | `15,136` | **`5,518`** *(budget: <=8k)* | **`5,518`** *(budget: <=15k)* | **`-63.5%`** |
+| **glTF Meshes / Primitives** | `115` meshes | **`1`** mesh (`14` primitives) | **`1`** mesh (`15` primitives) | **`-99.1%` meshes** |
+| **Bones (Skeleton)** | `19` | `29` Mixamo bones (`19` mapped) | `29` Mixamo bones (`19` mapped) | Compatible |
+| **Morph Targets** | Built-in procedural | `34` ARKit + viseme blendshapes | `34` ARKit + viseme blendshapes | Exact match |
+| **Materials / Textures** | `19` mats | `14` mats / `16` WebP (`512×512`) | `15` mats / `16` WebP (`512–1024px`) | Optimized |
+| **Embedded Animations** | `0` (procedural clips) | `0` (reuses `characterAnimations.ts`) | `0` (reuses `characterAnimations.ts`) | Zero CMU mocap |
+| **Source → Optimized GLB** | Runtime procedural JS | `5,958 KB` → **`1,118 KB`** (`18.8%`) | `7,035 KB` → **`1,633 KB`** (`23.2%`) | **`-81.2%` / `-76.8%`** |
+| **Offline Build Time (Node)** | `16,840.8 ms` *(runtime browser CPU!)* | `4,680 ms` gen + `3,514 ms` opt *(build-time only)* | `5,080 ms` gen + `5,801 ms` opt *(build-time only)* | Zero runtime generation |
+
+### 13.2 Key Primitive Breakdown (`namukasa_gameplay.glb` / `namukasa_studio.glb`)
+- `Skin`: `2,560` / `22,134` tris
+- `Ankara gown` + `Flutter sleeves`: `7,172` / `7,172` tris
+- `Hair` (`braid01`): `5,518` / `5,518` tris
+- `Teeth`: `7,120` / `7,120` tris *(optimization candidate for future pass — 26% of gameplay tris)*
+- `Sandal soles` + `Sandal straps`: `1,816` / `1,816` tris
+- `Skin details`, `Eyes`, `Eyebrows`, `Eyelashes`, `Tongue`, `Briefs` (+ `Mouth` in studio): remainder
+
+### 13.3 Dependency & Asset Hygiene
+- `ara3d@0.31.0` (`11.1 MB`, MIT) and `ara3d-data@1.4.0` (`102.3 MB`, CC0 1.0) remain strictly in `devDependencies` (never bundled).
+- `assets-src/characters/namukasa/` stays outside `public/`.
+- Excluded from runtime: `lamejs.js` (LGPL-3.0), ONNX Runtime Web, Supertonic 3 (OpenRAIL-M), CMU mocap animations.
+- See [`CHARACTER_ASSET_PROVENANCE.md`](./CHARACTER_ASSET_PROVENANCE.md) and [`../SONKO_HYBRID_CHARACTER_ENGINE_ARCHITECTURE.md`](../SONKO_HYBRID_CHARACTER_ENGINE_ARCHITECTURE.md).
+
+---
+
+## 14. SCE-02 — Cinematic Character Art Direction & Asset Optimization *(Namukasa ONLY)*
+
+> **Status:** **Implemented (`SCE-02`, Namukasa ONLY).** Opt-in via `/studio?compare=namukasa` and `/play?hybrid=namukasa`. All prior `PF-01`, `PF-02A`, and `SCE-01` records above are preserved unchanged.
+> **Primitive vs. Morph Reconciliation:** SCE-01 narrative text occasionally conflated `34` with primitives; actual glTF geometry carries **`14` primitives** (`gameplay`) / **`15` primitives** (`studio`) on Outfit A, and **`34` morph targets** (ARKit expressions + visemes) per primitive.
+
+### 14.1 Refined Outfit & Teeth Simplification Summary
+
+| Outfit (`Namukasa`) | Gameplay Size / Tris (`512px` WebP) | Studio Size / Tris (`1024px` WebP) | Teeth Simplification | Prims (G/S) | Morphs / Bones |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Modern Kitenge** (`peplum_top` + `pencil_skirt_midi` + `sandals`) | `1,113 KB` / **`17,058`** *(+ hair ~1.5–3.5k)* | `1,606 KB` / **`37,117`** | `7,120 → 1,210` (`-83.0%`) | `14 / 15` | `34 / 29` |
+| **Contemporary Casual** (`oversized_tee` + `baggy_jeans` + `sneakers`) | `1,046 KB` / **`28,833`** *(+ hair)* | `1,571 KB` / **`44,113`** | `7,120 → 1,209` (`-83.0%`) | `18 / 19` | `34 / 29` |
+| **Courtyard Active** (`football_shirt #7` + `resort_shorts` + `sneakers`) | `980 KB` / **`25,298`** *(+ hair)* | `1,406 KB` / **`42,241`** | `7,120 → 1,210` (`-83.0%`) | `20 / 21` | `34 / 29` |
+
+- **Teeth optimization:** Reduced **`5,910–5,911` triangles per outfit** (`err <= 0.00091`) via `MeshoptSimplifier.simplify` index replacement while keeping **all 34 morph targets** index-aligned.
+- **Skin calibration:** Exported `skinBaseColorFactor = [1, 1, 1, 1]` across all 6 GLBs (eliminating SCE-01 double-darkening); runtime matte-satin `roughness >= 0.94 * roughnessMap`, `metalness: 0`.
+- **Reusable hair system:** 4 selectable scalp-conforming African styles (`cornrows`, `afro_puffs`, `braided_ponytail`, `short_afro`) attached to `Head` bone with functional `LOD0`/`LOD1` and shared canvas PBR maps (`<= 8,000` tris budget).
+- **Live browser telemetry limitation:** Headless container has no hardware GPU or screenshot capture; real `renderer.info.render.calls` and `triangles` are wired live into `/studio?compare=namukasa` -> *Metrics & LOD* for owner inspection.
 

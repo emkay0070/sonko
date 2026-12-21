@@ -1,7 +1,7 @@
 # Sonko — Performance Optimization Plan (PF-02)
 
-> **Status:** **`PF-02A` Implemented (Headless Scene-Graph Verified; Browser/GPU Capture Pending). `PF-02B`–`PF-02E` Proposed Only — NOT Implemented.**
-> **Evidence Foundation:** [`PERFORMANCE_BASELINE.md`](./PERFORMANCE_BASELINE.md) (incl. Section 12 `PF-02A` audit) and [`benchmarks/pf01b/`](./benchmarks/pf01b/) (`01_startup_home_chars.json`, `02_gameplay_camera_lifecycle.json`, `03_worlds_presets_multi.json`), consolidated under **PF-01E**.
+> **Status:** **`PF-02A` Implemented (Headless Scene-Graph Verified; Browser/GPU Capture Pending). `SCE-01` Hybrid Character Prototype (Namukasa ONLY) Implemented within `PF-02B`. `PF-02C`–`PF-02E` Proposed Only — NOT Implemented.**
+> **Evidence Foundation:** [`PERFORMANCE_BASELINE.md`](./PERFORMANCE_BASELINE.md) (incl. Section 12 `PF-02A` audit & Section 13 `SCE-01` hybrid measurements) and [`benchmarks/pf01b/`](./benchmarks/pf01b/) (`01_startup_home_chars.json`, `02_gameplay_camera_lifecycle.json`, `03_worlds_presets_multi.json`), consolidated under **PF-01E**.
 > **Strategic Guardrails:**
 > 1. Preserve the approved **Hybrid Procedural Character Engine** as the long-term character architecture (optimize current runtime bottlenecks cleanly and benchmark against future hybrid character integration).
 > 2. Preserve **Capacitor** as the Android deployment direction (browser bundle hygiene, asset packaging, and mobile WebView frame/memory budgets apply directly).
@@ -93,6 +93,15 @@ Runtime instrumentation under SwiftShader (`PF-01B`) and static build inspection
 - Combined 4-actor startup build time (`totalAssemblyMs` sum) in the same container/CPU class: **`<= 4,000 ms`** (`>= 87%` reduction from `32,537.5 ms`), with no single actor exceeding **`1,500 ms`**.
 - Hair triangles across 4 lobby/2v2 actors (`getTotalHairTriangles()`): **`<= 180,000` tris** at default lobby framing (down from `543,224` tris) and verified active LOD transitions (`transitionCount > 0`) as camera distance crosses configured LOD thresholds (`3.0–7.2 m+`).
 - Character mesh count per actor: **`<= 30` meshes** (down from `43–115` meshes) with zero loss of `AvatarCustomizer` colors, outfits, lip-sync morphs, or custom `.glb` slot overrides.
+
+### `SCE-01` Prototype Progress *(Namukasa ONLY — Opt-In)*
+- **Delivered:** Pinned local `ara3d@0.31.0` + `ara3d-data@1.4.0` (`devDependencies` only), headless Meshopt/WebP generator (`scripts/generateHybridNamukasa.ts`), `hybridCharacterAdapter.ts`, opt-in `/play?hybrid=namukasa`, and side-by-side comparison studio (`/studio?compare=namukasa`).
+- **Measured vs Legacy Namukasa (`PF-01B`):** Triangles `106,880 → 26,934` gameplay (**`-74.8%`**) / `47,822` studio; hair triangles `15,136 → 5,518` (**`-63.5%`**); meshes `115 → 1` (14 primitives gameplay); runtime procedural generation (`16.84 s`) eliminated via offline export (`1,118 KB` gameplay GLB, `1,633 KB` studio GLB).
+- **Remaining:** Visual sign-off, live browser load/decode & GPU FPS measurements, `Teeth` (`7,120` tris) simplification option, and subsequent migration of `Ssemakula` (`279k` hair tris / `13.2 s`), `Kato`, and `Auma` only after owner approval.
+
+### `SCE-02` Art Direction Refinement *(Namukasa ONLY — Opt-In)*
+- **Delivered:** Resolved skin double-darkening (`skinTint: '#ffffff'`, reusable `sonkoSkinMaterial.ts` with 6 warm/neutral/cool tones & matte roughness), reusable scalp-conforming African hair system (`sonkoHairSystem.ts`: 4 styles, `LOD0`/`LOD1`, `<= 8k` tris), 3 contemporary Ugandan outfits (`modern_kitenge`, `contemporary_casual`, `courtyard_active`), Ara-verified natural posture/animation clips (`buildAraAnimationClips()`), teeth simplification (`7,120 -> 1,209–1,210` tris, `-83%`, 34 morphs preserved), 4 lighting presets & live `renderer.info.render.calls` readout in `/studio?compare=namukasa`.
+- **Remaining:** Visual sign-off across studio and sunlit courtyard lighting presets, hardware GPU FPS capture, and subsequent character migrations (`Ssemakula`, `Kato`, `Auma`) only after explicit approval.
 
 ---
 

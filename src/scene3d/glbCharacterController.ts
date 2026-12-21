@@ -28,6 +28,18 @@ import {
 import { activeGroundHeightAt } from './terrain';
 import { readBuiltInAppearances } from '../game/modelPersistence';
 import { perfStore } from './perfInstrumentation';
+import {
+  appearanceToHybridConfig,
+  createAraAnimationRig,
+  isHybridModeEnabledByQuery,
+  isHybridSlotSupported,
+} from './hybridCharacterAdapter';
+import {
+  AttachedSonkoHair,
+  attachSonkoHairstyle,
+  disposeSonkoHair,
+  setSonkoHairLOD,
+} from './sonkoHairSystem';
 
 export type ModelSlotId = ChildStyle | 'prop' | 'stone' | 'surface';
 
@@ -134,6 +146,8 @@ interface LoadedGLBSlot {
   rawMaxSpan?: number;
   scaledMaxSpan?: number;
   meshCount?: number;
+  attachedHair?: AttachedSonkoHair;
+  isHybridAra?: boolean;
 }
 
 // Module-scope scratch math objects (zero GC per frame)
@@ -243,12 +257,16 @@ export class GLBCharacterController {
       this.installBuiltInSlot(primarySlot.id, savedBuiltInApps[primarySlot.id]);
     }
     this.builtInReadyPromise = (async () => {
+      const hybridOptIn = isHybridModeEnabledByQuery();
       for (const spec of secondarySlots) {
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => window.setTimeout(resolve, this.compactMobile ? 16 : 0))
         );
         if (this.disposed) return;
         this.installBuiltInSlot(spec.id, savedBuiltInApps[spec.id]);
+        if (hybridOptIn && isHybridSlotSupported(spec.id)) {
+          await this.loadHybridSlot(spec.id, savedBuiltInApps[spec.id]);
+        }
       }
     })();
   }
@@ -550,6 +568,10 @@ export class GLBCharacterController {
       }
       existing.animRig?.mixer.stopAllAction();
       existing.mixer?.stopAllAction();
+      if (existing.attachedHair) {
+        disposeSonkoHair(existing.attachedHair.container);
+        existing.attachedHair = undefined;
+      }
       // Detach shared hand-stone clone before disposing slot wrapper so other slots and template stay valid
       const customHandStone = existing.handStoneSocket.getObjectByName('CustomHandStone');
       if (customHandStone) {
@@ -588,6 +610,81 @@ export class GLBCharacterController {
       const mat = entry.handStoneMesh.material as THREE.MeshStandardMaterial;
       mat.color.set(stoneSpec.midColor);
       mat.emissive.set(stoneSpec.motifColor).multiplyScalar(0.08);
+    }
+  }
+
+  /**
+   * Opt-in SCE-02 Hybrid Character loader.
+   * Currently registered ONLY for Namukasa; preserves existing procedural actor as fallback on error.
+   */
+  public async loadHybridSlot(
+    slot: ChildStyle,
+    appearance?: CharacterAppearance,
+    customColors?: CustomGLBColors,
+    tier: 'gameplay' | 'studio' = 'gameplay'
+  ): Promise<boolean> {
+    if (!isHybridSlotSupported(slot) || this.disposed) return false;
+    const {
+      applyHybridCharacterAppearance,
+      getHybridAssetSpec,
+      resolveHybridOutfitUrl,
+    } = await import('./hybridCharacterAdapter');
+    const spec = getHybridAssetSpec(slot);
+    if (!spec) return false;
+    const cfg = appearanceToHybridConfig(slot, appearance, customColors);
+    const url =
+      resolveHybridOutfitUrl(slot, cfg.outfitId, tier) ??
+      (tier === 'studio' ? spec.studioUrl : spec.gameplayUrl);
+    try {
+      await this.loadSlotFromUrl(
+        slot,
+        url,
+        {
+          skinTone: cfg.skinTone,
+          outfitStyle: cfg.outfitStyle,
+          shoeStyle: cfg.shoeStyle,
+        },
+        customColors,
+        `${slot}_${cfg.outfitId}_${tier}.glb`
+      );
+      const entry = this.slots.get(slot);
+      if (entry) {
+        entry.isHybridAra = true;
+        applyHybridCharacterAppearance(entry.model, cfg, {
+          enableSkinSSS: !this.isSoftwareGl,
+        });
+        // Replace generic procedural rig with Ara-verified local-axis clips (zero A-pose lock)
+        entry.animRig?.mixer.stopAllAction();
+        entry.animRig = createAraAnimationRig(
+          entry.model,
+          entry.bones,
+          entry.bindQuats,
+          entry.hipsRestY
+        );
+        entry.mixer = entry.animRig.mixer;
+        entry.animRig.mixer.update(0.001);
+
+        // Attach scalp-conforming African hairstyle onto Head bone
+        if (entry.bones.head) {
+          entry.attachedHair = attachSonkoHairstyle(entry.bones.head, cfg.hairstyle, {
+            hairHex: cfg.hairTintHex || spec.defaultColors.hairHex,
+            accentHex: cfg.hairAccentHex || spec.defaultColors.hairAccentHex,
+            castShadow: !this.isSoftwareGl && !this.compactMobile,
+          });
+          setSonkoHairLOD(entry.attachedHair, tier === 'studio' ? 0 : 1);
+          entry.currentHairTriangles =
+            entry.attachedHair.activeLod === 0
+              ? entry.attachedHair.lod0Triangles
+              : entry.attachedHair.lod1Triangles;
+        }
+      }
+      return true;
+    } catch (err) {
+      console.warn(
+        `[GLBCharacterController] Hybrid load failed for ${slot}; retaining procedural fallback.`,
+        err
+      );
+      return false;
     }
   }
 
@@ -938,18 +1035,26 @@ export class GLBCharacterController {
         entry.activeHairLod = targetLod;
         entry.lodTransitionCount = (entry.lodTransitionCount ?? 0) + 1;
 
-        const hairContainer = entry.model.getObjectByName('HairLODContainer');
-        if (hairContainer) {
-          const lod0 = hairContainer.getObjectByName('HairLOD0');
-          const lod1 = hairContainer.getObjectByName('HairLOD1');
-          const lod2 = hairContainer.getObjectByName('HairLOD2');
-          if (lod0) lod0.visible = targetLod === 0;
-          if (lod1) lod1.visible = targetLod === 1;
-          if (lod2) lod2.visible = targetLod === 2;
+        if (entry.attachedHair) {
+          setSonkoHairLOD(entry.attachedHair, targetLod === 0 ? 0 : 1);
+          entry.currentHairTriangles =
+            entry.attachedHair.activeLod === 0
+              ? entry.attachedHair.lod0Triangles
+              : entry.attachedHair.lod1Triangles;
+        } else {
+          const hairContainer = entry.model.getObjectByName('HairLODContainer');
+          if (hairContainer) {
+            const lod0 = hairContainer.getObjectByName('HairLOD0');
+            const lod1 = hairContainer.getObjectByName('HairLOD1');
+            const lod2 = hairContainer.getObjectByName('HairLOD2');
+            if (lod0) lod0.visible = targetLod === 0;
+            if (lod1) lod1.visible = targetLod === 1;
+            if (lod2) lod2.visible = targetLod === 2;
 
-          const activeGroup = targetLod === 0 ? lod0 : targetLod === 1 ? lod1 : lod2;
-          if (activeGroup && typeof activeGroup.userData.hairTriangles === 'number') {
-            entry.currentHairTriangles = activeGroup.userData.hairTriangles;
+            const activeGroup = targetLod === 0 ? lod0 : targetLod === 1 ? lod1 : lod2;
+            if (activeGroup && typeof activeGroup.userData.hairTriangles === 'number') {
+              entry.currentHairTriangles = activeGroup.userData.hairTriangles;
+            }
           }
         }
       } else if (entry.currentHairTriangles === undefined || entry.currentHairTriangles === 0) {

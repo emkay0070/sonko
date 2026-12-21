@@ -42,6 +42,7 @@ import {
 } from '../scene3d/characterAnimations';
 import { isSharedResource } from '../scene3d/modelLoader';
 import { CompoundTextureLibrary, createCompoundTextures } from '../scene3d/pbrTextures';
+import { HybridCharacterCompareView } from '../components/HybridCharacterCompareView';
 
 type StudioFocusMode = StudioCharacterArchetype | 'lineup';
 type StudioDockTab = 'cast' | 'style' | 'face' | 'camera';
@@ -217,6 +218,12 @@ function extractStudioRigBones(root: THREE.Object3D): {
 
 export function CharacterStudioPage() {
   const mountRef = useRef<HTMLDivElement | null>(null);
+
+  const [compareNamukasa, setCompareNamukasa] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const qs = new URLSearchParams(window.location.search);
+    return qs.get('compare') === 'namukasa' || qs.get('hybrid') === '1';
+  });
 
   const [focusMode, setFocusMode] = useState<StudioFocusMode>('reference');
   const [activeSlot, setActiveSlot] = useState<StudioCharacterArchetype>('reference');
@@ -752,6 +759,19 @@ export function CharacterStudioPage() {
 
   const activeInfo = SLOT_LABELS[activeSlot];
 
+  if (compareNamukasa) {
+    return (
+      <HybridCharacterCompareView
+        onExitCompare={() => {
+          setCompareNamukasa(false);
+          if (typeof window !== 'undefined' && window.location.search) {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+        }}
+      />
+    );
+  }
+
   return (
     <div
       className={`relative w-full h-[calc(100vh-4rem)] min-h-[580px] overflow-hidden select-none ${
@@ -795,6 +815,14 @@ export function CharacterStudioPage() {
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCompareNamukasa(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/30 text-xs font-bold text-amber-200 transition-colors whitespace-nowrap shadow-lg cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+            <span>Compare Hybrid Namukasa</span>
+          </button>
           <button
             type="button"
             onClick={() =>
