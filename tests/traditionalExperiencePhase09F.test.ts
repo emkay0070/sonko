@@ -178,6 +178,84 @@ for (const tipId of requiredTips) {
   driver.matchWithdrawPlayer('auma');
   const postWithdrawPoses = driver.getCharacterPoses(2.0);
   assert(postWithdrawPoses.auma?.mode === 'DEFEAT_SLUMP', 'Withdrawn player displays respectful DEFEAT_SLUMP pose');
+
+  // TRC-01 Driver Integration Checks:
+  // A) Rule 1: Ordinary OFF with remaining chances must NOT auto-rotate turn after stone flight + 2.0s; retries same target
+  driver.loadScenario('clean_court');
+  driver.handleCourtPointerClick(0.05, 0.5); // Outside foul -> starts flight then consumes 1 of 3 chances
+  for (let i = 0; i < 12; i++) {
+    driver.update(0.25, 4.0 + i * 0.25);
+  }
+  const afterRetryWait = driver.getSnapshot();
+  const activeAfterRetry = afterRetryWait.state.participants[afterRetryWait.state.activeParticipantIndex];
+  assert(activeAfterRetry.participantId === 'kato', 'Kato keeps turn after OFF with remaining chances (no turn steal)');
+  assert(afterRetryWait.state.phase === 'TOSS_AIM', 'Driver stays in TOSS_AIM to retry same target');
+  assert(activeAfterRetry.currentTargetRegionId === 'P1', 'Target P1 preserved');
+  assert(activeAfterRetry.chancesRemaining === 2, 'Chances decremented cleanly to 2');
+
+  // B) Rule 3: Failed backward throw in driver MATCH mode with chances left resets directly to READY P1
+  driver.loadMatchScenario('match_invalid_backward_throw');
+  driver.throwBackwardHouse({ x: 0.05, y: 0.5 });
+  const afterBackMiss = driver.getSnapshot();
+  assert(afterBackMiss.matchState.stage === 'READY', 'Driver matchState.stage transitions immediately to READY after failed house throw');
+  assert(afterBackMiss.readyState.phase === 'READY_PREP_AIM', 'READY restarts at prep aim from P1');
+
+  // C) Rule 4: Clicking the stone class after picking up Ekyana triggers STEPPED_ON_STONE_CLASS; skipping it to START completes P1
+  driver.loadScenario('clean_court');
+  const topo = afterRetryWait.state.topology;
+  const regPt = (id: string) => getRegionVisualLabelPoint(topo.regions.find((r) => r.id === id)!);
+  const p1Pt = regPt('P1');
+  driver.handleCourtPointerClick(p1Pt.x, p1Pt.y); // throws P1
+  for (let i = 0; i < 6; i++) driver.update(0.2, 5.0 + i * 0.2); // finish flight -> HOP_OUT
+  const p2Pt = regPt('P2');
+  const p3Pt = regPt('P3');
+  const p4Pt = regPt('P4');
+  const p6Pt = regPt('P6');
+  const p7Pt = regPt('P7');
+  const s1Pt = regPt('S1');
+  const farPt = topo.anchorZones.find((z) => z.kind === 'far_exit_zone')!.center;
+  void farPt;
+  const startPt = topo.anchorZones.find((z) => z.kind === 'start_zone')!.center;
+  // Outbound onto S1 automatically triggers turnAroundInCourt() -> HOP_BACK when hopAnim finishes
+  for (const pt of [p2Pt, p3Pt, p4Pt, p6Pt, p7Pt, s1Pt]) {
+    driver.handleCourtPointerClick(pt.x, pt.y);
+    driver.update(0.35, 6.0);
+  }
+  assert(driver.getSnapshot().state.phase === 'HOP_BACK', 'Driver automatically enters HOP_BACK at S1');
+  for (const pt of [p7Pt, p6Pt, p4Pt, p3Pt, p2Pt]) {
+    driver.handleCourtPointerClick(pt.x, pt.y);
+    driver.update(0.35, 6.8);
+  }
+  driver.retrieveEkyana();
+  assert(driver.getSnapshot().state.stone.retrievedThisTraversal === true, 'Driver collected Ekyana from P1');
+  // Clicking P1 after collecting Ekyana must trigger STEPPED_ON_STONE_CLASS (Rule 4)
+  driver.handleCourtPointerClick(p1Pt.x, p1Pt.y);
+  assert(
+    driver.getSnapshot().state.lastOffEvent?.reason === 'STEPPED_ON_STONE_CLASS',
+    'Driver click into stone class P1 after Ekyana pickup triggers STEPPED_ON_STONE_CLASS (Rule 4)'
+  );
+  // Clicking start exit legally completes when exiting cleanly
+  driver.loadScenario('clean_court');
+  driver.handleCourtPointerClick(p1Pt.x, p1Pt.y);
+  for (let i = 0; i < 6; i++) driver.update(0.2, 8.0 + i * 0.2);
+  for (const pt of [p2Pt, p3Pt, p4Pt, p6Pt, p7Pt, s1Pt]) {
+    driver.handleCourtPointerClick(pt.x, pt.y);
+    driver.update(0.35, 8.5);
+  }
+  for (const pt of [p7Pt, p6Pt, p4Pt, p3Pt, p2Pt]) {
+    driver.handleCourtPointerClick(pt.x, pt.y);
+    driver.update(0.35, 9.0);
+  }
+  driver.retrieveEkyana();
+  driver.handleCourtPointerClick(startPt.x, startPt.y);
+  const doneSnap = driver.getSnapshot();
+  assert(
+    doneSnap.state.participants[doneSnap.state.activeParticipantIndex].currentTargetRegionId === 'P2',
+    'Skipping blocked P1 to START legally completes P1 in driver'
+  );
 }
 
-console.log('ALL Traditional SONKO Experience & Presentation Tests (Phase 09F) PASSED.');
+console.log('ALL Traditional SONKO Experience & Presentation + TRC-01 Driver Tests (Phase 09F) PASSED.');
+
+
+

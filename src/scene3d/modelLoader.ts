@@ -49,25 +49,32 @@ export function isSharedResource(
   return Boolean(resource?.userData?.[SHARED_RESOURCE_FLAG]);
 }
 
+const MATERIAL_TEXTURE_KEYS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+  'alphaMap',
+  'bumpMap',
+  'displacementMap',
+  'lightMap',
+  'envMap',
+  'specularMap',
+] as const;
+
+type MaterialWithTextureSlots = THREE.Material &
+  Partial<Record<(typeof MATERIAL_TEXTURE_KEYS)[number], THREE.Texture | null>>;
+
 function getMaterialTextures(mat: THREE.Material): THREE.Texture[] {
-  const std = mat as THREE.MeshStandardMaterial &
-    THREE.MeshPhysicalMaterial &
-    THREE.MeshBasicMaterial & { specularMap?: THREE.Texture | null };
-  const candidates = [
-    std.map,
-    std.normalMap,
-    std.roughnessMap,
-    std.metalnessMap,
-    std.aoMap,
-    std.emissiveMap,
-    std.alphaMap,
-    std.bumpMap,
-    std.displacementMap,
-    std.lightMap,
-    std.envMap,
-    std.specularMap,
-  ];
-  return candidates.filter((t): t is THREE.Texture => Boolean(t));
+  const std = mat as MaterialWithTextureSlots;
+  const out: THREE.Texture[] = [];
+  for (const key of MATERIAL_TEXTURE_KEYS) {
+    const tex = std[key];
+    if (tex) out.push(tex);
+  }
+  return out;
 }
 
 function markTemplateSharedResources(root: THREE.Object3D): void {
@@ -117,6 +124,73 @@ function cloneSceneWithInstanceMaterials(templateScene: THREE.Object3D): THREE.O
         materialMap.set(origMat, copy);
       }
       mesh.material = copy;
+    }
+  });
+
+  return cloned;
+}
+
+/**
+ * Clones a loaded Object3D subtree so the returned clone exclusively owns its
+ * non-shared BufferGeometries, Materials, and non-shared Textures. Shared cache
+ * resources (`__sharedCacheResource`) stay shared so template caches remain intact.
+ */
+export function cloneObjectWithOwnedResources(root: THREE.Object3D): THREE.Object3D {
+  const cloned = root.clone(true);
+  const geoMap = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+  const matMap = new Map<THREE.Material, THREE.Material>();
+  const texMap = new Map<THREE.Texture, THREE.Texture>();
+
+  const cloneMat = (origMat: THREE.Material): THREE.Material => {
+    const cached = matMap.get(origMat);
+    if (cached) return cached;
+    const copy = origMat.clone();
+    if (copy.userData) {
+      delete copy.userData[SHARED_RESOURCE_FLAG];
+    }
+    const copySlots = copy as MaterialWithTextureSlots;
+    for (const key of MATERIAL_TEXTURE_KEYS) {
+      const origTex = copySlots[key];
+      if (!origTex || isSharedResource(origTex)) continue;
+      let texCopy = texMap.get(origTex);
+      if (!texCopy) {
+        texCopy = origTex.clone();
+        texCopy.needsUpdate = true;
+        if (texCopy.userData) {
+          delete texCopy.userData[SHARED_RESOURCE_FLAG];
+        }
+        texMap.set(origTex, texCopy);
+      }
+      copySlots[key] = texCopy;
+    }
+    matMap.set(origMat, copy);
+    return copy;
+  };
+
+  cloned.traverse((obj) => {
+    const isRenderable =
+      (obj as THREE.Mesh).isMesh ||
+      (obj as THREE.Points).isPoints ||
+      (obj as THREE.Line).isLine;
+    if (!isRenderable) return;
+    const renderable = obj as THREE.Mesh | THREE.Points | THREE.Line;
+
+    if (renderable.geometry && !isSharedResource(renderable.geometry)) {
+      let geoCopy = geoMap.get(renderable.geometry);
+      if (!geoCopy) {
+        geoCopy = renderable.geometry.clone();
+        if (geoCopy.userData) {
+          delete geoCopy.userData[SHARED_RESOURCE_FLAG];
+        }
+        geoMap.set(renderable.geometry, geoCopy);
+      }
+      renderable.geometry = geoCopy;
+    }
+
+    if (Array.isArray(renderable.material)) {
+      renderable.material = renderable.material.map((m) => (m ? cloneMat(m) : m));
+    } else if (renderable.material) {
+      renderable.material = cloneMat(renderable.material);
     }
   });
 

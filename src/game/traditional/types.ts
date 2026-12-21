@@ -6,7 +6,11 @@ import type {
   TraditionalHouseMarkingSpec,
 } from '../architecture/courtTopology';
 export type { Point2D };
-import type { ActiveKiiyambiGrant, KiiyambiGrantDuration } from '../architecture/rulesetRegistry';
+import type {
+  ActiveKiiyambiGrant,
+  AgreedChanceAllowance,
+  KiiyambiGrantDuration,
+} from '../architecture/rulesetRegistry';
 import type { StencilId, StoneId } from '../types';
 
 export type SupportingFoot = 'LEFT' | 'RIGHT';
@@ -91,8 +95,9 @@ export interface TraditionalPlayerSetup {
 export interface TraditionalParticipantRuntime extends TraditionalPlayerSetup {
   stoneId: StoneId;
   ownedHouseIds: string[];
-  /** Current ordinary target within this unbroken turn; resets to lowest unclaimed on turn start */
+  /** Persistent ordinary target across fouls and turn changes (subject to house ownership); never resets to P1 on OFF */
   currentTargetRegionId: string | null;
+  /** Completed ordinary classes preserved across fouls and turn losses until ordinary progression finishes */
   completedTargetsThisTurn: string[];
   completedAllOrdinary: boolean;
   readyPending: boolean;
@@ -101,6 +106,8 @@ export interface TraditionalParticipantRuntime extends TraditionalPlayerSetup {
   withdrawn: boolean;
   foulsCommitted: number;
   traversalsCompleted: number;
+  chancesRemaining: number;
+  chancesConsumed: number;
 }
 
 export interface TraditionalStoneState {
@@ -147,12 +154,15 @@ export interface TraditionalMatchSetup {
   blockerConfig?: Partial<TraditionalBlockerConfig>;
   kiiyambiDuration?: KiiyambiGrantDuration;
   startingSupportingLeg?: SupportingFoot;
+  agreedChanceAllowance?: AgreedChanceAllowance;
+  initialChancesRemainingByPlayer?: Record<string, number>;
 }
 
 export interface TraditionalOrdinaryState {
   scenarioId: TraditionalScenarioId;
   topology: CourtTopologySpec;
   blockerConfig: TraditionalBlockerConfig;
+  agreedChanceAllowance: AgreedChanceAllowance;
   participants: TraditionalParticipantRuntime[];
   activeParticipantIndex: number;
   turnNumber: number;

@@ -100,7 +100,10 @@ export interface ReadyParticipantState extends TraditionalPlayerSetup {
   readyFoulsCommitted: number;
   falseOffDisputesSurvived: number;
   houseBuildingPending: boolean;
-  requiresOrdinaryRestartNextTurn: boolean;
+  /** Preserved once player completes ordinary progression and qualifies for READY */
+  readyQualified: boolean;
+  /** Set when READY turn ends so the player's next turn restarts READY from P1 */
+  requiresReadyRestartNextTurn: boolean;
 }
 
 export interface ReadyLastStepEvaluation {

@@ -1,14 +1,22 @@
 import {
+  attemptReadyStep,
   attemptTraditionalStep,
+  callReadyQuery,
   createTraditionalMatchState,
   getActiveMatchParticipant,
   getNextUnclaimedOrdinaryClass,
   requestKiiyambi,
   resolveBackwardHouseThrow,
+  resolveReadyPrepThrow,
+  resolveTraditionalStoneThrow,
   respondToKiiyambiRequest,
   rotateMatchTurn,
+  syncOrdinaryIntoMatch,
+  syncReadyIntoMatch,
   TRADITIONAL_MATCH_SCENARIOS,
+  transitionMatchToHouseBuilding,
   transitionMatchToReady,
+  triggerReadyBunch,
   updateMatchBlockerConfig,
   withdrawParticipant,
   type TraditionalMatchState,
@@ -63,74 +71,109 @@ assert(!isRulesetLaunchable('competition_reserved'), 'competition_reserved must 
   assert(claimP4.state.houses.P4?.ownerId === 'kato', 'Kato owns triangle P4');
 }
 
-// 2. Invalid backward throws: line foul, outside foul, already-owned (own & opponent), retry without repeating READY
+// 2. TRC-01 Rule 3 — Invalid backward throws (outside, line, own & opponent house):
+//    consume 1 chance, preserve READY qualification & houses, reset to READY P1 while chances remain,
+//    reject direct house rethrow without repeating READY, and exhaust into READY P1 next turn.
 {
   const m = createTraditionalMatchState(
     TRADITIONAL_MATCH_SCENARIOS.match_invalid_backward_throw.setup
   );
   const initialChances = m.houseBuilding!.chancesRemaining;
   assert(initialChances === 3, 'Default agreed chance allowance is 3');
+  const housesBefore = Object.keys(m.houses).length;
 
-  // Outside court foul
+  // Outside court foul with chances remaining -> immediately resets to READY P1
   const out = resolveBackwardHouseThrow(m, { x: 0.05, y: 0.5 });
   assert(!out.legal && !out.turnRotated, 'Outside foul keeps turn while chances remain');
-  assert(out.state.stage === 'HOUSE_BUILDING', 'Retry stays in HOUSE_BUILDING without repeating READY');
-  assert(out.state.houseBuilding!.chancesRemaining === 2, 'Outside foul consumes 1 chance');
+  assert(out.state.stage === 'READY', 'Failed backward throw with chances remaining immediately transitions to READY (Rule 3)');
+  assert(out.state.houseBuilding === null, 'houseBuilding cleared until READY is completed again');
+  assert(out.state.ready?.phase === 'READY_PREP_AIM' && out.state.ready.currentTierIndex === -1, 'READY restarts from P1');
+  assert(Object.keys(out.state.houses).length === housesBefore, 'Previously built houses preserved');
 
-  // Boundary line foul
-  const line = resolveBackwardHouseThrow(out.state, {
+  // Cannot bypass READY with another direct backward throw
+  const bypassTry = resolveBackwardHouseThrow(out.state, centerOf(out.state, 'P2'));
+  assert(!bypassTry.legal && bypassTry.state.stage === 'READY', 'Cannot throw backwards directly before repeating READY');
+
+  const katoMid = getActiveMatchParticipant(out.state);
+  assert(katoMid.readyQualified === true, 'READY qualification preserved');
+  assert(katoMid.houseBuildingChancesRemaining === 2, 'Remaining house-building chances decremented to 2');
+
+  // Completing READY and re-entering HOUSE_BUILDING carries over remaining finite chances (no reset to 3)
+  const reHb = transitionMatchToHouseBuilding(out.state);
+  assert(reHb.legal && reHb.state.stage === 'HOUSE_BUILDING', 'Re-entering HOUSE_BUILDING after completing READY');
+  assert(reHb.state.houseBuilding!.chancesRemaining === 2, 'Remaining chances (2) carried over without resetting');
+
+  // Boundary line foul -> consumes 2nd chance, transitions back to READY
+  const line = resolveBackwardHouseThrow(reHb.state, {
     x: 0.5,
-    y: out.state.topology.boundsNorm!.top,
+    y: reHb.state.topology.boundsNorm!.top,
   });
-  assert(!line.legal && line.state.houseBuilding!.lastVerdict === 'LINE_FOUL', 'Line touch is LINE_FOUL');
-  assert(line.state.houseBuilding!.chancesRemaining === 1, 'Line foul consumes 1 chance');
+  assert(!line.legal && !line.turnRotated && line.state.stage === 'READY', 'Line foul resets to READY with 1 chance remaining');
+  assert(getActiveMatchParticipant(line.state).houseBuildingChancesRemaining === 1, 'House chances decremented to 1');
 
-  // Own house foul (P1 owned by Kato)
-  const own = resolveBackwardHouseThrow(line.state, centerOf(line.state, 'P1'));
+  // Own house foul (P1 owned by Kato) on final chance -> exhausts chances, rotates turn, schedules READY P1 next turn
+  const reHb2 = transitionMatchToHouseBuilding(line.state);
+  assert(reHb2.state.houseBuilding!.chancesRemaining === 1, 'Final chance (1) carried into 3rd attempt');
+  const own = resolveBackwardHouseThrow(reHb2.state, centerOf(reHb2.state, 'P1'));
   assert(
     !own.legal && own.turnRotated === true,
     '3rd foul (landing on own house P1) exhausts chances and rotates turn'
   );
   const katoAfter = own.state.participants.find((p) => p.participantId === 'kato')!;
+  assert(katoAfter.readyQualified === true, 'READY qualification persists after house-building chance exhaustion');
   assert(
     katoAfter.nextTurnStartStage === 'READY',
-    'Default provisional houseExhaustionNextTurn queues READY'
+    'Confirmed exhaustion queues READY P1 next turn (never ordinary P1)'
   );
+  assert(Object.keys(own.state.houses).length === housesBefore, 'Previously built houses intact after exhaustion');
 
   // Opponent house foul (P3 owned by Namukasa)
   const m2 = createTraditionalMatchState(
     TRADITIONAL_MATCH_SCENARIOS.match_invalid_backward_throw.setup
   );
   const opp = resolveBackwardHouseThrow(m2, centerOf(m2, 'P3'));
-  assert(
-    !opp.legal && opp.state.houseBuilding!.lastVerdict === 'ALREADY_OWNED_FOUL',
-    'Opponent house P3 landing is ALREADY_OWNED_FOUL'
-  );
-  assert(opp.state.houseBuilding!.chancesRemaining === 2, 'Opponent house foul consumes 1 chance');
+  assert(!opp.legal && !opp.turnRotated && opp.state.stage === 'READY', 'Opponent house foul resets to READY');
+  assert(getActiveMatchParticipant(opp.state).houseBuildingChancesRemaining === 2, 'Opponent house foul consumes 1 chance');
 }
 
-// 3. House-building chance exhaustion under BOTH provisional configs
+// 3. House-building chance exhaustion & pool carryover under BOTH chancePoolModes
 {
-  const mReady = createTraditionalMatchState({
+  // Independent pools mode
+  const mIndep = createTraditionalMatchState({
     ...TRADITIONAL_MATCH_SCENARIOS.match_house_chance_exhaustion.setup,
-    config: { agreedChanceAllowance: 1, houseExhaustionNextTurn: 'PROVISIONAL_RETURN_TO_READY' },
+    config: {
+      agreedChanceAllowance: 1,
+      chancePoolMode: 'INDEPENDENT_POOLS_PROVISIONAL',
+      houseExhaustionNextTurn: 'CONFIRMED_RETURN_TO_READY',
+    },
   });
-  const exReady = resolveBackwardHouseThrow(mReady, centerOf(mReady, 'P1'));
-  assert(exReady.turnRotated === true, 'Exhaustion rotates turn');
-  const katoR = exReady.state.participants.find((p) => p.participantId === 'kato')!;
-  assert(katoR.nextTurnStartStage === 'READY', 'Provisional exhaustion sets next turn to READY');
-  const backToKatoR = rotateMatchTurn(exReady.state);
-  assert(backToKatoR.stage === 'READY', 'When Kato turn returns, stage starts at READY');
+  const exIndep = resolveBackwardHouseThrow(mIndep, centerOf(mIndep, 'P1'));
+  assert(exIndep.turnRotated === true, 'Exhaustion rotates turn');
+  const katoIndep = exIndep.state.participants.find((p) => p.participantId === 'kato')!;
+  assert(katoIndep.readyQualified === true && katoIndep.nextTurnStartStage === 'READY', 'Exhaustion keeps READY P1 next turn');
+  const backToKato = rotateMatchTurn(exIndep.state);
+  assert(backToKato.stage === 'READY' && backToKato.ready?.phase === 'READY_PREP_AIM', 'When Kato turn returns, resumes READY from P1 (no tossing into P1)');
 
-  const mOrd = createTraditionalMatchState({
+  // Shared pool mode
+  const mShared = createTraditionalMatchState({
     ...TRADITIONAL_MATCH_SCENARIOS.match_house_chance_exhaustion.setup,
-    config: { agreedChanceAllowance: 1, houseExhaustionNextTurn: 'ORDINARY_P1_ALTERNATIVE' },
+    initialHouseChancesRemaining: 2,
+    config: {
+      agreedChanceAllowance: 2,
+      chancePoolMode: 'SHARED_POOL_PROVISIONAL',
+      houseExhaustionNextTurn: 'CONFIRMED_RETURN_TO_READY',
+    },
   });
-  const exOrd = resolveBackwardHouseThrow(mOrd, centerOf(mOrd, 'P1'));
-  const katoO = exOrd.state.participants.find((p) => p.participantId === 'kato')!;
-  assert(katoO.nextTurnStartStage === 'ORDINARY', 'Alternative config sets next turn to ORDINARY');
-  const backToKatoO = rotateMatchTurn(exOrd.state);
-  assert(backToKatoO.stage === 'ORDINARY', 'When Kato turn returns, stage starts at ORDINARY');
+  const sharedMiss1 = resolveBackwardHouseThrow(mShared, centerOf(mShared, 'P1'));
+  assert(sharedMiss1.state.stage === 'READY' && sharedMiss1.state.ready!.participants[0].chancesRemaining === 1, 'Shared pool shares 1 remaining chance in READY');
+  const sharedReHb = transitionMatchToHouseBuilding(sharedMiss1.state);
+  assert(sharedReHb.state.houseBuilding!.chancesRemaining === 1, 'Shared pool preserves 1 remaining chance back in HOUSE_BUILDING');
+  const sharedExhaust = resolveBackwardHouseThrow(sharedReHb.state, centerOf(sharedReHb.state, 'P1'));
+  assert(sharedExhaust.turnRotated === true, 'Exhausting shared pool rotates turn');
+  assert(
+    sharedExhaust.state.participants.find((p) => p.participantId === 'kato')!.nextTurnStartStage === 'READY',
+    'Shared pool exhaustion preserves READY P1 for next turn'
+  );
 }
 
 // 4. Persistent individual house ownership affects actual ordinary gameplay (skip conquered targets, forbidden rival, own house rest)
@@ -329,4 +372,115 @@ assert(!isRulesetLaunchable('competition_reserved'), 'competition_reserved must 
   );
 }
 
-console.log('ALL Traditional SONKO Match Lifecycle Tests (Phase 09E) PASSED.');
+// 9. TRC-01 Rules 1, 2 & 3 Multi-Player Match Integration:
+//    - Independent per-player ordinary progression preserved across OFF & turn rotation
+//    - Full Ordinary -> READY -> READY foul / BUNCH -> turn return resumes READY (without ordinary toss)
+//    - Successful house claim resets ONLY claiming player's cycle while rival progression stays intact
+{
+  let m = createTraditionalMatchState({
+    scenarioId: 'match_multiple_houses',
+    players: [
+      { participantId: 'kato', displayName: 'Kato', initial: 'K', symbol: 'sun', stencil: 'sunburst', color: '#E05A2B', accentColor: '#FDE68A' },
+      { participantId: 'namukasa', displayName: 'Namukasa', initial: 'N', symbol: 'waves', stencil: 'basket_weave', color: '#2563EB', accentColor: '#93C5FD' },
+    ],
+    config: { agreedChanceAllowance: 1 },
+    initialStage: 'ORDINARY',
+    initialActivePlayerId: 'kato',
+  });
+
+  // Give Kato progress at P4 (completed P1..P3)
+  m = {
+    ...m,
+    participants: m.participants.map((p) =>
+      p.participantId === 'kato'
+        ? { ...p, ordinaryTargetRegionId: 'P4', completedOrdinaryTargets: ['P1', 'P2', 'P3'] }
+        : p
+    ),
+  };
+  m = syncOrdinaryIntoMatch(m, {
+    ...m.ordinary,
+    participants: m.ordinary.participants.map((op) =>
+      op.participantId === 'kato'
+        ? { ...op, currentTargetRegionId: 'P4', completedTargetsThisTurn: ['P1', 'P2', 'P3'] }
+        : op
+    ),
+  });
+
+  // Kato fouls throw with 1 chance -> TURN_OFF, turn passes to Namukasa
+  const katoFoul = resolveTraditionalStoneThrow(m.ordinary, { x: 0.05, y: 0.5 });
+  assert(!katoFoul.legal && katoFoul.state.phase === 'TURN_OFF', 'Kato enters TURN_OFF');
+  m = syncOrdinaryIntoMatch(m, katoFoul.state);
+  m = rotateMatchTurn(m);
+  assert(getActiveMatchParticipant(m).participantId === 'namukasa', 'Namukasa active');
+  assert(getActiveMatchParticipant(m).ordinaryTargetRegionId === 'P1', 'Namukasa starts her ordinary progression at P1');
+
+  // Give Namukasa progress at P2 (completed P1), then foul -> back to Kato
+  const namThrowBad = resolveTraditionalStoneThrow(
+    {
+      ...m.ordinary,
+      participants: m.ordinary.participants.map((op) =>
+        op.participantId === 'namukasa'
+          ? { ...op, currentTargetRegionId: 'P2', completedTargetsThisTurn: ['P1'] }
+          : op
+      ),
+    },
+    { x: 0.05, y: 0.5 }
+  );
+  m = syncOrdinaryIntoMatch(m, namThrowBad.state);
+  m = rotateMatchTurn(m);
+  assert(getActiveMatchParticipant(m).participantId === 'kato', 'Turn returns to Kato');
+  assert(m.stage === 'ORDINARY' && getActiveMatchParticipant(m).ordinaryTargetRegionId === 'P4', 'Kato resumes P4, NOT P1 (TRC-01 Rule 1)');
+
+  // Namukasa holds P2 next time
+  const backNam = rotateMatchTurn(m);
+  assert(getActiveMatchParticipant(backNam).ordinaryTargetRegionId === 'P2', 'Namukasa retains P2 across rotation');
+
+  // Full Ordinary -> READY -> READY foul with exhaustion / BUNCH -> turn returns at READY_PREP_AIM
+  const rState = transitionMatchToReady(m);
+  assert(rState.legal && rState.state.stage === 'READY', 'Entered READY from match');
+  m = rState.state;
+  assert(getActiveMatchParticipant(m).readyQualified === true, 'Kato readyQualified marked true');
+
+  const prepped = resolveReadyPrepThrow(m.ready!, { x: 0.5, y: 0.035 });
+  assert(prepped.legal, 'Clean READY prep throw enters eyes-closed traversal');
+  m = syncReadyIntoMatch(m, prepped.state);
+
+  // Exhaust Kato READY chance via foul
+  const readyFoul = callReadyQuery(
+    attemptReadyStep(m.ready!, { x: m.ready!.topology.boundsNorm!.left, y: 0.68 }).state
+  );
+  assert(!readyFoul.legal && readyFoul.state.phase === 'READY_TURN_ENDED', 'READY chance exhaustion ends turn');
+  m = syncReadyIntoMatch(m, readyFoul.state);
+  m = rotateMatchTurn(m);
+  assert(getActiveMatchParticipant(m).participantId === 'namukasa', 'Rotated to Namukasa (ORDINARY P2)');
+  assert(m.stage === 'ORDINARY', 'Namukasa remains in ORDINARY at P2');
+
+  // Rotate back to Kato -> resumes READY directly at READY_PREP_AIM (NOT tossing into P1!)
+  m = rotateMatchTurn(m);
+  assert(getActiveMatchParticipant(m).participantId === 'kato', 'Kato active again');
+  assert(m.stage === 'READY' && m.ready?.phase === 'READY_PREP_AIM', 'Kato resumes READY procedure from P1 (no ordinary repeat, no toss into P1)');
+
+  // BUNCH! in match mode also preserves READY on next turn
+  const preppedForBunch = resolveReadyPrepThrow(m.ready!, { x: 0.5, y: 0.035 });
+  assert(preppedForBunch.legal, 'Clean prep throw before testing BUNCH');
+  const bunched = triggerReadyBunch(preppedForBunch.state);
+  assert(bunched.state.phase === 'READY_TURN_ENDED', 'BUNCH ends READY turn');
+  m = syncReadyIntoMatch(m, bunched.state);
+  m = rotateMatchTurn(m);
+  assert(getActiveMatchParticipant(m).participantId === 'namukasa', 'Namukasa takes turn');
+  m = rotateMatchTurn(m);
+  assert(m.stage === 'READY' && m.ready?.phase === 'READY_PREP_AIM', 'Kato resumes READY again after BUNCH');
+
+  // Successful house claim resets ONLY claiming player cycle to ORDINARY while preserving rival P2 target
+  const hbReady = transitionMatchToHouseBuilding(m);
+  const claimP7 = resolveBackwardHouseThrow(hbReady.state, centerOf(hbReady.state, 'P7'));
+  assert(claimP7.legal && claimP7.claimedRegionId === 'P7' && Boolean(claimP7.turnRotated), 'Kato claims P7');
+  const katoPostClaim = claimP7.state.participants.find((p) => p.participantId === 'kato')!;
+  const namPostClaim = claimP7.state.participants.find((p) => p.participantId === 'namukasa')!;
+  assert(katoPostClaim.readyQualified === false && katoPostClaim.nextTurnStartStage === 'ORDINARY', 'Claiming player resets cycle to ORDINARY');
+  assert(katoPostClaim.ordinaryTargetRegionId === 'P1', 'Claiming player next ordinary target starts at lowest unclaimed P1');
+  assert(namPostClaim.ordinaryTargetRegionId === 'P2', 'Rival ordinary progress at P2 remains intact');
+}
+
+console.log('ALL Traditional SONKO Match Lifecycle + TRC-01 Tests PASSED.');
+

@@ -5,6 +5,9 @@ const FRAME_RING_CAPACITY = 300;
 const TRANSITION_RING_CAPACITY = 20;
 const PRESET_RING_CAPACITY = 12;
 export const MIN_FPS_SAMPLE_COUNT = 10;
+export const MIN_PERCENTILE_SAMPLE_COUNT = 30;
+export const STALL_THRESHOLD_MS = 250;
+export const LONG_STALL_THRESHOLD_MS = 2000;
 export const MAX_VALID_FRAME_DELTA_MS = 10000;
 
 export type BenchmarkScenarioId =
@@ -137,7 +140,9 @@ export interface GraphicsPresetMetric {
 export interface FrameDistributionStats {
   sampleCount: number;
   minSampleCount: number;
+  minPercentileSampleCount: number;
   sufficientSamples: boolean;
+  sufficientPercentileSamples: boolean;
   droppedSamples: number;
   currentFps: number;
   avgFps: number;
@@ -147,8 +152,11 @@ export interface FrameDistributionStats {
   p95FrameMs: number;
   p99FrameMs: number;
   maxFrameMs: number;
+  maxObservedDeltaMs: number;
   spikesOver33ms: number;
   spikesOver50ms: number;
+  stallsOver250ms: number;
+  longStallsOver2000ms: number;
   avgTickCpuMs: number;
   avgRenderCpuMs: number;
   lastTickCpuMs: number;
@@ -302,6 +310,8 @@ const UNAVAILABLE_METRICS: UnavailableMetricInfo[] = [
 
 const METRIC_DISCLAIMERS = [
   'FPS and frame-time percentiles are CPU/rAF wall-clock intervals, not hardware GPU frame execution times.',
+  `Basic FPS metrics (currentFps, avgFps) require at least ${MIN_FPS_SAMPLE_COUNT} valid samples; percentile metrics (p50, p95, p99, 1% low FPS) require at least ${MIN_PERCENTILE_SAMPLE_COUNT} valid samples.`,
+  `Frame deltas > ${MAX_VALID_FRAME_DELTA_MS} ms are excluded from FPS/percentiles (tab-suspend protection) and reported explicitly via stallsOver250ms, longStallsOver2000ms, droppedSamples, and maxObservedDeltaMs.`,
   'renderer.info.memory.geometries and textures report Three.js tracked object counts, not GPU byte size.',
   'JS heap readings (when available) come from Chromium performance.memory and exclude GPU VRAM, decoded images, AudioBuffers, and native WebView overhead.',
   'No continuous console logging is emitted; instrumentation samples only when explicitly enabled (?perf=1, localStorage.sonko_perf_overlay=1, or active scenario recording).',
@@ -389,23 +399,36 @@ function percentile(sorted: number[], p: number): number {
   return sorted[idx];
 }
 
-class FrameRingBuffer {
+export class FrameRingBuffer {
   private readonly buf: Float32Array;
   private head = 0;
   private count = 0;
   public spikesOver33ms = 0;
   public spikesOver50ms = 0;
+  public stallsOver250ms = 0;
+  public longStallsOver2000ms = 0;
   public droppedSamples = 0;
+  public maxObservedDeltaMs = 0;
 
   constructor(private readonly capacity: number) {
     this.buf = new Float32Array(capacity);
   }
 
   public push(deltaMs: number): void {
-    if (!Number.isFinite(deltaMs) || deltaMs <= 0 || deltaMs > MAX_VALID_FRAME_DELTA_MS) {
-      if (Number.isFinite(deltaMs) && deltaMs > MAX_VALID_FRAME_DELTA_MS) {
-        this.droppedSamples++;
-      }
+    if (!Number.isFinite(deltaMs) || deltaMs <= 0) {
+      return;
+    }
+    if (deltaMs > this.maxObservedDeltaMs) {
+      this.maxObservedDeltaMs = deltaMs;
+    }
+    if (deltaMs > STALL_THRESHOLD_MS) {
+      this.stallsOver250ms++;
+    }
+    if (deltaMs > LONG_STALL_THRESHOLD_MS) {
+      this.longStallsOver2000ms++;
+    }
+    if (deltaMs > MAX_VALID_FRAME_DELTA_MS) {
+      this.droppedSamples++;
       return;
     }
     this.buf[this.head] = deltaMs;
@@ -420,7 +443,10 @@ class FrameRingBuffer {
     this.count = 0;
     this.spikesOver33ms = 0;
     this.spikesOver50ms = 0;
+    this.stallsOver250ms = 0;
+    this.longStallsOver2000ms = 0;
     this.droppedSamples = 0;
+    this.maxObservedDeltaMs = 0;
   }
 
   public compute(
@@ -430,11 +456,14 @@ class FrameRingBuffer {
     avgRenderCpuMs: number
   ): FrameDistributionStats {
     const sufficientSamples = this.count >= MIN_FPS_SAMPLE_COUNT;
+    const sufficientPercentileSamples = this.count >= MIN_PERCENTILE_SAMPLE_COUNT;
     if (this.count === 0) {
       return {
         sampleCount: 0,
         minSampleCount: MIN_FPS_SAMPLE_COUNT,
+        minPercentileSampleCount: MIN_PERCENTILE_SAMPLE_COUNT,
         sufficientSamples: false,
+        sufficientPercentileSamples: false,
         droppedSamples: this.droppedSamples,
         currentFps: 0,
         avgFps: 0,
@@ -444,8 +473,11 @@ class FrameRingBuffer {
         p95FrameMs: 0,
         p99FrameMs: 0,
         maxFrameMs: 0,
+        maxObservedDeltaMs: +this.maxObservedDeltaMs.toFixed(2),
         spikesOver33ms: this.spikesOver33ms,
         spikesOver50ms: this.spikesOver50ms,
+        stallsOver250ms: this.stallsOver250ms,
+        longStallsOver2000ms: this.longStallsOver2000ms,
         avgTickCpuMs: +avgTickCpuMs.toFixed(2),
         avgRenderCpuMs: +avgRenderCpuMs.toFixed(2),
         lastTickCpuMs: +lastTickCpuMs.toFixed(2),
@@ -465,34 +497,43 @@ class FrameRingBuffer {
     values.sort((a, b) => a - b);
 
     const avgMs = sum / this.count;
-    const p50 = percentile(values, 50);
-    const p95 = percentile(values, 95);
-    const p99 = percentile(values, 99);
+    const p50 = sufficientPercentileSamples ? percentile(values, 50) : 0;
+    const p95 = sufficientPercentileSamples ? percentile(values, 95) : 0;
+    const p99 = sufficientPercentileSamples ? percentile(values, 99) : 0;
     const max = values[values.length - 1];
 
-    // 1% low FPS: average of the slowest 1% frames (at least 1 frame)
-    const slowCount = Math.max(1, Math.ceil(values.length * 0.01));
-    let slowSum = 0;
-    for (let i = values.length - slowCount; i < values.length; i++) {
-      slowSum += values[i];
+    // 1% low FPS: average of the slowest 1% frames (gated on adequate percentile sample count)
+    let low1PercentFps = 0;
+    if (sufficientPercentileSamples) {
+      const slowCount = Math.max(1, Math.ceil(values.length * 0.01));
+      let slowSum = 0;
+      for (let i = values.length - slowCount; i < values.length; i++) {
+        slowSum += values[i];
+      }
+      const slowAvgMs = slowSum / slowCount;
+      low1PercentFps = +(1000 / Math.max(1, slowAvgMs)).toFixed(1);
     }
-    const slowAvgMs = slowSum / slowCount;
 
     return {
       sampleCount: this.count,
       minSampleCount: MIN_FPS_SAMPLE_COUNT,
+      minPercentileSampleCount: MIN_PERCENTILE_SAMPLE_COUNT,
       sufficientSamples,
+      sufficientPercentileSamples,
       droppedSamples: this.droppedSamples,
       currentFps: sufficientSamples ? +(1000 / Math.max(1, latestMs)).toFixed(1) : 0,
       avgFps: sufficientSamples ? +(1000 / Math.max(1, avgMs)).toFixed(1) : 0,
-      low1PercentFps: sufficientSamples ? +(1000 / Math.max(1, slowAvgMs)).toFixed(1) : 0,
+      low1PercentFps,
       avgFrameMs: +avgMs.toFixed(2),
       p50FrameMs: +p50.toFixed(2),
       p95FrameMs: +p95.toFixed(2),
       p99FrameMs: +p99.toFixed(2),
       maxFrameMs: +max.toFixed(2),
+      maxObservedDeltaMs: +this.maxObservedDeltaMs.toFixed(2),
       spikesOver33ms: this.spikesOver33ms,
       spikesOver50ms: this.spikesOver50ms,
+      stallsOver250ms: this.stallsOver250ms,
+      longStallsOver2000ms: this.longStallsOver2000ms,
       avgTickCpuMs: +avgTickCpuMs.toFixed(2),
       avgRenderCpuMs: +avgRenderCpuMs.toFixed(2),
       lastTickCpuMs: +lastTickCpuMs.toFixed(2),

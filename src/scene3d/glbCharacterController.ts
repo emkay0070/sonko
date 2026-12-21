@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { disposeLoadedModel, load3DModelFromUrl } from './modelLoader';
+import {
+  cloneObjectWithOwnedResources,
+  disposeLoadedModel,
+  load3DModelFromUrl,
+} from './modelLoader';
 import { StoneCatalogItem, WorldPlaceId } from '../game/progression';
 import { SpeechState } from '../game/types';
 import { CHARACTER_SLOTS, ChildStyle } from './characters';
@@ -289,8 +293,17 @@ export class GLBCharacterController {
     }
   }
 
+  private clearCustomHandStoneTemplate() {
+    if (!this.customHandStoneTemplate) return;
+    disposeLoadedModel(this.customHandStoneTemplate);
+    this.customHandStoneTemplate = null;
+  }
+
   public setCustomHandStoneModel(normalizedStone: THREE.Object3D | null) {
-    this.customHandStoneTemplate = normalizedStone ? normalizedStone.clone(true) : null;
+    this.clearCustomHandStoneTemplate();
+    this.customHandStoneTemplate = normalizedStone
+      ? cloneObjectWithOwnedResources(normalizedStone)
+      : null;
     for (const entry of this.slots.values()) {
       this.applyHandStoneMeshToSlot(entry);
     }
@@ -537,6 +550,11 @@ export class GLBCharacterController {
       }
       existing.animRig?.mixer.stopAllAction();
       existing.mixer?.stopAllAction();
+      // Detach shared hand-stone clone before disposing slot wrapper so other slots and template stay valid
+      const customHandStone = existing.handStoneSocket.getObjectByName('CustomHandStone');
+      if (customHandStone) {
+        existing.handStoneSocket.remove(customHandStone);
+      }
       this.group.remove(existing.wrapper);
       disposeLoadedModel(existing.wrapper);
       this.slots.delete(slot);
@@ -1473,6 +1491,7 @@ export class GLBCharacterController {
     for (const slot of Array.from(this.slots.keys())) {
       this.clearSlot(slot, false);
     }
+    this.clearCustomHandStoneTemplate();
   }
 
   public getHairLodStats() {

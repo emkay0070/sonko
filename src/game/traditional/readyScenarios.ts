@@ -206,7 +206,7 @@ export const READY_SCENARIOS: Record<ReadyScenarioId, ReadyScenarioSpec> = {
     focusPoints: [
       'Wait past the configurable digital threshold (not a traditional rule)',
       'BUNCH! immediately ends the turn without consuming a retry chance',
-      'Next turn restarts ordinary progression from P1 / first unclaimed class',
+      'Next turn restarts eyes-closed READY procedure from P1 without repeating ordinary play',
     ],
     setup: {
       scenarioId: 'ready_bunch_demo',
@@ -228,7 +228,7 @@ export const READY_SCENARIOS: Record<ReadyScenarioId, ReadyScenarioSpec> = {
     focusPoints: [
       'Only 1 chance remains out of agreed allowance',
       'A genuine OFF! exhausts chances and enters READY_TURN_ENDED',
-      'Marks player for ordinary P1 / first-unclaimed restart next turn',
+      'Preserves READY qualification and restarts READY from P1 on next turn',
     ],
     setup: {
       scenarioId: 'ready_chance_exhaustion',

@@ -13,7 +13,8 @@
 
 | Feature | Classification | Code Evidence & Notes |
 | --- | --- | --- |
-| **Sonko (Ejjinja) Core Hopscotch Mechanics** | `IMPLEMENTED` | 5- & 10-square grids, stone toss, wind/puddle physics, hop sequences, single-foot balance, scoop, blind House (*Ekizimbe*) claim (`courtLayout.ts`, `sonko3DGameEngine.ts`). |
+| **Sonko (Ejjinja) Digital 5/10 Mechanics** | `IMPLEMENTED` | 5- & 10-square grids, stone toss, wind/puddle physics, hop sequences, single-foot balance, scoop, blind House (*Ekizimbe*) claim (`courtLayout.ts`, `sonko3DGameEngine.ts`, `tests/digitalGameplay.test.ts`). |
+| **Traditional 9-Class SONKO Simulation** | `IMPLEMENTED` | Pure ruleset engine (`traditionalSonkoEngine.ts`, `traditionalReadyEngine.ts`, `traditionalMatchEngine.ts`), X-Court `P1`–`P7`/`S1`–`S2`, Original & Alternative READY, Kiiyambi, bot AI, verified by 5 automated suites. |
 | **Game Modes: `SOLO`, `VS_BOT`, `TWO_PLAYER`, `TEAM_2V2`** | `IMPLEMENTED` | Full offline/local support with 3 AI difficulties (`EASY`, `NORMAL`, `HARD`). |
 | **Online 1v1 Multiplayer (`/ws`)** | `IMPLEMENTED` | Private 5-char rooms, `?room=CODE` deep links, public Quick Match FIFO queue, authoritative server toss evaluation, rematch voting (`server.ts`, `onlineClient.ts`). |
 | **Regional Tour Mode (`TourModal`)** | `PARTIALLY IMPLEMENTED` | Labeled `"Story · Uganda Courtyard Tour"`; works as a 4-venue completion stamp tracker (`1.0x`–`1.5x` Cowries), **not** a narrative story campaign. |

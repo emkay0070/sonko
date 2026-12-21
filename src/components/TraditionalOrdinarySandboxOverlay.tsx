@@ -761,25 +761,10 @@ export function TraditionalOrdinarySandboxOverlay({
                       : 'Required'}
                   </strong>
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    driver?.setMatchConfig({
-                      houseExhaustionNextTurn:
-                        matchState.config.houseExhaustionNextTurn === 'PROVISIONAL_RETURN_TO_READY'
-                          ? 'ORDINARY_P1_ALTERNATIVE'
-                          : 'PROVISIONAL_RETURN_TO_READY',
-                    })
-                  }
-                  className="px-2 py-1 rounded border border-white/14 bg-black/30 text-left cursor-pointer"
-                >
-                  Exhaustion:{' '}
-                  <strong className="text-[#EFB342]">
-                    {matchState.config.houseExhaustionNextTurn === 'PROVISIONAL_RETURN_TO_READY'
-                      ? 'READY'
-                      : 'Ord. P1'}
-                  </strong>
-                </button>
+                <div className="px-2 py-1 rounded border border-white/10 bg-black/25 text-left text-[#F5ECDD]/70">
+                  House Fail:{' '}
+                  <strong className="text-emerald-300">READY P1</strong>
+                </div>
                 <button
                   type="button"
                   onClick={() =>

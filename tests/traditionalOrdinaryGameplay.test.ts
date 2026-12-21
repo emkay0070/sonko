@@ -187,15 +187,11 @@ const pickup = retrieveTraditionalEkyana(s);
 assert(pickup.legal && pickup.state.stone.retrievedThisTraversal, 'Stone pickup must succeed');
 s = pickup.state;
 
-const skipP1Exit = attemptTraditionalStep(s, { point: startAnchor, stance: 'TURN_EXIT', intendedRegionIds: ['start_zone'] });
-assert(!skipP1Exit.legal && skipP1Exit.offEvent?.reason === 'WRONG_TARGET_CLASS_STEP', 'Skipping unblocked P1 after pickup must foul');
-
-const stepBackP1 = attemptTraditionalStep(s, { point: regionCenter(s, 'P1'), stance: 'ONE_FOOT', legUsed: oppositeLeg });
-assert(stepBackP1.legal, 'Hopping into cleared P1 on return must be legal');
-s = stepBackP1.state;
+const stepOnCollectedP1 = attemptTraditionalStep(s, { point: regionCenter(s, 'P1'), stance: 'ONE_FOOT', legUsed: oppositeLeg });
+assert(!stepOnCollectedP1.legal && stepOnCollectedP1.offEvent?.reason === 'STEPPED_ON_STONE_CLASS', 'Stepping into stone class P1 after collecting Ekyana must still foul (Rule 4)');
 
 const completeP1 = attemptTraditionalStep(s, { point: startAnchor, stance: 'TURN_EXIT', intendedRegionIds: ['start_zone'] });
-assert(completeP1.legal && completeP1.state.phase === 'TOSS_AIM', 'Completing P1 must return to TOSS_AIM');
+assert(completeP1.legal && completeP1.state.phase === 'TOSS_AIM', 'Exiting past blocked P1 after pickup must return to TOSS_AIM');
 assert(getActiveParticipant(completeP1.state).currentTargetRegionId === 'P2', 'Next target after P1 must be P2');
 
 // 5. Partially conquered court scenario (P1 conquered by opponent, P3 own house)
@@ -249,11 +245,10 @@ assert(!kTwoFootFoul.legal && kTwoFootFoul.offEvent?.reason === 'ILLEGAL_TWO_FOO
 const kStep = attemptTraditionalStep(kS, { point: kPt, stance: 'KIIYAMBI_ONE_FOOT', legUsed: 'LEFT' });
 assert(kStep.legal && kStep.state.lastStance === 'KIIYAMBI_ONE_FOOT', 'Granted Kiiyambi single-foot landing must be legal');
 
-// 8. Late progression -> READY_PENDING & traversal grant expiry
+// 8. Late progression -> READY_PENDING & Rule 4 on S2 after pickup
 let late = createTraditionalOrdinaryMatch(TRADITIONAL_SCENARIOS.late_ordinary_s1_s2.setup);
 assert(getActiveParticipant(late).currentTargetRegionId === 'S2', 'Last unclaimed target in late scenario must be S2');
 late = resolveTraditionalStoneThrow(late, regionCenter(late, 'S2')).state;
-// Hop straight over blocked/own sequence onto S1 (skipping own P1..P7 where allowed? No, opponent houses blocked, own houses restable)
 late = attemptTraditionalStep(late, { point: regionCenter(late, 'P1'), stance: 'HOUSE_REST' }).state;
 late = attemptTraditionalStep(late, { point: regionCenter(late, 'P3'), stance: 'HOUSE_REST' }).state;
 late = attemptTraditionalStep(late, { point: regionCenter(late, 'P5'), stance: 'HOUSE_REST' }).state;
@@ -266,7 +261,8 @@ assert(late.phase === 'FAR_TURNAROUND', 'Late scenario must reach FAR_TURNAROUND
 const latePickup = retrieveTraditionalEkyana(late);
 assert(latePickup.legal, 'Should retrieve S2 Ekyana from far turnaround');
 late = latePickup.state;
-late = attemptTraditionalStep(late, { point: regionCenter(late, 'S2'), stance: 'ONE_FOOT', legUsed: 'LEFT' }).state;
+const stepCollectedS2 = attemptTraditionalStep(late, { point: regionCenter(late, 'S2'), stance: 'ONE_FOOT', legUsed: 'LEFT' });
+assert(!stepCollectedS2.legal && stepCollectedS2.offEvent?.reason === 'STEPPED_ON_STONE_CLASS', 'Stepping into S2 after picking up Ekyana must trigger STEPPED_ON_STONE_CLASS (Rule 4)');
 late = attemptTraditionalStep(late, { point: regionCenter(late, 'P7'), stance: 'HOUSE_REST' }).state;
 late = attemptTraditionalStep(late, { point: regionCenter(late, 'P5'), stance: 'HOUSE_REST' }).state;
 late = attemptTraditionalStep(late, { point: regionCenter(late, 'P3'), stance: 'HOUSE_REST' }).state;
@@ -276,13 +272,129 @@ const readyPending = attemptTraditionalStep(late, { point: lateStart, stance: 'T
 assert(readyPending.legal && readyPending.state.phase === 'READY_PENDING', 'Clearing final unclaimed class S2 must enter READY_PENDING');
 assert(getActiveParticipant(readyPending.state).readyPending, 'Participant readyPending flag must be true');
 
-// 9. Turn rotation resets target to lowest unclaimed class
-const nextTurn = advanceTraditionalTurn(wrongClassThrow.state);
-assert(nextTurn.turnNumber === 2 && nextTurn.phase === 'TOSS_AIM', 'advanceTraditionalTurn must increment turn and enter TOSS_AIM');
-assert(getActiveParticipant(nextTurn).participantId === 'namukasa', 'Turn must pass to Namukasa');
-assert(getActiveParticipant(nextTurn).currentTargetRegionId === 'P1', 'Next player restarts at lowest unclaimed class P1');
+// 9. Turn rotation & TRC-01 Rule 1 — Ordinary Progression Persistence across OFF, exhaustion, turn loss, and house ownership
+{
+  let r1 = createTraditionalOrdinaryMatch({
+    ...TRADITIONAL_SCENARIOS.clean_court.setup,
+    agreedChanceAllowance: 2,
+    initialTargetOverrideByPlayer: { kato: 'P4' },
+  });
+  // Simulate previously completed P1, P2, P3
+  r1 = {
+    ...r1,
+    participants: r1.participants.map((p) =>
+      p.participantId === 'kato' ? { ...p, completedTargetsThisTurn: ['P1', 'P2', 'P3'] } : p
+    ),
+  };
 
-const nextTurnConq = advanceTraditionalTurn(throwConquered.state);
-assert(getActiveParticipant(nextTurnConq).currentTargetRegionId === 'P2', 'Next player skips conquered P1 and starts at P2');
+  // OFF with remaining chances retries P4 immediately without resetting completed targets
+  const firstOff = resolveTraditionalStoneThrow(r1, { x: 0.05, y: 0.5 });
+  assert(!firstOff.legal && firstOff.state.phase === 'TOSS_AIM', 'First OFF with chances left stays in TOSS_AIM');
+  assert(getActiveParticipant(firstOff.state).chancesRemaining === 1, 'Chances decrement to 1');
+  assert(getActiveParticipant(firstOff.state).currentTargetRegionId === 'P4', 'Current target stays P4 on OFF');
+  assert(
+    getActiveParticipant(firstOff.state).completedTargetsThisTurn.join(',') === 'P1,P2,P3',
+    'Previously completed targets P1,P2,P3 remain preserved after OFF'
+  );
 
-console.log('All Phase 09C Traditional SONKO Ordinary Gameplay Tests passed successfully!');
+  // Second OFF exhausts chances -> TURN_OFF, preserves P4 + P1..P3
+  const secondOff = resolveTraditionalStoneThrow(firstOff.state, { x: 0.05, y: 0.5 });
+  assert(!secondOff.legal && secondOff.state.phase === 'TURN_OFF', 'Exhausting chances enters TURN_OFF');
+  assert(getActiveParticipant(secondOff.state).chancesRemaining === 0, 'Chances drop to 0');
+  assert(getActiveParticipant(secondOff.state).currentTargetRegionId === 'P4', 'Exhaustion preserves P4 (never resets to P1)');
+  assert(
+    getActiveParticipant(secondOff.state).completedTargetsThisTurn.join(',') === 'P1,P2,P3',
+    'Exhaustion preserves completed P1..P3'
+  );
+
+  // Turn passes to Namukasa (starts at P1), then back to Kato -> Kato resumes at P4 (NOT P1!)
+  const namTurn = advanceTraditionalTurn(secondOff.state);
+  assert(namTurn.turnNumber === 2 && namTurn.phase === 'TOSS_AIM', 'Turn advances to #2');
+  assert(getActiveParticipant(namTurn).participantId === 'namukasa', 'Namukasa becomes active');
+  assert(getActiveParticipant(namTurn).currentTargetRegionId === 'P1', 'Namukasa starts her own progression at P1');
+
+  const katoBack = advanceTraditionalTurn(namTurn);
+  assert(getActiveParticipant(katoBack).participantId === 'kato', 'Turn returns to Kato');
+  assert(katoBack.phase === 'TOSS_AIM', 'Kato resumes ordinary tossing');
+  assert(getActiveParticipant(katoBack).currentTargetRegionId === 'P4', 'Kato resumes at P4, NOT P1 (TRC-01 Rule 1)');
+  assert(
+    getActiveParticipant(katoBack).completedTargetsThisTurn.join(',') === 'P1,P2,P3',
+    'Kato retains completed P1..P3 upon turn return'
+  );
+  assert(getActiveParticipant(katoBack).chancesRemaining === 2, 'New turn replenishes agreed chance allowance');
+
+  // If P4 is conquered while Kato awaits his turn, Kato skips conquered P4 -> P5 cleanly
+  const withP4House: TraditionalOrdinaryState = {
+    ...namTurn,
+    houses: {
+      ...namTurn.houses,
+      P4: {
+        ownerId: 'namukasa',
+        ownerLabel: 'Namukasa',
+        initial: 'N',
+        symbol: 'waves',
+        stencil: 'basket_weave',
+        color: '#2563EB',
+        accentColor: '#93C5FD',
+        isProtectedLoserHouse: false,
+      },
+    },
+  };
+  const katoSkipsConqueredP4 = advanceTraditionalTurn(withP4House);
+  assert(
+    getActiveParticipant(katoSkipsConqueredP4).currentTargetRegionId === 'P5',
+    'Resuming when P4 was claimed advances to next unclaimed class P5 (not P1)'
+  );
+
+  // Conquered P1 skipped on opponent turn rotation
+  const nextTurnConq = advanceTraditionalTurn(throwConquered.state);
+  assert(getActiveParticipant(nextTurnConq).currentTargetRegionId === 'P2', 'Next player skips conquered P1 and starts at P2');
+}
+
+// 10. TRC-01 Rule 4 on paired OPEN (P4/P5): Ekyana in P4 keeps P4 forbidden after pickup
+{
+  let paired = createTraditionalOrdinaryMatch({
+    ...TRADITIONAL_SCENARIOS.clean_court.setup,
+    initialTargetOverrideByPlayer: { kato: 'P4' },
+  });
+  paired = resolveTraditionalStoneThrow(paired, regionCenter(paired, 'P4')).state;
+  for (const id of ['P1', 'P2', 'P3'] as const) {
+    paired = attemptTraditionalStep(paired, { point: regionCenter(paired, id), stance: 'ONE_FOOT', legUsed: 'LEFT' }).state;
+  }
+  paired = attemptTraditionalStep(paired, { point: regionCenter(paired, 'P5'), stance: 'ONE_FOOT', legUsed: 'LEFT' }).state;
+  for (const id of ['P6', 'P7'] as const) {
+    paired = attemptTraditionalStep(paired, { point: regionCenter(paired, id), stance: 'ONE_FOOT', legUsed: 'LEFT' }).state;
+  }
+  paired = attemptTraditionalStep(paired, { point: regionCenter(paired, 'S1'), stance: 'TWO_FEET_OPEN', legUsed: 'LEFT' }).state;
+  const farCenter = paired.topology.anchorZones.find((z) => z.kind === 'far_exit_zone')!.center;
+  paired = attemptTraditionalStep(paired, { point: farCenter, stance: 'TURN_EXIT', intendedRegionIds: ['far_exit_zone'] }).state;
+  paired = attemptTraditionalTurnaround(paired).state;
+  paired = attemptTraditionalStep(paired, { point: regionCenter(paired, 'S2'), stance: 'TWO_FEET_OPEN', legUsed: 'LEFT' }).state;
+  for (const id of ['P7', 'P6'] as const) {
+    paired = attemptTraditionalStep(paired, { point: regionCenter(paired, id), stance: 'ONE_FOOT', legUsed: 'LEFT' }).state;
+  }
+  const openFromP6Foul = attemptTraditionalStep(paired, { point: regionCenter(paired, 'P5'), stance: 'TWO_FEET_OPEN', legUsed: 'LEFT' });
+  assert(!openFromP6Foul.legal && openFromP6Foul.offEvent?.reason === 'ILLEGAL_OPEN_POSTURE', 'Restricted OPEN P4/P5 rejects TWO_FEET_OPEN when Ekyana sits in P4');
+  // Re-step cleanly from state before foul: we called attemptTraditionalStep on paired without mutating it
+  paired = attemptTraditionalStep(paired, { point: regionCenter(paired, 'P5'), stance: 'ONE_FOOT', legUsed: 'LEFT' }).state;
+  assert(canRetrieveEkyanaHere(paired), 'Can retrieve Ekyana from P4 while standing in sibling P5');
+  paired = retrieveTraditionalEkyana(paired).state;
+
+  // Rule 4: P4 stays forbidden even after Ekyana is retrieved!
+  const stepCollectedP4 = attemptTraditionalStep(paired, { point: regionCenter(paired, 'P4'), stance: 'ONE_FOOT', legUsed: 'LEFT' });
+  assert(!stepCollectedP4.legal && stepCollectedP4.offEvent?.reason === 'STEPPED_ON_STONE_CLASS', 'Stepping into P4 after retrieving Ekyana must foul with STEPPED_ON_STONE_CLASS');
+
+  // Completing return past P4 via P3 -> P2 -> P1 -> START legally completes P4
+  for (const id of ['P3', 'P2', 'P1'] as const) {
+    const r = attemptTraditionalStep(paired, { point: regionCenter(paired, id), stance: 'ONE_FOOT', legUsed: 'LEFT' });
+    assert(r.legal, `Return step ${id} after picking up P4 stone must succeed`);
+    paired = r.state;
+  }
+  const startCenter = paired.topology.anchorZones.find((z) => z.kind === 'start_zone')!.center;
+  const doneP4 = attemptTraditionalStep(paired, { point: startCenter, stance: 'TURN_EXIT', intendedRegionIds: ['start_zone'] });
+  assert(doneP4.legal && doneP4.state.phase === 'TOSS_AIM', 'Exiting at start completes P4 traversal');
+  assert(getActiveParticipant(doneP4.state).currentTargetRegionId === 'P5', 'Target advances to P5');
+}
+
+console.log('All Phase 09C + TRC-01 Traditional SONKO Ordinary Gameplay Tests passed successfully!');
+

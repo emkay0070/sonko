@@ -173,14 +173,29 @@ assert(cleared.legal && cleared.state.currentRegionId === 'P2', 'False OFF! must
 assert(getActiveReadyParticipant(cleared.state).chancesRemaining === 3, 'False OFF! must NOT consume a chance');
 assert(getActiveReadyParticipant(cleared.state).falseOffDisputesSurvived === 1, 'False OFF! counter must increment');
 
-// 10. Chance exhaustion -> READY_TURN_ENDED
+// 10. TRC-01 Rule 2 — READY foul preserves qualification/houses and chance exhaustion queues READY restart on next turn
 let exh = createTraditionalReadyState(READY_SCENARIOS.ready_chance_exhaustion.setup);
 const lastFoul = callReadyQuery(attemptReadyStep(exh, { x: exh.topology.boundsNorm!.left, y: 0.68 }).state);
 assert(!lastFoul.legal && lastFoul.offRecord?.reason === 'BOUNDARY_LINE_CONTACT', 'Line touch must foul');
 assert(lastFoul.state.phase === 'READY_TURN_ENDED', 'Exhausting final chance must end turn');
-assert(getActiveReadyParticipant(lastFoul.state).requiresOrdinaryRestartNextTurn, 'Must mark player for ordinary restart next turn');
+assert(getActiveReadyParticipant(lastFoul.state).readyQualified === true, 'READY qualification must persist on exhaustion');
+assert(getActiveReadyParticipant(lastFoul.state).requiresReadyRestartNextTurn === true, 'Must mark player for READY restart from P1 next turn');
 
-// 11. BUNCH hesitation timer & manual trigger (does NOT consume retry chance)
+// Foul while chances remain preserves houses, readyQualified, and resets traversal to START/P1
+{
+  let midFoul = createTraditionalReadyState(READY_SCENARIOS.ready_own_house_rest.setup);
+  const initialHouses = Object.keys(midFoul.houses).length;
+  midFoul = callReadyMyHouse(attemptReadyStep(midFoul, centerOf(midFoul, 'P2')).state).state;
+  midFoul = closeEyesAndContinue(midFoul).state;
+  assert(midFoul.currentTierIndex === 1 && midFoul.validatedTierHistory.length >= 1, 'P2 validated before foul');
+  const foulSkip = callReadyQuery(attemptReadyStep(midFoul, centerOf(midFoul, 'P6')).state);
+  assert(!foulSkip.legal && foulSkip.state.phase === 'READY_EYES_CLOSED_STEP', 'Foul with chances left restarts READY immediately');
+  assert(foulSkip.state.currentTierIndex === -1 && foulSkip.state.validatedTierHistory.length === 0, 'READY traversal resets to starting position');
+  assert(getActiveReadyParticipant(foulSkip.state).readyQualified === true, 'READY qualification preserved on mid-READY foul');
+  assert(Object.keys(foulSkip.state.houses).length === initialHouses, 'Previously built houses preserved on mid-READY foul');
+}
+
+// 11. BUNCH hesitation timer & manual trigger (does NOT consume retry chance; preserves READY qualification)
 let bunch = createTraditionalReadyState(READY_SCENARIOS.ready_bunch_demo.setup);
 const tickMid = tickReadyBunchTimer(bunch, 4);
 assert(tickMid !== null && tickMid.legal && tickMid.state.hesitationTimerSec === 4, 'BUNCH timer must accumulate cleanly');
@@ -188,9 +203,12 @@ const tickExpire = tickReadyBunchTimer(tickMid!.state, 5);
 assert(tickExpire !== null && !tickExpire.legal && tickExpire.offRecord?.reason === 'BUNCH_HESITATION', 'Exceeding BUNCH threshold must trigger BUNCH!');
 assert(tickExpire!.state.phase === 'READY_TURN_ENDED', 'BUNCH! must end turn immediately');
 assert(getActiveReadyParticipant(tickExpire!.state).chancesRemaining === 3, 'BUNCH! must NOT consume a READY retry chance');
-assert(getActiveReadyParticipant(tickExpire!.state).requiresOrdinaryRestartNextTurn, 'BUNCH! must require ordinary restart next turn');
+assert(getActiveReadyParticipant(tickExpire!.state).readyQualified === true, 'BUNCH! preserves READY qualification');
+assert(getActiveReadyParticipant(tickExpire!.state).requiresReadyRestartNextTurn === true, 'BUNCH! must schedule READY restart from P1 on next turn');
 
 const manualBunch = triggerReadyBunch(bunch);
 assert(!manualBunch.legal && manualBunch.state.phase === 'READY_TURN_ENDED', 'Manual BUNCH trigger must end turn');
+assert(getActiveReadyParticipant(manualBunch.state).requiresReadyRestartNextTurn === true, 'Manual BUNCH preserves READY restart next turn');
 
-console.log('All Phase 09D Traditional SONKO READY Tests passed successfully!');
+console.log('All Phase 09D + TRC-01 Traditional SONKO READY Tests passed successfully!');
+

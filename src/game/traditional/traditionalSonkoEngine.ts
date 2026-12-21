@@ -120,16 +120,40 @@ export function isRegionBlockedForPlayer(
   regionId: string,
   participantId = getActiveParticipant(state).participantId
 ): boolean {
-  if (
-    !state.stone.retrievedThisTraversal &&
-    state.stone.location === 'IN_CLASS' &&
-    state.stone.regionId === regionId
-  ) {
+  // Rule 4: Throughout the entire ordinary traversal (outward, return before collection,
+  // stone collection, and return after collection), the target class stays forbidden.
+  if (state.stone.regionId === regionId) {
     return true;
   }
   const house = state.houses[regionId];
   if (!house) return false;
   return house.ownerId !== participantId;
+}
+
+export function resolveResumedOrdinaryTarget(
+  houses: Record<string, TraditionalHouseMarkingSpec>,
+  completedTargets: string[],
+  savedTargetId: string | null
+): string | null {
+  const completedSet = new Set(completedTargets);
+  if (savedTargetId && !houses[savedTargetId] && !completedSet.has(savedTargetId)) {
+    return savedTargetId;
+  }
+  const startIdx = savedTargetId
+    ? Math.max(
+        0,
+        TRADITIONAL_CLASS_SEQUENCE.indexOf(
+          savedTargetId as (typeof TRADITIONAL_CLASS_SEQUENCE)[number]
+        )
+      )
+    : 0;
+  for (let i = startIdx; i < TRADITIONAL_CLASS_SEQUENCE.length; i++) {
+    const candidate = TRADITIONAL_CLASS_SEQUENCE[i];
+    if (!houses[candidate] && !completedSet.has(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 export function isTierFullyBlockedOnCourt(
@@ -201,7 +225,30 @@ function failWithOff(
   const next = cloneState(baseState);
   const active = next.participants[next.activeParticipantIndex];
   active.foulsCommitted += 1;
+  active.chancesConsumed += 1;
+  active.chancesRemaining = Math.max(0, active.chancesRemaining - 1);
   active.changeLegArmed = false;
+
+  // Rule 1: Preserve completed classes, currentTargetRegionId, and previously built houses.
+  // Reset only temporary traversal coordinates/stone placement back to START.
+  const startAnchor = getStartAnchor(next.topology);
+  next.playerX = startAnchor.x;
+  next.playerY = startAnchor.y;
+  next.currentTierIndex = START_TIER_INDEX;
+  next.currentRegionId = null;
+  next.lastStance = 'TURN_EXIT';
+  next.balanceSway = 0;
+  next.isOpenCallAnnounced = false;
+  next.visitedTierHistory = [];
+  next.stone = {
+    location: 'IN_HAND',
+    regionId: null,
+    x: startAnchor.x,
+    y: startAnchor.y,
+    zLift: 0,
+    rot: 0,
+    retrievedThisTraversal: false,
+  };
 
   const offEvent: TraditionalOffEvent = {
     reason,
@@ -213,10 +260,16 @@ function failWithOff(
     point,
   };
 
-  next.phase = 'TURN_OFF';
   next.lastOffEvent = offEvent;
   next.lastVerbalCue = makeVerbalCue('OFF', `OFF! ${message}`);
-  next.statusMessage = `OFF! (${active.displayName}) — ${message}`;
+
+  if (active.chancesRemaining > 0) {
+    next.phase = 'TOSS_AIM';
+    next.statusMessage = `OFF! (${active.displayName}) — ${message} ${active.chancesRemaining} chance(s) left — retry ${active.currentTargetRegionId ?? 'current target'}.`;
+  } else {
+    next.phase = 'TURN_OFF';
+    next.statusMessage = `OFF! (${active.displayName}) — ${message} Ordinary chances exhausted — turn ends.`;
+  }
 
   return {
     state: next,
@@ -234,6 +287,7 @@ export function createTraditionalOrdinaryMatch(
     ...DEFAULT_TRADITIONAL_BLOCKER_CONFIG,
     ...(setup.blockerConfig ?? {}),
   };
+  const agreedChanceAllowance = setup.agreedChanceAllowance ?? 3;
 
   const houses: Record<string, TraditionalHouseMarkingSpec> = {
     ...(setup.preconfiguredHouses ?? {}),
@@ -253,6 +307,11 @@ export function createTraditionalOrdinaryMatch(
         : getNextUnclaimedOrdinaryClass(houses, null);
 
     const allCleared = firstTarget === null;
+    const initChances = setup.initialChancesRemainingByPlayer?.[p.participantId];
+    const chancesRemaining =
+      typeof initChances === 'number'
+        ? Math.max(0, Math.min(3, initChances))
+        : agreedChanceAllowance;
 
     return {
       ...p,
@@ -267,6 +326,8 @@ export function createTraditionalOrdinaryMatch(
       withdrawn: Boolean(p.withdrawn),
       foulsCommitted: 0,
       traversalsCompleted: 0,
+      chancesRemaining,
+      chancesConsumed: 0,
     };
   });
 
@@ -298,6 +359,7 @@ export function createTraditionalOrdinaryMatch(
     scenarioId: setup.scenarioId,
     topology,
     blockerConfig,
+    agreedChanceAllowance,
     participants,
     activeParticipantIndex: activeIdx,
     turnNumber: 1,
@@ -1112,16 +1174,14 @@ export function attemptTraditionalStep(
 
   const region = hit.region;
 
-  // 5. Forbidden stone class before retrieval
-  if (
-    !state.stone.retrievedThisTraversal &&
-    state.stone.location === 'IN_CLASS' &&
-    state.stone.regionId === region.id
-  ) {
+  // 5. Forbidden stone target class throughout ENTIRE traversal (before AND after Ekyana pickup — Rule 4)
+  if (state.stone.regionId === region.id) {
     return failWithOff(
       state,
       'STEPPED_ON_STONE_CLASS',
-      `Stepped inside ${region.id} while Ekyana is still sitting there.`,
+      state.stone.retrievedThisTraversal
+        ? `Stepped inside ${region.id} after collecting Ekyana — the thrown class remains forbidden for the entire traversal.`
+        : `Stepped inside ${region.id} while Ekyana is still sitting there.`,
       region.id,
       intent.point
     );
@@ -1373,12 +1433,11 @@ export function advanceTraditionalTurn(
   const next = cloneState(state);
   const leaving = next.participants[next.activeParticipantIndex];
 
-  // Clear 'turn'-duration grants on turn end
+  // Clear 'turn'-duration grants on turn end, while preserving leaving player's ordinary progression (Rule 1)
   const keptGrants = (next.grantsByParticipant[leaving.participantId] ?? []).filter(
     (g) => g.duration !== 'turn' && g.remainingTraversals > 0
   );
   next.grantsByParticipant[leaving.participantId] = keptGrants;
-  leaving.completedTargetsThisTurn = [];
   leaving.changeLegArmed = false;
 
   const count = next.participants.length;
@@ -1395,13 +1454,22 @@ export function advanceTraditionalTurn(
   next.turnNumber += 1;
 
   const incoming = next.participants[nextIdx];
-  const restartTarget = incoming.readyPending
-    ? null
-    : getNextUnclaimedOrdinaryClass(next.houses, null);
-
-  incoming.currentTargetRegionId = restartTarget;
-  incoming.completedTargetsThisTurn = [];
+  incoming.chancesRemaining = next.agreedChanceAllowance;
   incoming.changeLegArmed = false;
+
+  let resumedTarget: string | null = null;
+  if (!incoming.readyPending) {
+    resumedTarget = resolveResumedOrdinaryTarget(
+      next.houses,
+      incoming.completedTargetsThisTurn,
+      incoming.currentTargetRegionId
+    );
+    incoming.currentTargetRegionId = resumedTarget;
+    if (resumedTarget === null) {
+      incoming.completedAllOrdinary = true;
+      incoming.readyPending = true;
+    }
+  }
 
   const startAnchor = getStartAnchor(next.topology);
   next.playerX = startAnchor.x;
@@ -1432,7 +1500,7 @@ export function advanceTraditionalTurn(
   next.phase = incoming.readyPending ? 'READY_PENDING' : 'TOSS_AIM';
   next.statusMessage = incoming.readyPending
     ? `${incoming.displayName} awaits READY phase (Phase 09D).`
-    : `${incoming.displayName}'s turn #${next.turnNumber} — restart ordinary throw at ${restartTarget}.`;
+    : `${incoming.displayName}'s turn #${next.turnNumber} — resume ordinary throw at ${resumedTarget}.`;
 
   return next;
 }

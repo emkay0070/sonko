@@ -3044,6 +3044,7 @@ export function mountUgandanCompoundScene(
       wrapper.add(stoneScene);
       court3D.setCustomStoneModel(wrapper);
       glbChars.setCustomHandStoneModel(wrapper);
+      disposeLoadedModel(wrapper);
       return {
         animations: gltf.animations.map((c) => c.name || 'Clip'),
         hasSkeleton: false,

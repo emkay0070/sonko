@@ -19,7 +19,11 @@ import {
   type TraditionalMatchScenarioSetup,
   type TraditionalMatchState,
 } from './matchTypes';
-import { createTraditionalOrdinaryMatch, getNextUnclaimedOrdinaryClass } from './traditionalSonkoEngine';
+import {
+  createTraditionalOrdinaryMatch,
+  getNextUnclaimedOrdinaryClass,
+  resolveResumedOrdinaryTarget,
+} from './traditionalSonkoEngine';
 import { createTraditionalReadyState } from './traditionalReadyEngine';
 import type { TraditionalOrdinaryState } from './types';
 import type { TraditionalReadyState } from './readyTypes';
@@ -65,8 +69,9 @@ function buildOrdinaryForActive(
   >,
   preservedGrants?: Record<string, ActiveKiiyambiGrant[]>
 ): TraditionalOrdinaryState {
+  const activeMatch = state.participants[state.activeParticipantIndex];
   const ordered = [
-    state.participants[state.activeParticipantIndex],
+    activeMatch,
     ...state.participants.filter((_, i) => i !== state.activeParticipantIndex),
   ];
 
@@ -74,8 +79,40 @@ function buildOrdinaryForActive(
     scenarioId: 'clean_court',
     players: ordered,
     preconfiguredHouses: { ...state.houses },
+    agreedChanceAllowance: state.config.agreedChanceAllowance,
     blockerConfig: state.config.ordinaryBlockers,
   });
+
+  const byId = new Map(state.participants.map((p) => [p.participantId, p]));
+  ord.participants = ord.participants.map((op) => {
+    const mp = byId.get(op.participantId);
+    if (!mp) return op;
+    const completed = [...mp.completedOrdinaryTargets];
+    const alreadyReady = mp.completedAllOrdinary || mp.readyQualified;
+    const resumedTarget = alreadyReady
+      ? null
+      : resolveResumedOrdinaryTarget(state.houses, completed, mp.ordinaryTargetRegionId);
+    const allCleared = alreadyReady || resumedTarget === null;
+    const chances =
+      mp.participantId === activeMatch.participantId
+        ? mp.ordinaryChancesRemaining
+        : state.config.agreedChanceAllowance;
+    return {
+      ...op,
+      currentTargetRegionId: resumedTarget,
+      completedTargetsThisTurn: completed,
+      completedAllOrdinary: allCleared,
+      readyPending: allCleared,
+      supportingLeg: mp.supportingLeg,
+      chancesRemaining: Math.max(0, Math.min(3, chances)),
+    };
+  });
+
+  const ordActive = ord.participants[ord.activeParticipantIndex] ?? ord.participants[0];
+  ord.phase = ordActive.readyPending ? 'READY_PENDING' : 'TOSS_AIM';
+  ord.statusMessage = ordActive.readyPending
+    ? `${ordActive.displayName} has completed ordinary classes and awaits READY.`
+    : `${ordActive.displayName}'s turn — throw Ekyana into ${ordActive.currentTargetRegionId}.`;
 
   const grantsByParticipant: Record<string, ActiveKiiyambiGrant[]> = {};
   for (const p of state.participants) {
@@ -120,7 +157,7 @@ function buildReadyForActive(
     initialChancesRemaining:
       state.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL'
         ? active.sharedChancesRemaining
-        : state.config.agreedChanceAllowance,
+        : active.readyChancesRemaining,
     initialPhase: 'READY_PREP_AIM',
     initialVisibilityMode: 'FULL_SIGHT',
   });
@@ -133,6 +170,7 @@ function cloneMatchState(state: TraditionalMatchState): TraditionalMatchState {
     participants: state.participants.map((p) => ({
       ...p,
       ownedHouseIds: [...p.ownedHouseIds],
+      completedOrdinaryTargets: [...p.completedOrdinaryTargets],
     })),
     houses: { ...state.houses },
     ordinary: {
@@ -154,7 +192,16 @@ function cloneMatchState(state: TraditionalMatchState): TraditionalMatchState {
         center: { ...z.center },
       })),
     },
-    ready: state.ready ? { ...state.ready, houses: { ...state.houses } } : null,
+    ready: state.ready
+      ? {
+          ...state.ready,
+          houses: { ...state.houses },
+          participants: state.ready.participants.map((p) => ({
+            ...p,
+            ownedHouseIds: [...p.ownedHouseIds],
+          })),
+        }
+      : null,
     houseBuilding: state.houseBuilding
       ? {
           ...state.houseBuilding,
@@ -306,14 +353,23 @@ export function createTraditionalMatchState(
     ...(setup.preconfiguredHouses ?? {}),
   };
 
+  const initialTarget = getNextUnclaimedOrdinaryClass(houses, null);
   const participants: MatchParticipantRecord[] = setup.players.map((p) => {
     const ownedHouseIds = deriveOwnedIds(houses, p.participantId);
+    const allCleared = initialTarget === null;
     return {
       ...p,
       stoneId: p.stoneId ?? 'river_pebble',
       withdrawn: Boolean(p.withdrawn),
       ownedHouseIds,
-      nextTurnStartStage: 'ORDINARY',
+      nextTurnStartStage: allCleared ? 'READY' : 'ORDINARY',
+      ordinaryTargetRegionId: initialTarget,
+      completedOrdinaryTargets: [],
+      completedAllOrdinary: allCleared,
+      readyQualified: allCleared,
+      supportingLeg: 'LEFT',
+      ordinaryChancesRemaining: config.agreedChanceAllowance,
+      readyChancesRemaining: config.agreedChanceAllowance,
       sharedChancesRemaining: config.agreedChanceAllowance,
       houseBuildingChancesRemaining:
         typeof setup.initialHouseChancesRemaining === 'number'
@@ -331,6 +387,12 @@ export function createTraditionalMatchState(
 
   const active = participants[activeParticipantIndex];
   const initialStage = setup.initialStage ?? 'ORDINARY';
+  if (initialStage === 'READY' || initialStage === 'HOUSE_BUILDING') {
+    active.completedAllOrdinary = true;
+    active.readyQualified = true;
+    active.nextTurnStartStage = 'READY';
+    active.ordinaryTargetRegionId = null;
+  }
 
   const base: TraditionalMatchState = {
     scenarioId: setup.scenarioId,
@@ -417,6 +479,24 @@ export function syncOrdinaryIntoMatch(
     { ...ordinary, houses: { ...next.houses } },
     next.topology
   );
+  const byId = new Map(ordinary.participants.map((p) => [p.participantId, p]));
+  const activeId = next.participants[next.activeParticipantIndex]?.participantId;
+  for (const mp of next.participants) {
+    const op = byId.get(mp.participantId);
+    if (!op) continue;
+    mp.ordinaryTargetRegionId = op.currentTargetRegionId;
+    mp.completedOrdinaryTargets = [...op.completedTargetsThisTurn];
+    mp.completedAllOrdinary = op.completedAllOrdinary;
+    mp.supportingLeg = op.supportingLeg;
+    if (mp.participantId === activeId) {
+      mp.ordinaryChancesRemaining = op.chancesRemaining;
+    }
+    if (op.readyPending) {
+      mp.readyQualified = true;
+      mp.completedAllOrdinary = true;
+      mp.nextTurnStartStage = 'READY';
+    }
+  }
   if (ordinary.phase === 'READY_PENDING') {
     next.statusMessage = `${getActiveMatchParticipant(next).displayName} cleared ordinary play — proceed to READY.`;
   } else {
@@ -436,8 +516,20 @@ export function syncReadyIntoMatch(
   next.ready = { ...ready, houses: { ...next.houses } };
   const active = next.participants[next.activeParticipantIndex];
   const rActive = ready.participants[ready.activeParticipantIndex];
-  if (rActive && next.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL') {
-    active.sharedChancesRemaining = rActive.chancesRemaining;
+  if (rActive) {
+    active.completedAllOrdinary = true;
+    active.readyQualified = rActive.readyQualified || active.readyQualified;
+    active.readyChancesRemaining = rActive.chancesRemaining;
+    if (next.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL') {
+      active.sharedChancesRemaining = rActive.chancesRemaining;
+    }
+    if (
+      ready.phase === 'READY_TURN_ENDED' ||
+      rActive.requiresReadyRestartNextTurn ||
+      ready.phase === 'HOUSE_BUILDING_PENDING'
+    ) {
+      active.nextTurnStartStage = 'READY';
+    }
   }
   if (ready.phase === 'HOUSE_BUILDING_PENDING') {
     next.statusMessage = `${active.displayName} completed READY — proceed to backward house building!`;
@@ -452,6 +544,11 @@ export function transitionMatchToReady(state: TraditionalMatchState): MatchActio
     return { state, legal: false, message: 'Match is already complete.' };
   }
   const next = cloneMatchState(state);
+  const active = next.participants[next.activeParticipantIndex];
+  active.completedAllOrdinary = true;
+  active.readyQualified = true;
+  active.nextTurnStartStage = 'READY';
+  active.ordinaryTargetRegionId = null;
   next.stage = 'READY';
   next.houseBuilding = null;
   next.ready = buildReadyForActive(next);
@@ -462,7 +559,7 @@ export function transitionMatchToReady(state: TraditionalMatchState): MatchActio
       req.reason = 'Forbidden during READY';
     }
   }
-  next.statusMessage = `${getActiveMatchParticipant(next).displayName} entered READY phase (no Kiiyambi permitted).`;
+  next.statusMessage = `${active.displayName} entered READY phase (no Kiiyambi permitted).`;
   return { state: next, legal: true, message: next.statusMessage };
 }
 
@@ -472,10 +569,13 @@ export function transitionMatchToHouseBuilding(state: TraditionalMatchState): Ma
   }
   const next = cloneMatchState(state);
   const active = next.participants[next.activeParticipantIndex];
+  active.completedAllOrdinary = true;
+  active.readyQualified = true;
+  active.nextTurnStartStage = 'READY';
   const chances =
     next.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL'
       ? active.sharedChancesRemaining
-      : next.config.agreedChanceAllowance;
+      : active.houseBuildingChancesRemaining;
   active.houseBuildingChancesRemaining = chances;
   next.stage = 'HOUSE_BUILDING';
   next.ready = null;
@@ -496,7 +596,7 @@ export function transitionMatchToHouseBuilding(state: TraditionalMatchState): Ma
 
 /**
  * Rotate turn to next eligible (non-withdrawn) player.
- * Clears 'turn'-duration Kiiyambi grants while preserving all persistent house ownership.
+ * Preserves each player's ordinary progression, READY qualification, and house ownership (TRC-01 Rules 1-3).
  */
 export function rotateMatchTurn(state: TraditionalMatchState): TraditionalMatchState {
   const next = cloneMatchState(state);
@@ -532,6 +632,8 @@ export function rotateMatchTurn(state: TraditionalMatchState): TraditionalMatchS
   next.activeParticipantIndex = nextIdx;
   next.turnNumber += 1;
   const incoming = next.participants[nextIdx];
+  incoming.ordinaryChancesRemaining = next.config.agreedChanceAllowance;
+  incoming.readyChancesRemaining = next.config.agreedChanceAllowance;
   incoming.sharedChancesRemaining = next.config.agreedChanceAllowance;
   incoming.houseBuildingChancesRemaining = next.config.agreedChanceAllowance;
 
@@ -544,16 +646,29 @@ export function rotateMatchTurn(state: TraditionalMatchState): TraditionalMatchS
   }
 
   next.ordinary = buildOrdinaryForActive(next, keptGrants);
-  if (incoming.nextTurnStartStage === 'READY') {
+  const ordIncoming = next.ordinary.participants[0];
+  if (ordIncoming) {
+    incoming.ordinaryTargetRegionId = ordIncoming.currentTargetRegionId;
+    incoming.completedAllOrdinary = ordIncoming.completedAllOrdinary;
+    if (ordIncoming.readyPending) {
+      incoming.readyQualified = true;
+      incoming.nextTurnStartStage = 'READY';
+    }
+  }
+
+  if (incoming.readyQualified || incoming.nextTurnStartStage === 'READY') {
+    incoming.readyQualified = true;
+    incoming.completedAllOrdinary = true;
+    incoming.nextTurnStartStage = 'READY';
     next.stage = 'READY';
     next.ready = buildReadyForActive(next);
     next.houseBuilding = null;
-    next.statusMessage = `Turn #${next.turnNumber}: ${incoming.displayName} resumes at READY (provisional house-exhaustion rule).`;
+    next.statusMessage = `Turn #${next.turnNumber}: ${incoming.displayName} resumes at READY from P1.`;
   } else {
     next.stage = 'ORDINARY';
     next.ready = null;
     next.houseBuilding = null;
-    const target = getNextUnclaimedOrdinaryClass(next.houses, null);
+    const target = incoming.ordinaryTargetRegionId;
     next.statusMessage = `Turn #${next.turnNumber}: ${incoming.displayName}'s ordinary turn (target: ${target ?? 'none'}).`;
   }
 
@@ -561,11 +676,12 @@ export function rotateMatchTurn(state: TraditionalMatchState): TraditionalMatchS
 }
 
 /**
- * Backward over-the-shoulder throw from outside the far end to build a house (Section 6).
- * - Valid landing in an unclaimed class builds a house with personal marking and ENDS the turn.
+ * Backward over-the-shoulder throw from outside the far end to build a house (Section 6 + TRC-01 Rule 3).
+ * - Valid landing in an unclaimed class builds a house with personal marking, resets that player's ordinary cycle, and ENDS the turn.
  * - Line, outside, or already-owned landing (including own house) is OFF:
- *   consumes a chance and retries backward throw from far end while chances remain.
- * - On chance exhaustion, sets nextTurnStartStage per isolated provisional config and rotates turn.
+ *   - Consumes 1 chance, preserves READY qualification & built houses, resets READY traversal.
+ *   - If chances remain: immediately restarts READY from P1 (never allows direct house rethrow without repeating READY).
+ *   - If chances are exhausted: ends turn; on next turn the player restarts READY from P1 (never returns to ordinary progression).
  */
 export function resolveBackwardHouseThrow(
   state: TraditionalMatchState,
@@ -617,7 +733,12 @@ export function resolveBackwardHouseThrow(
     };
     active.ownedHouseIds = deriveOwnedIds(next.houses, active.participantId);
     active.totalHousesClaimed = active.ownedHouseIds.length;
+    // Completed cycle resets only this player's ordinary cycle for their future turn
     active.nextTurnStartStage = 'ORDINARY';
+    active.readyQualified = false;
+    active.completedAllOrdinary = false;
+    active.completedOrdinaryTargets = [];
+    active.ordinaryTargetRegionId = getNextUnclaimedOrdinaryClass(next.houses, null);
 
     const completion = evaluateMatchCompletion(next);
     if (completion) {
@@ -647,14 +768,18 @@ export function resolveBackwardHouseThrow(
     };
   }
 
-  // Invalid backward throw -> OFF! Consume chance
+  // Invalid backward throw -> OFF! Consume 1 chance, preserve READY qualification & houses
   active.invalidBackwardThrows += 1;
   const remaining = Math.max(0, hb.chancesRemaining - 1);
   hb.chancesRemaining = remaining;
   active.houseBuildingChancesRemaining = remaining;
   if (next.config.chancePoolMode === 'SHARED_POOL_PROVISIONAL') {
     active.sharedChancesRemaining = remaining;
+    active.readyChancesRemaining = remaining;
   }
+  active.readyQualified = true;
+  active.completedAllOrdinary = true;
+  active.nextTurnStartStage = 'READY';
 
   const foulReason =
     claimEval.verdict === 'LINE_FOUL'
@@ -666,23 +791,31 @@ export function resolveBackwardHouseThrow(
           : 'landed outside the court';
 
   if (remaining > 0) {
-    hb.stoneInHand = true;
-    hb.statusMessage = `OFF! Backward throw ${foulReason}. ${remaining} chance(s) left — retry from the far end (do not repeat READY).`;
-    next.statusMessage = hb.statusMessage;
+    // TRC-01 Rule 3: Immediately restart READY from P1 (no direct house rethrow without repeating READY)
+    next.houseBuilding = null;
+    next.stage = 'READY';
+    next.ready = buildReadyForActive(next);
+    for (const req of next.kiiyambiRequests) {
+      if (req.status === 'PENDING') {
+        req.status = 'CANCELLED';
+        req.reason = 'Restarted READY after failed house throw';
+      }
+    }
+    const restartMsg = `OFF! Backward throw ${foulReason}. ${remaining} chance(s) left — restart READY from P1!`;
+    next.ready.statusMessage = restartMsg;
+    next.statusMessage = restartMsg;
     return {
       state: next,
       legal: false,
       claimedRegionId: null,
       turnRotated: false,
-      message: hb.statusMessage,
+      message: restartMsg,
     };
   }
 
-  // Chances exhausted — apply isolated provisional exhaustion rule (Section 6 & 13 item 1)
-  active.nextTurnStartStage =
-    next.config.houseExhaustionNextTurn === 'ORDINARY_P1_ALTERNATIVE' ? 'ORDINARY' : 'READY';
+  // Chances exhausted — preserve READY qualification & restart READY from P1 on next turn (never ordinary P1)
   const rotated = rotateMatchTurn(next);
-  rotated.statusMessage = `OFF! Backward throw ${foulReason} — no chances left. ${active.displayName} will start next turn in ${active.nextTurnStartStage === 'READY' ? 'READY' : 'Ordinary play'}. Turn passes to ${getActiveMatchParticipant(rotated).displayName}.`;
+  rotated.statusMessage = `OFF! Backward throw ${foulReason} — no chances left. ${active.displayName} keeps READY qualification and will restart READY from P1 on next turn. Turn passes to ${getActiveMatchParticipant(rotated).displayName}.`;
   return {
     state: rotated,
     legal: false,

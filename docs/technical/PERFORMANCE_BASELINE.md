@@ -261,22 +261,29 @@ Ranked by measured impact from the real runtime baseline:
 
 ---
 
-## 11. PF-01C & PF-01D Closure Summary *(Functional Integrity & Resource Lifecycle)*
+## 11. PF-01C, PF-01D & PF-01E Closure Summary *(Functional Integrity, Lifecycle & Consolidated Acceptance)*
 
 ### PF-01C — Digital 5/10 Regression Suite
-- Added separate Digital regression test suite: **`tests/digitalGameplay.test.ts`** (`npm run test:digital`).
+- Added separate Digital regression test suite: **`tests/digitalGameplay.test.ts`** (`npm run test:digital`, now registered in `AGENTS.md` Section 6 and Section 9).
 - Covers: 5- & 10-square court geometry, aim power/distance inverse, stone landing & backward House claim evaluation, hop sequences (single/double/stone skip/own-house rest/rival skip/home pickup), difficulty & 8-modifier sanitization/stacking, match initialization (`SOLO`, `TWO_PLAYER`, `TEAM_2V2`, `VS_BOT`), throwing/charging/min-hold/cancel/pause/window-blur sync, valid & invalid actions, full clean round & scoring, turn progression on foul, `three_lives` loss condition, mid-court House claim & 5-square victory, `computeMatchRewards` integration, `restartGame()` / `returnToTitle()` reset, and `dispose()`.
 - **Minor sync bug fixed:** `Sonko3DGameEngine.handleWindowBlur()` previously cleared `this.isCharging = false` without calling `this.pushHud(true)`, leaving the HUD stale when blurring mid-charge. Fixed without altering gameplay rules.
 
 ### PF-01D — Resource Lifecycle, `normalMap` Warnings & Geometry Delta
-- **`normalMap` / `normalScale` `undefined` warnings (×8 each in `01_startup_home_chars.json`):** Confirmed source in `src/scene3d/ugandanFlora.ts` `makeSpriteMat()` (passes `normalMap: normalMap ?? undefined` and `normalScale: ... : undefined` to `MeshStandardMaterial` across flora species invoked by `vegetation.ts` and `pineForestEnvironment.ts`). Fixed by conditionally spreading `normalMap` and `normalScale` only when `normalMap` is non-null.
-- **`489 → 503` (+14) geometry delta on match restart (`03_worlds_presets_multi.json`):** Verified as **expected Three.js lazy GPU upload** rather than a leak from `startGame()`/`restartGame()`. `Sonko3DGameEngine.startGame()`/`restartGame()` allocate zero Three.js objects. `SonkoCourt3D` pre-allocates court meshes (`stoneGroup`, `stoneShadowMesh`, `aimGroup`, `rainGroup`, `nightGroup`) with `visible = false` in `TITLE_MENU`; `renderer.info.memory.geometries` increments only on first visible render when transitioning `TITLE_MENU → PLAYING` (`lobby_home` camera → `play` camera, matching `solo_practice` `489 → 501`). Live repeated-restart / SPA `/play → / → /play` captures remain unverified in this container because no headless Chromium/Playwright binary is installed here.
-- **Confirmed unmount disposal defects fixed in `src/scene3d/sonkoCourt3D.ts`:** `padAlphaTex` (constructor-local `CanvasTexture`) and `fireflyMat` (`THREE.PointsMaterial`, skipped by `scene.traverse` checking only `isMesh`) were never disposed. Both are now stored as instance fields and disposed inside `SonkoCourt3D.dispose()`.
-- **Additional static lifecycle note (not changed):** `SonkoCourt3D.setCustomStoneModel()` clones the uploaded stone wrapper via `clone(true)` (sharing geometry/material refs with `glbChars.setCustomHandStoneModel(wrapper)`); clearing one could dispose shared refs if custom stone GLBs are loaded and later cleared.
-- **FPS sample-count integrity (`src/scene3d/perfInstrumentation.ts` & `PerfDiagnosticsPanel.tsx`):** Root cause of `sampleCount: 1` (`625–667 FPS` / `526 FPS`) was `FrameRingBuffer.push()` silently dropping every frame `> 2000 ms` under SwiftShader while computing FPS unconditionally with no minimum sample threshold. Raised cap to `10,000 ms`, added `droppedSamples`, added `MIN_FPS_SAMPLE_COUNT = 10` (`sufficientSamples`), withheld misleading FPS/1% low when insufficient, and updated `PerfDiagnosticsPanel` to show `Sampling (N/10)` / `Insufficient samples for FPS`.
+- **`normalMap` / `normalScale` `undefined` warnings (×8 each in `01_startup_home_chars.json`):** Fixed in `src/scene3d/ugandanFlora.ts` `makeSpriteMat()` by conditionally spreading `normalMap` and `normalScale` only when `normalMap` is non-null.
+- **`489 → 503` (+14) geometry delta on match restart (`03_worlds_presets_multi.json`):** Verified as **expected Three.js lazy GPU upload** rather than a leak from `startGame()`/`restartGame()`. `Sonko3DGameEngine.startGame()`/`restartGame()` allocate zero Three.js objects; `renderer.info.memory.geometries` increments on first visible render of pre-allocated `TITLE_MENU` meshes when transitioning to `PLAYING`.
+- **Confirmed unmount disposal defects fixed in `src/scene3d/sonkoCourt3D.ts`:** `padAlphaTex` and `fireflyMat` are now stored and disposed inside `SonkoCourt3D.dispose()`.
 
-### Remaining Unverified Items
-- Live graphical repeated-restart (`PLAYING → restart → PLAYING`) and SPA route disposal (`/play → / → /play`) in a browser (`sceneDisposeCount`, `geometries`, `textures`, JS heap).
-- Real desktop GPU and physical Android WebView FPS, frame pacing, and shadow-enabled (`medium`/`high`) measurements.
-- `PF-01B` raw benchmark JSON files (`docs/technical/benchmarks/pf01b/*.json`) were preserved unmodified.
+### PF-01E — Consolidated Engineering Acceptance
+- **Custom stone resource ownership resolved (`modelLoader.ts`, `sonkoCourt3D.ts`, `glbCharacterController.ts`, `ugandanCompoundScene.ts`):** Added `cloneObjectWithOwnedResources()` so `SonkoCourt3D` (`customStoneNode`) and `GLBCharacterController` (`customHandStoneTemplate`) each own independent clones of non-shared geometries, materials, and textures while keeping server cache resources safe and disposing the transient `wrapper` immediately via `disposeLoadedModel(wrapper)`. `GLBCharacterController.clearSlot()` detaches `CustomHandStone` before slot disposal so clearing one actor does not dispose sibling hand-stone resources, and both `SonkoCourt3D.dispose()` and `GLBCharacterController.dispose()` deterministically clean up their custom stone nodes/templates.
+- **FPS & stall integrity finalized (`perfInstrumentation.ts`, `PerfDiagnosticsPanel.tsx`):**
+  - Basic live FPS (`currentFps`, `avgFps`) requires `>= 10` valid frame samples (`MIN_FPS_SAMPLE_COUNT = 10`).
+  - Percentile & tail metrics (`p50FrameMs`, `p95FrameMs`, `p99FrameMs`, `low1PercentFps`) require `>= 30` valid frame samples (`MIN_PERCENTILE_SAMPLE_COUNT = 30`, exposed via `sufficientPercentileSamples`).
+  - Long frame stalls are explicitly counted and reported via `stallsOver250ms` (`>250 ms`), `longStallsOver2000ms` (`>2,000 ms`), `droppedSamples` (`>10,000 ms`), and `maxObservedDeltaMs`.
+- **PF-02 Optimization Plan published:** See [`PERFORMANCE_OPTIMIZATION_PLAN.md`](./PERFORMANCE_OPTIMIZATION_PLAN.md) (`PF-02A` through `PF-02E`), preserving the Hybrid Procedural Character Engine and Capacitor Android roadmap.
+
+### Remaining Unverified Items *(External Hardware Browser Capture Needed)*
+- Live graphical repeated-restart (`PLAYING → restart → PLAYING`) and SPA route disposal (`/play → / → /play`) in a browser (`sceneDisposeCount`, `geometries`, `textures`, JS heap) could not be re-run inside this container because headless Chromium / Playwright browser binaries are unavailable in the current container snapshot (`/usr/bin/chromium` missing; `/root/.cache/ms-playwright` empty).
+- Real desktop GPU and physical Android WebView FPS, frame pacing, and shadow-enabled (`medium`/`high`) measurements remain pending external device capture (`?perf=1`).
+- `PF-01B` raw benchmark JSON files (`docs/technical/benchmarks/pf01b/*.json`) are preserved unmodified.
+
 

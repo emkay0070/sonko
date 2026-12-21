@@ -54,8 +54,8 @@ export interface TraditionalMatchOptions {
   chanceAccountingMode: 'UNRESOLVED_ATTEMPTS_VS_RETRIES';
   /** Section 13 item 2: Pending owner decision */
   chancePoolMode: 'UNRESOLVED_SHARED_VS_INDEPENDENT';
-  /** Section 6 & 13 item 1: Provisional firsthand wait/READY vs ordinary P1 restart */
-  houseExhaustionMode: 'PROVISIONAL_RETURN_TO_READY_PENDING_OWNER';
+  /** Section 6 & 13 item 1 (TRC-01 Rule 3 confirmed): exhausting house-building chances returns to READY on next turn */
+  houseExhaustionMode: 'CONFIRMED_RETURN_TO_READY';
   /** Section 2 & 13 item 6: Rectangular baseline vs future D-end variation */
   courtShapeVariant: 'rectangular_baseline' | 'rounded_d_end_provisional';
 }
@@ -66,7 +66,7 @@ export const DEFAULT_TRADITIONAL_MATCH_OPTIONS: TraditionalMatchOptions = {
   kiiyambiDuration: 'traversal',
   chanceAccountingMode: 'UNRESOLVED_ATTEMPTS_VS_RETRIES',
   chancePoolMode: 'UNRESOLVED_SHARED_VS_INDEPENDENT',
-  houseExhaustionMode: 'PROVISIONAL_RETURN_TO_READY_PENDING_OWNER',
+  houseExhaustionMode: 'CONFIRMED_RETURN_TO_READY',
   courtShapeVariant: 'rectangular_baseline',
 };
 

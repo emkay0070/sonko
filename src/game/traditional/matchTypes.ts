@@ -9,7 +9,12 @@ import type {
   KiiyambiGrantDuration,
   ReadyCompletionVariant,
 } from '../architecture/rulesetRegistry';
-import type { TraditionalBlockerConfig, TraditionalOrdinaryState, TraditionalPlayerSetup } from './types';
+import type {
+  SupportingFoot,
+  TraditionalBlockerConfig,
+  TraditionalOrdinaryState,
+  TraditionalPlayerSetup,
+} from './types';
 import type { ReadyBlockerConfig, TraditionalReadyState } from './readyTypes';
 
 export type MatchStage = 'ORDINARY' | 'READY' | 'HOUSE_BUILDING' | 'MATCH_COMPLETE';
@@ -28,8 +33,8 @@ export interface MatchBlockerConfig {
   chanceAccountingMode: 'RETRIES_AFTER_INITIAL_PROVISIONAL' | 'TOTAL_ATTEMPTS_PROVISIONAL';
   /** Section 13 item 2: Pending owner decision (shared vs independent pools) */
   chancePoolMode: 'INDEPENDENT_POOLS_PROVISIONAL' | 'SHARED_POOL_PROVISIONAL';
-  /** Section 6 & 13 item 1: Provisional firsthand wait/READY vs ordinary P1 restart */
-  houseExhaustionNextTurn: 'PROVISIONAL_RETURN_TO_READY' | 'ORDINARY_P1_ALTERNATIVE';
+  /** Section 6 & TRC-01 Rule 3: exhausting house-building chances always resumes READY on next turn */
+  houseExhaustionNextTurn: 'CONFIRMED_RETURN_TO_READY';
   /** Section 5.5: Original (default) vs Alternative siblings variant */
   readyCompletionVariant: ReadyCompletionVariant;
   /** Section 8: Default Kiiyambi duration offered on request */
@@ -45,7 +50,7 @@ export const DEFAULT_MATCH_BLOCKER_CONFIG: MatchBlockerConfig = {
   agreedChanceAllowance: 3,
   chanceAccountingMode: 'RETRIES_AFTER_INITIAL_PROVISIONAL',
   chancePoolMode: 'INDEPENDENT_POOLS_PROVISIONAL',
-  houseExhaustionNextTurn: 'PROVISIONAL_RETURN_TO_READY',
+  houseExhaustionNextTurn: 'CONFIRMED_RETURN_TO_READY',
   readyCompletionVariant: 'original',
   defaultKiiyambiDuration: 'traversal',
   allowMultipleSimultaneousKiiyambi: true,
@@ -55,6 +60,15 @@ export interface MatchParticipantRecord extends TraditionalPlayerSetup {
   withdrawn: boolean;
   ownedHouseIds: string[];
   nextTurnStartStage: NextTurnStartStage;
+  /** TRC-01 Rule 1: per-player persistent ordinary target & completed classes across fouls/turns */
+  ordinaryTargetRegionId: string | null;
+  completedOrdinaryTargets: string[];
+  completedAllOrdinary: boolean;
+  /** TRC-01 Rule 2 & 3: persistent READY qualification across READY fouls, BUNCH, and failed house throws */
+  readyQualified: boolean;
+  supportingLeg: SupportingFoot;
+  ordinaryChancesRemaining: number;
+  readyChancesRemaining: number;
   sharedChancesRemaining: number;
   houseBuildingChancesRemaining: number;
   totalHousesClaimed: number;

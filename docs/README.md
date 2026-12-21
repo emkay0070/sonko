@@ -38,6 +38,8 @@ This documentation separates **what exists in the codebase today**, **where conf
 
 ### 4. Technical & Operations (`/docs/technical/`)
 - [`TECHNICAL_ARCHITECTURE.md`](./technical/TECHNICAL_ARCHITECTURE.md) — Tech stack, 3D WebGL engine, auto-rigging, Creator Studio & Asset Manager, Audio/Voice engines, PWA offline caching, and static SEO prerendering.
+- [`PERFORMANCE_BASELINE.md`](./technical/PERFORMANCE_BASELINE.md) — PF-01 runtime instrumentation, SwiftShader baseline metrics (`benchmarks/pf01b/*.json`), and PF-01C/D/E closure summary.
+- [`PERFORMANCE_OPTIMIZATION_PLAN.md`](./technical/PERFORMANCE_OPTIMIZATION_PLAN.md) — PF-02 optimization roadmap (`PF-02A`–`PF-02E`) grounded in PF-01 evidence, preserving the Hybrid Procedural Character Engine and Capacitor Android direction.
 - [`MULTIPLAYER_AND_BACKEND.md`](./technical/MULTIPLAYER_AND_BACKEND.md) — Express REST APIs, `/ws` WebSocket room protocol, JSON persistence, and scaling constraints.
 - [`DEPLOYMENT_AND_MONETIZATION.md`](./technical/DEPLOYMENT_AND_MONETIZATION.md) — Build/start topology, Vercel vs Node server conflict, Google AdSense & H5 Games Ads integration, reward tokens, and consent.
 

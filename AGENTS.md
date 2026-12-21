@@ -21,7 +21,7 @@ This document defines the permanent, mandatory engineering standards for all con
   - `src/game/` — Shared systems: Digital 5/10 layout (`courtLayout.ts`), difficulty (`difficulty.ts`), weather (`weather.ts`), settings & quality presets (`settings.ts`), progression/economy (`progression.ts`, `achievements.ts`, `dailyMission.ts`, `dailyStreak.ts`, `leaderboard.ts`), Web Audio & voice (`audio.ts`, `voiceEngine.ts`, `dialogueLoader.ts`), online client (`onlineClient.ts`), persistence (`modelPersistence.ts`, `avatarLoadoutService.ts`), ads (`adService.ts`), and update checks (`appUpdate.ts`).
   - `src/scene3d/` — 3D world rendering (`ugandanCompoundScene.ts`, `sonkoCourt3D.ts`, `worldEnvironments.ts`, world builders), drivers (`sonko3DGameEngine.ts`, `traditionalSandboxDriver.ts`), device profiling (`deviceProfile.ts`), procedural PBR/foliage/wind (`pbrTextures.ts`, `vegetation.ts`, `treeWind.ts`, `terrain.ts`), and character rigging/animation (`characters.ts`, `CharacterGenerator.ts`, `proceduralCharacter.ts`, `glbCharacterController.ts`, `humanoidAutoRig.ts`, `modelLoader.ts`).
   - `src/components/` — Game shell (`SonkoGameExperience.tsx`), WebGL viewport (`UgandanCompoundViewport.tsx`), Traditional overlay (`TraditionalOrdinarySandboxOverlay.tsx`), HUD & touch/desktop controllers (`src/components/hud/TraditionalArcadeController.tsx`, `VirtualGameController.tsx`, `GameplayToasts.tsx`), modals, and portal pages (`src/pages/`).
-  - `tests/` — Automated TypeScript tests run via `tsx` for Traditional geometry, Ordinary play, READY, Match lifecycle, and Phase 09F experience.
+  - `tests/` — Automated TypeScript tests run via `tsx` for Traditional geometry, Ordinary play, READY, Match lifecycle, Phase 09F experience, and Digital 5/10 gameplay (`tests/digitalGameplay.test.ts`).
   - `docs/` — Authoritative cultural, rules, art direction, technical, and planning documentation (index at `docs/README.md`).
 
 ### Authoritative Documentation
@@ -135,6 +135,7 @@ This document defines the permanent, mandatory engineering standards for all con
    - `npm run test:ready`
    - `npm run test:match`
    - `npm run test:experience`
+   - `npm run test:digital`
    - `npm run lint` (`tsc --noEmit`)
    - `npm run build` (`vite build`)
 2. Compare performance against the previous baseline where applicable (FPS/frame pacing, memory usage, bundle/asset delta, mobile browser stability).
@@ -182,7 +183,7 @@ A task or feature is complete **only** when all of the following are true:
 
 - All authorized requirements are satisfied.
 - Existing functionality remains intact (no unintended regressions across Traditional, Digital, progression, settings, PWA, or portal pages).
-- Relevant automated tests pass (`test:geometry`, `test:ordinary`, `test:ready`, `test:match`, `test:experience` as applicable) alongside `npm run lint` and `npm run build`.
+- Relevant automated tests pass (`test:geometry`, `test:ordinary`, `test:ready`, `test:match`, `test:experience`, `test:digital` as applicable) alongside `npm run lint` and `npm run build`.
 - No new known critical runtime errors remain (including WebGL/context errors, console exceptions, or broken listeners).
 - Performance has not materially regressed on desktop or supported low-end/mobile profiles.
 - Gameplay remains strictly consistent with approved documentation and rules.

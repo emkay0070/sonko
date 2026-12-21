@@ -57,11 +57,11 @@ export const TRADITIONAL_MATCH_SCENARIOS: Record<
   },
   match_invalid_backward_throw: {
     id: 'match_invalid_backward_throw',
-    title: 'House Building: Foul & Retry',
+    title: 'House Building: Foul & READY Restart',
     subtitle: 'P1, P3 & P7 owned — test line, outside, and already-owned backward throws',
     focusPoints: [
       'Landing on an owned house (even your own) or line consumes a chance',
-      'Retry backward throw from far end while chances remain without repeating READY',
+      'With chances remaining, immediately restarts READY from P1 before retrying house building',
     ],
     setup: {
       scenarioId: 'match_invalid_backward_throw',
@@ -77,10 +77,10 @@ export const TRADITIONAL_MATCH_SCENARIOS: Record<
   match_house_chance_exhaustion: {
     id: 'match_house_chance_exhaustion',
     title: 'House Building: Chance Exhaustion',
-    subtitle: '1 chance left — test provisional READY vs ordinary P1 next-turn rule',
+    subtitle: '1 chance left — test READY preservation & next-turn READY restart on exhaustion',
     focusPoints: [
       'Miss final backward throw to exhaust chances and rotate turn',
-      'Toggle houseExhaustionNextTurn between provisional READY & ordinary P1',
+      'READY qualification persists — returning player resumes READY from P1',
     ],
     setup: {
       scenarioId: 'match_house_chance_exhaustion',

@@ -13,6 +13,7 @@ import { WEATHER_SPECS } from '../game/weather';
 import { groundHeightAt } from './terrain';
 import { SHARED_TREE_WIND_STATE } from './treeWind';
 import { createWeatherTextureBundle, WeatherTextureBundle } from './weatherTextures';
+import { cloneObjectWithOwnedResources, disposeLoadedModel } from './modelLoader';
 
 export const COURT_WORLD_CENTER_X = 0.25;
 export const COURT_WORLD_CENTER_Z = 0.35;
@@ -657,22 +658,18 @@ export class SonkoCourt3D {
     this.courtPadRimMesh.visible = false;
   }
 
+  private clearCustomStoneNode() {
+    if (!this.customStoneNode) return;
+    this.stoneGroup.remove(this.customStoneNode);
+    disposeLoadedModel(this.customStoneNode);
+    this.customStoneNode = null;
+  }
+
   public setCustomStoneModel(normalizedStone: THREE.Object3D | null) {
-    if (this.customStoneNode) {
-      this.stoneGroup.remove(this.customStoneNode);
-      this.customStoneNode.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          m.geometry?.dispose();
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const mat of mats) mat?.dispose();
-        }
-      });
-      this.customStoneNode = null;
-    }
+    this.clearCustomStoneNode();
 
     if (normalizedStone) {
-      const clone = normalizedStone.clone(true);
+      const clone = cloneObjectWithOwnedResources(normalizedStone);
       clone.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
           child.castShadow = !this.isSoftwareGl;
@@ -1793,6 +1790,7 @@ export class SonkoCourt3D {
   }
 
   public dispose() {
+    this.clearCustomStoneNode();
     this.weatherTextures.dispose();
     this.padTex.dispose();
     this.padAlphaTex.dispose();

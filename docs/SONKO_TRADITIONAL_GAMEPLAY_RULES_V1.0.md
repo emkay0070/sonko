@@ -1,10 +1,10 @@
 # SONKO UGANDA 3D
 ## Traditional SONKO — Gameplay, Rules & Cultural Reference
 
-**Version:** 1.0 | **Research checkpoint:** 15 December 2026 | **Consolidated:** 16 December 2026  
-**Status:** Confirmed baseline with explicitly identified open questions; documentation only.  
+**Version:** 1.0 (TRC-01 Owner Rules Addendum Applied) | **Research checkpoint:** 15 December 2026 | **Consolidated:** 16 December 2026 | **TRC-01 Clarifications:** Applied  
+**Status:** Confirmed baseline with TRC-01 owner rules clarifications applied; remaining open questions explicitly marked in Section 13.  
 **Scope:** Traditional nine-class SONKO only.  
-**Authority:** Firsthand childhood experience of the project owner and family research discussion with siblings. Individual contributor credits require permission. This is a locally attested ruleset, not a claim that every Ugandan community plays identically. “Original” denotes the selected project default, not a proven historical first version.
+**Authority:** Firsthand childhood experience of the project owner and family research discussion with siblings, updated with direct TRC-01 project owner clarifications (Rules 1–4). Individual contributor credits require permission. This is a locally attested ruleset, not a claim that every Ugandan community plays identically. “Original” denotes the selected project default, not a proven historical first version.
 
 ## 1. Purpose and identity
 
@@ -52,12 +52,12 @@ The playing stone is called Ejjinja or Ekyana (child); Ekyana kyange means my ch
 
 1. Begin outside the starting end. Throw Ekyana into the first unclaimed class in sequence, initially P1 on an empty court.
 2. A valid throw must land in the intended unclaimed class, not on a line, outside the court or in a conquered house.
-3. Hop through the court on one supporting leg, skipping the stone's class and all opponent-owned houses. The player may use their own houses for rest. Use the legal OPEN posture at paired sections.
-4. Reach the far end, turn and return along the legal route, retrieving Ekyana on the return without an illegal landing. Complete the traversal back to the start.
+3. Hop through the court on one supporting leg, skipping the stone's class and all opponent-owned houses. The player may use their own houses for rest. Use the legal OPEN posture at paired sections. **(TRC-01 Rule 4)** The target class containing the thrown stone remains forbidden for stepping throughout the **entire** traversal (outward, return before collection, stone collection, and return after collection). Collecting Ekyana does **not** make that class step-legal during the remaining return; stepping into it after collection is `OFF`.
+4. Reach the far end, turn and return along the legal route, retrieving Ekyana on the return without an illegal landing (and without stepping into the stone's former class). Complete the traversal back to the start.
 5. Repeat with the next unclaimed target until every remaining target has been completed. On an initially empty court this ends with S2.
 6. After the last valid traversal, return to the starting end and prepare READY by throwing Ekyana beyond the far end, outside the court.
 
-Ordinary fouls end the turn immediately under the baseline; do not grant READY-style retries by default. Resume from P1 (or first unclaimed target if P1 is conquered) on the next turn. Exact handling of a wrong call versus a movement foul needs clarification; do not silently generalize exceptions.
+**(TRC-01 Rule 1 — Ordinary Progression Persistence, superseding earlier baseline draft):** When a player commits an `OFF` during ordinary progression, consume one chance according to the agreed chance allowance and preserve all previously completed classes, the current target class, and all previously built houses. If chances remain, immediately retry the same target class from START. If chances are exhausted, end the player's turn; when their next turn arrives, resume by tossing the stone into that same target class (subject to existing house ownership rules, skipping any class newly claimed as a house in the meantime). Never reset ordinary progression to P1 merely because a player commits an `OFF` or loses a turn.
 
 ### 4.1 CHANGE LEG
 
@@ -92,27 +92,30 @@ An owned house remains usable by its owner. The exact precedence of MY HOUSE and
 
 When reaching one's own house, call MY HOUSE. The player may rest with both feet, open their eyes, observe the surroundings and plan the next movement. Close eyes before continuing READY. This is a traditional ownership privilege, not a purchasable ability.
 
+**(TRC-01 Rule 2 — READY Qualification Persistence):** Once a player successfully completes ordinary progression and qualifies for `READY`, that qualification is preserved through fouls and turn changes. Restarting `READY` resumes the eyes-closed `READY` procedure (preserving existing READY entry and stone-position rules) without repeating ordinary progression and without tossing Ekyana into P1.
+
 ### 5.3 BUNCH
 
-Excessive hesitation or resting too long constitutes BUNCH (also described as BUNCHED), an OFF that immediately ends the turn. Restart from P1 on the next turn, skipping conquered targets as applicable. No exact traditional time limit was established. Any digital timing threshold requires later approval and playtesting.
+Excessive hesitation or resting too long constitutes BUNCH (also described as BUNCHED), an OFF that immediately ends the turn without consuming a READY retry chance. **Per TRC-01 Rule 2**, READY qualification, completed ordinary progression, and previously built houses are preserved; on the player's next turn, restart READY from P1 without repeating ordinary progression. No exact traditional time limit was established. Any digital timing threshold requires later approval and playtesting.
 
 ### 5.4 OFF and disputed calls
 
-A player may open their eyes to verify an OFF call. If genuine, consume an applicable chance and restart READY at P1 (beginning of the READY route) while chances remain. If no chances remain, yield the turn; next turn restart ordinary progression from P1/first available target. If the call was false, the player may clarify the dispute, observe their position and next movement, then close eyes and continue from the same position without losing a chance. No automatic penalty for a false caller has been established.
+A player may open their eyes to verify an OFF call. If genuine, consume an applicable chance, reset READY traversal to its starting position, preserve READY qualification, completed ordinary progression, and previously built houses, and immediately restart READY from P1 while chances remain. If no chances remain, yield the turn; when the player's next turn arrives, restart READY from P1 without repeating ordinary progression or tossing Ekyana into P1. If the call was false, the player may clarify the dispute, observe their position and next movement, then close eyes and continue from the same position without losing a chance. No automatic penalty for a false caller has been established.
 
 ### 5.5 Final READY completion — approved match variations
 
-**Original (default):** Reach the final OPEN area where legally available, observe Ekyana during the permitted visibility window, close eyes and jump out of the court. The player must land on Ekyana. Contact with it is sufficient; both feet are not required. Missing Ekyana is OFF: restart READY at P1 if chances remain, otherwise yield and restart ordinary progression next turn. On success retrieve Ekyana and proceed to house building.
+**Original (default):** Reach the final OPEN area where legally available, observe Ekyana during the permitted visibility window, close eyes and jump out of the court. The player must land on Ekyana. Contact with it is sufficient; both feet are not required. Missing Ekyana is OFF: consume a chance, preserve READY qualification and houses, and restart READY at P1 if chances remain; otherwise yield and restart READY from P1 on the next turn. On success retrieve Ekyana and proceed to house building.
 
 **Alternative:** The younger siblings' version permits exiting the court after the last OPEN, walking to Ekyana and retrieving it without the blind landing requirement. Then proceed to house building. This is an agreed match setting, not a separate game mode. Exact visibility at the instant of alternative exit was not separately specified.
 
 ## 6. House building
 
-After successful READY, stand outside the far end and throw Ekyana backwards over the shoulder into the court. A valid landing in any unclaimed class builds a house for that player. Mark it with the player's distinctive personal marking. A successful claim ends the turn; other eligible players take their turns.
+After successful READY, stand outside the far end and throw Ekyana backwards over the shoulder into the court. A valid landing in any unclaimed class builds a house for that player. Mark it with the player's distinctive personal marking. A successful claim ends the turn; other eligible players take their turns (and this player's next ordinary cycle starts from P1 / first unclaimed target per Section 7).
 
-Landing on a line, outside the court, or in any already-owned house (including one's own) is OFF. Consume a chance, retrieve Ekyana and repeat the backward throw from the far end while chances remain; do not repeat READY for each individual invalid throw.
+**(TRC-01 Rule 3 — Failed House-Building Throw, superseding earlier provisional draft):** Landing on a line, outside the court, or in any already-owned house (including one's own) is `OFF`. Consume one chance, preserve `READY` qualification, preserve all previously built houses, and reset `READY` traversal:
 
-**Unresolved exhaustion rule:** Earlier firsthand explanation stated that after exhausting house-building chances, the player waits for others and returns to READY on their next turn. A later assistant summary instead said restart ordinary progression at P1. The latter was not explicitly confirmed for this case. Preserve the earlier firsthand account as provisional and obtain clarification before implementing this transition.
+- **If chances remain:** immediately restart `READY` from P1 (do **not** allow an immediate backward house-building rethrow without repeating `READY`).
+- **If chances are exhausted:** end the turn; when the player's next turn arrives, restart `READY` from P1 — **never** return to ordinary progression.
 
 ## 7. House ownership and changing court
 
@@ -138,14 +141,14 @@ The agreed duration can be one complete outward-and-return traversal or the enti
 
 | Event | Consequence |
 |---|---|
-| Ordinary invalid throw, boundary landing, illegal house landing or unauthorized leg switch | OFF; ordinary turn ends under baseline. |
-| READY wrong class or boundary landing | OFF; consume chance; restart READY from beginning if available. |
-| Original READY exit misses Ekyana | Same READY OFF rule. |
-| READY chances exhausted | Wait for others; next turn ordinary P1/first unclaimed target. |
-| BUNCH | Immediate turn end; next turn restart ordinary P1/first unclaimed target. |
+| Ordinary invalid throw, boundary landing, stepping into stone class (including after pickup), illegal house landing or unauthorized leg switch | `OFF`; consume chance, preserve completed classes, current target class, and houses; retry same target if chances remain, else end turn and resume same target (skipping newly conquered houses) next turn. |
+| READY wrong class or boundary landing | `OFF`; consume chance, preserve READY qualification & houses, reset READY traversal; restart READY from P1 if chances remain. |
+| Original READY exit misses Ekyana | Same READY `OFF` rule. |
+| READY chances exhausted | Wait for others (turn ends); preserve READY qualification & houses; next turn restart READY from P1 (no ordinary progression reset). |
+| BUNCH | Immediate turn end (no READY chance lost); preserve READY qualification & houses; next turn restart READY from P1. |
 | False OFF | Verify and resume same position; no chance lost. |
-| Invalid backward house throw | Consume chance; retry backward throw if available. |
-| House-building chances exhausted | Next-turn restart stage pending clarification (see section 6). |
+| Invalid backward house throw | `OFF`; consume chance, preserve READY qualification & houses, reset READY traversal; immediately restart READY from P1 if chances remain (no direct house rethrow without READY). |
+| House-building chances exhausted | Turn ends; preserve READY qualification & houses; next turn restart READY from P1 (never ordinary progression). |
 
 Agree the allowance before the match, maximum three. Whether the allowance counts total attempts or retries after an initial attempt, and whether READY and house building use independent pools or a shared pool, must be confirmed. Do not introduce an unapproved unlimited retry rule or silently hardcode a counter interpretation.
 
@@ -185,13 +188,13 @@ Future digital design should preserve throwing accuracy, balance/hopping, spatia
 
 ## 13. Outstanding clarification register
 
-1. House-building chance exhaustion: READY versus ordinary P1 next turn.
+1. ~~House-building chance exhaustion: READY versus ordinary P1 next turn.~~ **(Resolved by TRC-01 Rule 3: failed house throw restarts READY from P1 when chances remain, and resumes READY from P1 on next turn if chances are exhausted — never ordinary progression.)**
 2. Chance accounting: attempts versus retries, independent versus shared pools, reset timing.
 3. Maximum READY preparation throw distance and invalid preparation throw handling.
-4. Ordinary restricted OPEN posture and call requirements; paired OPEN with own houses; exact ordinary wrong-call restart exception.
+4. Ordinary restricted OPEN posture and call requirements; paired OPEN with own houses. *(Ordinary OFF persistence resolved by TRC-01 Rule 1.)*
 5. Multiple simultaneous Kiiyambi grants and exact placement/dimensions.
 6. Court dimensions, rounded/D-end geometry and line tolerances.
-7. Exact BUNCH threshold and digital adjudication; final alternative exit visibility detail.
+7. Exact BUNCH threshold and digital adjudication; final alternative exit visibility detail. *(Next-turn restart after BUNCH resolved by TRC-01 Rule 2: READY from P1.)*
 8. Player count/order setup, online abandonment and simultaneous withdrawal edge cases.
 9. Historical origin of school-class labels, regional variants and contributor permissions.
 

@@ -36,6 +36,7 @@ import {
   getReadyPerceptionSnapshot,
   getReadyStageLabel,
   getTraditionalStepCandidates,
+  isRegionBlockedForPlayer,
   raiseReadyOffCall,
   READY_SCENARIOS,
   requestKiiyambi,
@@ -328,6 +329,7 @@ export class TraditionalSandboxDriver {
     if (this.matchState.ready) {
       this.readyState = this.matchState.ready;
     }
+    this.calibrateAimForActiveTarget();
 
     this.logs = [];
     const modeNote =
@@ -338,6 +340,21 @@ export class TraditionalSandboxDriver {
           : 'Match vs Namukasa (AI)';
     this.pushLog('info', `Traditional SONKO started · ${modeNote}. Throw Ekyana into P1!`);
     this.emitSnapshot();
+  }
+
+  private calibrateAimForActiveTarget() {
+    const active = getActiveParticipant(this.state);
+    if (active.currentTargetRegionId) {
+      const clean = computeCleanAimForRegion(
+        this.state.topology,
+        active.currentTargetRegionId,
+        this.state.windX
+      );
+      this.state = setTraditionalAimParams(this.state, {
+        aimAngleOffset: clean.aimAngleOffset,
+        aimPower: clean.aimPower,
+      });
+    }
   }
 
   public replayLastMatch() {
@@ -439,6 +456,9 @@ export class TraditionalSandboxDriver {
     if (this.matchState.ready) {
       this.readyState = this.matchState.ready;
     }
+    if (this.matchState.stage === 'ORDINARY') {
+      this.calibrateAimForActiveTarget();
+    }
     this.logs = [];
     this.pushLog('info', `Loaded "${spec.title}".`);
     this.emitSnapshot();
@@ -481,6 +501,9 @@ export class TraditionalSandboxDriver {
     this.matchState = outcome.state;
     this.state = this.matchState.ordinary;
     if (this.matchState.ready) this.readyState = this.matchState.ready;
+    if (outcome.turnRotated && this.matchState.stage === 'ORDINARY') {
+      this.calibrateAimForActiveTarget();
+    }
     this.backwardThrowTimer = 0.65;
     sonkoAudio.playToss();
     if (outcome.legal) {
@@ -613,9 +636,19 @@ export class TraditionalSandboxDriver {
 
   public matchRotateTurn() {
     this.autoAdvanceTurnTimer = 0;
+    this.isChargingToss = false;
+    this.isChargingBackward = false;
+    this.stoneFlight = null;
+    this.hopAnim = null;
+    this.foulFlashTimer = 0;
+    this.foulRegionId = null;
+    this.legIntent = 'MATCH_SUPPORTING';
     this.matchState = rotateMatchTurn(this.matchState);
     this.state = this.matchState.ordinary;
     if (this.matchState.ready) this.readyState = this.matchState.ready;
+    if (this.matchState.stage === 'ORDINARY') {
+      this.calibrateAimForActiveTarget();
+    }
     this.botThinkTimer = 0.85;
     this.pushLog('info', this.matchState.statusMessage);
     this.emitSnapshot();
@@ -1060,6 +1093,9 @@ export class TraditionalSandboxDriver {
   public callChangeLeg() {
     const outcome = callTraditionalChangeLeg(this.state);
     this.state = outcome.state;
+    if (this.sandboxMode === 'MATCH' && this.matchState.stage === 'ORDINARY') {
+      this.matchState = syncOrdinaryIntoMatch(this.matchState, this.state);
+    }
     const active = getActiveParticipant(this.state);
     if (outcome.legal) {
       this.legIntent = active.changeLegArmed
@@ -1080,6 +1116,9 @@ export class TraditionalSandboxDriver {
   public callOpen() {
     const outcome = callTraditionalOpen(this.state);
     this.state = outcome.state;
+    if (this.sandboxMode === 'MATCH' && this.matchState.stage === 'ORDINARY') {
+      this.matchState = syncOrdinaryIntoMatch(this.matchState, this.state);
+    }
     if (outcome.legal) {
       const active = getActiveParticipant(this.state);
       this.emitCall(toChildStyle(active.participantId), active.displayName, 'OPEN');
@@ -1292,16 +1331,11 @@ export class TraditionalSandboxDriver {
       if (house && house.ownerId === active.participantId) {
         resolvedStance = 'HOUSE_REST';
       } else if (tier?.isOpenSection) {
-        // Default smart posture on open tier if both halves clear unless user explicitly overrides clickStanceMode
-        const openCount = tier.regionIds.filter((id) => {
-          const stoneBlocking =
-            !this.state.stone.retrievedThisTraversal &&
-            this.state.stone.location === 'IN_CLASS' &&
-            this.state.stone.regionId === id;
-          const h = this.state.houses[id];
-          const rivalHouse = h && h.ownerId !== active.participantId;
-          return !stoneBlocking && !rivalHouse;
-        }).length;
+        // Default smart posture on open tier if both halves clear unless user explicitly overrides clickStanceMode.
+        // Uses isRegionBlockedForPlayer so the stone's class stays blocked throughout the entire traversal (Rule 4).
+        const openCount = tier.regionIds.filter(
+          (id) => !isRegionBlockedForPlayer(this.state, id, active.participantId)
+        ).length;
         resolvedStance =
           openCount === 2
             ? 'TWO_FEET_OPEN'
@@ -1410,7 +1444,10 @@ export class TraditionalSandboxDriver {
       }
     } else if (outcome.offEvent) {
       this.foulFlashTimer = 1.45;
-      this.autoAdvanceTurnTimer = 1.35;
+      if (this.state.phase === 'TURN_OFF') {
+        this.autoAdvanceTurnTimer = 1.35;
+      }
+      this.legIntent = 'MATCH_SUPPORTING';
       this.foulRegionId = outcome.offEvent.regionId ?? null;
       this.hopAnim = {
         fromX,
@@ -1612,7 +1649,10 @@ export class TraditionalSandboxDriver {
           this.pushLog('success', outcome.message);
         } else if (outcome.offEvent) {
           this.foulFlashTimer = 1.45;
-          this.autoAdvanceTurnTimer = 1.35;
+          if (this.state.phase === 'TURN_OFF') {
+            this.autoAdvanceTurnTimer = 1.35;
+          }
+          this.legIntent = 'MATCH_SUPPORTING';
           this.foulRegionId = outcome.offEvent.regionId ?? null;
           sonkoAudio.playFoul();
           this.emitCall(slot, active.displayName, 'OFF');

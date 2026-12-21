@@ -68,16 +68,17 @@
   - `glbCharacterController.ts` manages the 4 built-in actors (`kato`, `namukasa`, `ssemakula`, `auma`) plus optional custom slots (`prop`, `stone`, `surface`), mounting `kato` synchronously and staggering secondary slots across frames via `builtInReadyPromise`.
   - `glbAppearance.ts` applies skin tone/outfit/shoe styling and facial morph/breath state; `characterAnimations.ts` drives skeletal action rigs and `AnimationMixer`; `humanoidAutoRig.ts` normalizes/maps uploaded Mixamo/standard humanoid rigs.
   - Hair uses `HairLODContainer` / `HairLOD0` distance LOD tracking (`getHairLodStats`, `getTotalHairTriangles`).
-- **Model Loading & Export (`modelLoader.ts`):** Supports `.glb`, `.gltf`, `.usdz`, and `.zip` packages, shared-resource registry (`isSharedResource`), cached geometry/materials, and `.glb` export via `GLTFExporter`.
+  - `src/scene3d/modelLoader.ts` supports `.glb`, `.gltf`, `.usdz`, and `.zip` packages, shared-resource registry (`isSharedResource`), exclusive subtree cloning (`cloneObjectWithOwnedResources`), cached geometry/materials, and `.glb` export via `GLTFExporter`.
 - **Device Profiles & Graphics Presets (`deviceProfile.ts`, `src/game/settings.ts`):**
   - `getRenderDeviceProfile()` detects `isSoftwareGl` (SwiftShader/llvmpipe/softpipe/Basic Render), `isCompactMobile` (mobile UA, coarse pointer `<900px`, or `<640px` + `<=4GB` `deviceMemory`), and `isLowSpec` (`isSoftwareGl || isCompactMobile || deviceMemory <= 4`).
   - First-time compact-mobile users default to `low` (`shadowsEnabled: false`, `dustEnabled: false`, `pixelRatioScale: 1`, `dynamicWeather: false`); others default to `medium`.
   - `QUALITY_PRESET_VALUES`: `low` (`0.75x`, no shadows/dust), `medium` (`1x`, shadows + dust), `high` (`1.5x`, shadows + dust). Effective DPR is additionally clamped in `ugandanCompoundScene.ts` (`<=0.85` software GL, `<=1.0` compact mobile, `<=1.5` desktop) with runtime adaptive DPR throttling.
 - **Resource Lifecycle & Disposal:**
   - `ugandanCompoundScene.ts` `dispose()` cancels `rAF`/timers, revokes hydrated blob URLs, removes all DOM/WebGL listeners, disconnects `ResizeObserver`, disposes `engine`, `court3D`, `glbChars`, `pineForest`, `vegetation`, `compoundProps`, `distantWorld`, `murramRoads`, `worldEnvs`, `controls`, `envTex`, `textures`, particles, non-shared scene geometries/materials, `calloutHost`, and calls `renderer.dispose()` + removes the canvas.
+  - Custom `stone` slots give `SonkoCourt3D` (`customStoneNode`) and `GLBCharacterController` (`customHandStoneTemplate`) independent owned resource clones via `cloneObjectWithOwnedResources()` and cleanly detach/dispose them on clear or unmount.
   - `UgandanCompoundViewport.tsx` guards WebGL context creation failure and `webglcontextlost`/`webglcontextrestored`.
 - **Opt-In Performance Instrumentation (`perfInstrumentation.ts`, `src/components/dev/PerfDiagnosticsPanel.tsx`):**
-  - Disabled by default; enabled via `?perf=1` or `localStorage.sonko_perf_overlay = '1'`. See [`PERFORMANCE_BASELINE.md`](./PERFORMANCE_BASELINE.md).
+  - Disabled by default; enabled via `?perf=1` or `localStorage.sonko_perf_overlay = '1'`. Gates basic FPS on `>= 10` valid frame samples, percentile metrics (`p50`/`p95`/`p99`/`low1PercentFps`) on `>= 30` valid frame samples, and tracks long frame stalls (`>250 ms`, `>2,000 ms`, dropped `>10,000 ms`). See [`PERFORMANCE_BASELINE.md`](./PERFORMANCE_BASELINE.md) and [`PERFORMANCE_OPTIMIZATION_PLAN.md`](./PERFORMANCE_OPTIMIZATION_PLAN.md).
 
 ---
 
@@ -111,11 +112,12 @@
   - `npm run test:ready` (`tests/traditionalReadyGameplay.test.ts`)
   - `npm run test:match` (`tests/traditionalMatchLifecycle.test.ts`)
   - `npm run test:experience` (`tests/traditionalExperiencePhase09F.test.ts`)
+  - `npm run test:digital` (`tests/digitalGameplay.test.ts`)
   - `npm run lint` (`tsc --noEmit`) & `npm run build` (`vite build`).
 - **Known Technical Limitations:**
-  - Single production JS chunk (`~3.37 MB` raw / `~937 kB` gzip) with zero route/scene code-splitting.
+  - Single production JS chunk (`~3.40 MB` raw / `~944 kB` gzip) with zero route/scene code-splitting.
   - `public/assets/aistudio/` (`~14 MB`) is excluded from Workbox precache but still copied into `dist/assets/aistudio/`.
   - `vite.config.ts:113` uses `__dirname` and `src/seo/staticPrerender.ts:1` imports `"./routeMeta"` without a file extension (native `configLoader` future warning).
-  - No Chromium/Playwright binary exists inside the build container; WebGL/visual benchmarks require browser execution via `PerfDiagnosticsPanel` / `?perf=1`.
+  - No Chromium/Playwright binary exists inside the current build container (`/usr/bin/chromium` and `~/.cache/ms-playwright` browser binaries are absent); hardware WebGL and live browser lifecycle captures require external browser execution via `PerfDiagnosticsPanel` / `?perf=1`.
   - No `.git` directory exists in the workspace container; durable backups require external export or authorized GitHub sync.
   - See `docs/planning/OPEN_DECISIONS.md` for unresolved product/hosting conflicts (`server.ts` vs. `vercel.json`, `Trading Centre` vs. `Jinja Rain Garden` copy, AdSense client ID default).

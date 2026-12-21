@@ -165,7 +165,8 @@ export function createTraditionalReadyState(setup: ReadyScenarioSetup): Traditio
     readyFoulsCommitted: 0,
     falseOffDisputesSurvived: 0,
     houseBuildingPending: false,
-    requiresOrdinaryRestartNextTurn: false,
+    readyQualified: true,
+    requiresReadyRestartNextTurn: false,
     withdrawn: Boolean(p.withdrawn),
   }));
 
@@ -336,7 +337,7 @@ function handleGenuineReadyFoul(
   next.lastVerbalCue = makeCue('OFF_CALL', `OFF! ${offRecord.message}`);
 
   if (active.chancesRemaining > 0) {
-    // Restart READY at START / P1 route with eyes closed on next step (unless prep throw retry)
+    // Rule 2: Restart READY at START / P1 route without repeating ordinary progression (or retry prep throw)
     const startAnchor = getStartAnchor(next.topology);
     if (next.phase === 'READY_PREP_AIM') {
       next.stoneInHand = true;
@@ -354,12 +355,23 @@ function handleGenuineReadyFoul(
       next.readyForFinalExit = false;
       next.validatedTierHistory = [];
       next.phase = 'READY_EYES_CLOSED_STEP';
+      next.visibilityMode = 'EYES_CLOSED';
       next.statusMessage = `OFF! (${offRecord.message}) — ${active.chancesRemaining} chance(s) left. Restart READY from P1 with eyes closed.`;
     }
   } else {
-    active.requiresOrdinaryRestartNextTurn = true;
+    const startAnchor = getStartAnchor(next.topology);
+    next.playerX = startAnchor.x;
+    next.playerY = startAnchor.y;
+    next.currentTierIndex = READY_START_TIER;
+    next.currentRegionId = null;
+    next.preStepTierIndex = READY_START_TIER;
+    next.preStepRegionId = null;
+    next.readyForFinalExit = false;
+    next.validatedTierHistory = [];
+    active.readyQualified = true;
+    active.requiresReadyRestartNextTurn = true;
     next.phase = 'READY_TURN_ENDED';
-    next.statusMessage = `OFF! (${offRecord.message}) — READY chances exhausted. Turn ends; restart ordinary progression next turn.`;
+    next.statusMessage = `OFF! (${offRecord.message}) — READY chances exhausted. Turn ends; restart READY from P1 on next turn.`;
   }
 
   return {
@@ -437,11 +449,12 @@ export function resolveReadyPrepThrow(
     if (state.config.invalidPrepThrowMode === 'IMMEDIATE_TURN_END_BASELINE') {
       const next = cloneState(landedState);
       const active = next.participants[next.activeParticipantIndex];
-      active.requiresOrdinaryRestartNextTurn = true;
+      active.readyQualified = true;
+      active.requiresReadyRestartNextTurn = true;
       next.lastOffRecord = rec;
       next.phase = 'READY_TURN_ENDED';
       next.lastVerbalCue = makeCue('OFF_CALL', `OFF! ${foulMsg}`);
-      next.statusMessage = `OFF! (${foulMsg}) — Turn ended.`;
+      next.statusMessage = `OFF! (${foulMsg}) — Turn ended; restart READY from P1 on next turn.`;
       return {
         state: next,
         legal: false,
@@ -1177,7 +1190,7 @@ export function attemptAlternativeReadyExit(
 
 /**
  * BUNCH hesitation timer check (Section 5.3 & 13 item 7).
- * Immediately ends the turn WITHOUT consuming a READY retry chance; next turn restarts ordinary P1.
+ * Immediately ends the turn WITHOUT consuming a READY retry chance; next turn restarts READY from P1.
  */
 export function triggerReadyBunch(
   state: TraditionalReadyState,
@@ -1207,15 +1220,25 @@ export function triggerReadyBunch(
   };
 
   const next = cloneState(state);
+  const startAnchor = getStartAnchor(next.topology);
   const active = next.participants[next.activeParticipantIndex];
-  active.requiresOrdinaryRestartNextTurn = true;
+  next.playerX = startAnchor.x;
+  next.playerY = startAnchor.y;
+  next.currentTierIndex = READY_START_TIER;
+  next.currentRegionId = null;
+  next.preStepTierIndex = READY_START_TIER;
+  next.preStepRegionId = null;
+  next.readyForFinalExit = false;
+  next.validatedTierHistory = [];
+  active.readyQualified = true;
+  active.requiresReadyRestartNextTurn = true;
   next.lastOffRecord = rec;
   next.activeDispute = null;
   next.pendingStep = null;
   next.visibilityMode = 'FULL_SIGHT';
   next.phase = 'READY_TURN_ENDED';
   next.lastVerbalCue = makeCue('BUNCH', `BUNCH! ${message}`);
-  next.statusMessage = `BUNCH! ${message} Next turn restarts ordinary progression at P1 / first unclaimed class.`;
+  next.statusMessage = `BUNCH! ${message} Next turn restarts READY from P1.`;
 
   return {
     state: next,

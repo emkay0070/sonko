@@ -143,7 +143,12 @@ export function PerfDiagnosticsPanel() {
               <div className="grid grid-cols-3 gap-1">
                 <div>Cur: <span className="font-bold text-white">{fs.currentFps}</span></div>
                 <div>Avg: <span className="font-bold text-white">{fs.avgFps}</span></div>
-                <div>1%L: <span className="font-bold text-amber-300">{fs.low1PercentFps}</span></div>
+                <div>
+                  1%L:{' '}
+                  <span className="font-bold text-amber-300">
+                    {fs.sufficientPercentileSamples ? fs.low1PercentFps : `${fs.sampleCount}/${fs.minPercentileSampleCount}`}
+                  </span>
+                </div>
               </div>
             ) : (
               <div className="text-amber-200/90">
@@ -151,14 +156,23 @@ export function PerfDiagnosticsPanel() {
                 {fs.droppedSamples > 0 ? ` · dropped >10s: ${fs.droppedSamples}` : ''}
               </div>
             )}
-            <div className="grid grid-cols-3 gap-1 text-[#E5D3BE]/85">
-              <div>p50: {fs.p50FrameMs}ms</div>
-              <div>p95: {fs.p95FrameMs}ms</div>
-              <div>p99: {fs.p99FrameMs}ms</div>
+            {fs.sufficientPercentileSamples ? (
+              <div className="grid grid-cols-3 gap-1 text-[#E5D3BE]/85">
+                <div>p50: {fs.p50FrameMs}ms</div>
+                <div>p95: {fs.p95FrameMs}ms</div>
+                <div>p99: {fs.p99FrameMs}ms</div>
+              </div>
+            ) : (
+              <div className="text-[#E5D3BE]/75">
+                Percentiles pending ({fs.sampleCount}/{fs.minPercentileSampleCount} valid frames)
+              </div>
+            )}
+            <div className="text-[#E5D3BE]/85">
+              Max: {fs.maxFrameMs}ms · &gt;33ms: {fs.spikesOver33ms} · &gt;50ms: {fs.spikesOver50ms}
             </div>
             <div className="text-[#E5D3BE]/85">
-              Max: {fs.maxFrameMs}ms · Spikes &gt;33ms: {fs.spikesOver33ms} · &gt;50ms: {fs.spikesOver50ms}
-              {fs.droppedSamples > 0 ? ` · Dropped: ${fs.droppedSamples}` : ''}
+              Stalls &gt;250ms: {fs.stallsOver250ms} · &gt;2s: {fs.longStallsOver2000ms} · Drop(&gt;10s): {fs.droppedSamples}
+              {fs.longStallsOver2000ms > 0 ? ` (max ${fs.maxObservedDeltaMs}ms)` : ''}
             </div>
             <div className="text-[#E5D3BE]/85">
               Tick CPU: {fs.avgTickCpuMs}ms · Render CPU: {fs.avgRenderCpuMs}ms
