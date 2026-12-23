@@ -32,12 +32,15 @@ This documentation separates **what exists in the codebase today**, **where conf
 
 ### 3. World, Narrative & Social (`/docs/world/`)
 - [`WORLD_DESIGN.md`](./world/WORLD_DESIGN.md) — 5 playable 3D worlds, 4 gameplay/tour venue profiles, daylight and weather systems, and copy/scene discrepancies.
+- [`SONKO_WORLD_ENVIRONMENT_ARCHITECTURE.md`](./SONKO_WORLD_ENVIRONMENT_ARCHITECTURE.md) — *(WEF-00 Architecture Proposal)* BAF-03 adoption & expansion into a living Ugandan village, independent `LocationSceneDefinition` world decoupling, HOME/WORLD/PLAY/COMPETE integration, rendering budgets, and `WEF-00`–`WEF-06` roadmap.
 - [`CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md`](./CINEMATIC_STYLIZED_REALISM_ART_DIRECTION.md) — *(Single authoritative art direction reference)* Cinematic Stylized Realism visual standards, Village Compound benchmark layers, material/foliage/lighting rules, and world emotional identities.
 - [`STORY_AND_NARRATIVE.md`](./world/STORY_AND_NARRATIVE.md) — Current Tour circuit, character roster (*Kato*, *Namukasa*, *Auma*, *Ssemakula*, *Amina*, *Mugisha*), dialogue banks, and open Story Mode creative direction.
 - [`SOCIAL_EXPERIENCE.md`](./world/SOCIAL_EXPERIENCE.md) — Current local/online social features versus proposed community plazas, friendships, and spectating.
 
 ### 4. Technical & Operations (`/docs/technical/`)
 - [`TECHNICAL_ARCHITECTURE.md`](./technical/TECHNICAL_ARCHITECTURE.md) — Tech stack, 3D WebGL engine, auto-rigging, Creator Studio & Asset Manager, Audio/Voice engines, PWA offline caching, and static SEO prerendering.
+- [`BAF_03_ENVIRONMENTAL_BENCHMARK.md`](./technical/BAF_03_ENVIRONMENTAL_BENCHMARK.md) — Immutable BAF-03 Ugandan Village Compound baseline (`bpy 4.2.23 LTS` + Geometry Nodes + WebP + Meshopt verified metrics).
+- [`SONKO_WORLD_ENVIRONMENT_ARCHITECTURE.md`](./SONKO_WORLD_ENVIRONMENT_ARCHITECTURE.md) — Next-generation World Environment Foundation (`WEF-00`–`WEF-06`) decoupling locations, expanding BAF-03 outward, and enforcing mobile WebView/Capacitor budgets.
 - [`PERFORMANCE_BASELINE.md`](./technical/PERFORMANCE_BASELINE.md) — PF-01 runtime instrumentation, SwiftShader baseline metrics (`benchmarks/pf01b/*.json`), and PF-01C/D/E closure summary.
 - [`PERFORMANCE_OPTIMIZATION_PLAN.md`](./technical/PERFORMANCE_OPTIMIZATION_PLAN.md) — PF-02 optimization roadmap (`PF-02A`–`PF-02E`) grounded in PF-01 evidence, preserving the Hybrid Procedural Character Engine and Capacitor Android direction.
 - [`MULTIPLAYER_AND_BACKEND.md`](./technical/MULTIPLAYER_AND_BACKEND.md) — Express REST APIs, `/ws` WebSocket room protocol, JSON persistence, and scaling constraints.

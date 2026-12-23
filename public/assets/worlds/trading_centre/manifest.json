@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0.0",
+  "milestone": "WEF-02",
+  "packageId": "trading_centre",
+  "version": "1.0.0",
+  "storageTier": "on_demand_cached",
+  "assetPipeline": "blender_wef",
+  "estimatedDownloadMb": 0.08,
+  "generatedAt": "2026-12-23T20:46:57.538Z",
+  "polygonBudgets": {
+    "lod0MaxTris": 16000,
+    "lod1MaxTris": 6500,
+    "lod2MaxTris": 2400
+  },
+  "assets": [
+    {
+      "assetId": "boda-shade-shelter",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/trading_centre/boda-shade-shelter_lod0.glb",
+      "bytes": 18156,
+      "sha256": "1e179d62f189cd519105975188a1c2b505e0b08b7aedec399b10766ba422a6dc",
+      "triangles": 84,
+      "boundsMinY": 0,
+      "boundsHeight": 2.452
+    },
+    {
+      "assetId": "boda-shade-shelter",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/trading_centre/boda-shade-shelter_lod1.glb",
+      "bytes": 17476,
+      "sha256": "41ee6b39e95c77e2ac82cd4e03cfde216c18958066a7a9d964f17cc84b8e4ef0",
+      "triangles": 54,
+      "boundsMinY": 0,
+      "boundsHeight": 2.452
+    },
+    {
+      "assetId": "boda-shade-shelter",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/trading_centre/boda-shade-shelter_lod2.glb",
+      "bytes": 9508,
+      "sha256": "d9a1f113040787532b16566b588952412075690d311d9000ef10cd6a62bd5bfe",
+      "triangles": 38,
+      "boundsMinY": 0,
+      "boundsHeight": 2.452
+    },
+    {
+      "assetId": "market-awning-stall",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/trading_centre/market-awning-stall_lod0.glb",
+      "bytes": 13060,
+      "sha256": "ec7eda2fd68991136eb9030ece581fe638a647ad2a9d1ab6740e94aa14823548",
+      "triangles": 180,
+      "boundsMinY": 0,
+      "boundsHeight": 2.406
+    },
+    {
+      "assetId": "market-awning-stall",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/trading_centre/market-awning-stall_lod1.glb",
+      "bytes": 13164,
+      "sha256": "07eab7a79c94065dd0c170a8469993e9c161ed32e174a49dfe7764e0cdf09717",
+      "triangles": 98,
+      "boundsMinY": 0,
+      "boundsHeight": 2.406
+    },
+    {
+      "assetId": "market-awning-stall",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/trading_centre/market-awning-stall_lod2.glb",
+      "bytes": 9052,
+      "sha256": "84b6b4c718e5215ce514eab244f98067d580acd8ec8f3fae46a513a8a0389517",
+      "triangles": 50,
+      "boundsMinY": 0,
+      "boundsHeight": 2.406
+    }
+  ]
+}

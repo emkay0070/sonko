@@ -1,0 +1,112 @@
+{
+  "milestone": "BAF-02",
+  "method": "Method B \u2014 Blender Python + Geometry Nodes + Procedural PBR Normal/Roughness/Alpha",
+  "asset": "baf02_matooke_young",
+  "displayName": "Banana Plant \u2014 Young Sucker (BAF-02)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 1920.9,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf02-benchmark/matooke-young/matooke-young_lod0_raw.glb",
+      "bytes": 1908408,
+      "kb": 1863.7,
+      "generationMs": 540.9,
+      "textureSize": 512,
+      "totalTriangles": 791,
+      "totalVertices": 524,
+      "meshCount": 3,
+      "meshes": [
+        {
+          "name": "YoungPseudostem",
+          "triangles": 128,
+          "vertices": 70
+        },
+        {
+          "name": "YoungBananaLeaves",
+          "triangles": 294,
+          "vertices": 224
+        },
+        {
+          "name": "YoungBananaPetioles",
+          "triangles": 369,
+          "vertices": 230
+        }
+      ],
+      "materialCount": 4,
+      "materials": [
+        "YoungBananaDrySheath",
+        "YoungBananaLeafFoliage",
+        "YoungBananaStalk",
+        "YoungBananaStem"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -1.275,
+          -1.466,
+          -0.003
+        ],
+        "max": [
+          1.373,
+          1.086,
+          2.539
+        ],
+        "height": 2.542,
+        "width": 2.648,
+        "depth": 2.552
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf02-benchmark/matooke-young/matooke-young_lod1_raw.glb",
+      "bytes": 525288,
+      "kb": 513.0,
+      "generationMs": 176.1,
+      "textureSize": 256,
+      "totalTriangles": 434,
+      "totalVertices": 295,
+      "meshCount": 3,
+      "meshes": [
+        {
+          "name": "YoungPseudostem",
+          "triangles": 61,
+          "vertices": 35
+        },
+        {
+          "name": "YoungBananaLeaves",
+          "triangles": 100,
+          "vertices": 90
+        },
+        {
+          "name": "YoungBananaPetioles",
+          "triangles": 273,
+          "vertices": 170
+        }
+      ],
+      "materialCount": 4,
+      "materials": [
+        "YoungBananaDrySheath",
+        "YoungBananaLeafFoliage",
+        "YoungBananaStalk",
+        "YoungBananaStem"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -1.068,
+          -1.454,
+          -0.004
+        ],
+        "max": [
+          1.373,
+          1.082,
+          2.521
+        ],
+        "height": 2.525,
+        "width": 2.441,
+        "depth": 2.536
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0.0",
+  "milestone": "WEF-02",
+  "packageId": "ndere_festival",
+  "version": "1.0.0",
+  "storageTier": "on_demand_cached",
+  "assetPipeline": "blender_wef",
+  "estimatedDownloadMb": 0.1,
+  "generatedAt": "2026-12-23T20:46:57.548Z",
+  "polygonBudgets": {
+    "lod0MaxTris": 16000,
+    "lod1MaxTris": 6500,
+    "lod2MaxTris": 2400
+  },
+  "assets": [
+    {
+      "assetId": "ndere-thatch-rondavel",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/ndere_festival/ndere-thatch-rondavel_lod0.glb",
+      "bytes": 20312,
+      "sha256": "b04151bde557a614cd0199380abbbb28aa11c453a1609619d0eedc7ff69e958a",
+      "triangles": 340,
+      "boundsMinY": 0,
+      "boundsHeight": 5.075
+    },
+    {
+      "assetId": "ndere-thatch-rondavel",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/ndere_festival/ndere-thatch-rondavel_lod1.glb",
+      "bytes": 19508,
+      "sha256": "d0c78a75c3fc8a19dd9630a75ca983ae70c74bc77950d4098613579532eb4b45",
+      "triangles": 240,
+      "boundsMinY": 0,
+      "boundsHeight": 5.077
+    },
+    {
+      "assetId": "ndere-thatch-rondavel",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/ndere_festival/ndere-thatch-rondavel_lod2.glb",
+      "bytes": 13704,
+      "sha256": "d2966ed16ddf8187629b1a2094d9b88acbcbf71e5b7298574ac6e5cd186fdc63",
+      "triangles": 180,
+      "boundsMinY": 0,
+      "boundsHeight": 5.077
+    },
+    {
+      "assetId": "ngoma-drum-set",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/ndere_festival/ngoma-drum-set_lod0.glb",
+      "bytes": 20780,
+      "sha256": "a97c979df8c67d9de38feb01ef88d9de308d13f7ab452ae7ba28511b0b355213",
+      "triangles": 540,
+      "boundsMinY": 0,
+      "boundsHeight": 0.885
+    },
+    {
+      "assetId": "ngoma-drum-set",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/ndere_festival/ngoma-drum-set_lod1.glb",
+      "bytes": 20916,
+      "sha256": "930cf3a75e06365057719aa46d0b6155561d7c391a5a3f797c733fc0d3ae1cf2",
+      "triangles": 308,
+      "boundsMinY": 0,
+      "boundsHeight": 0.885
+    },
+    {
+      "assetId": "ngoma-drum-set",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/ndere_festival/ngoma-drum-set_lod2.glb",
+      "bytes": 13248,
+      "sha256": "e59cd40bf0afd0c49e663fe7b6417b5243eadb431538e0c49801880c65e99ccf",
+      "triangles": 170,
+      "boundsMinY": 0,
+      "boundsHeight": 0.881
+    }
+  ]
+}

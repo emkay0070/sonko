@@ -1,13 +1,22 @@
 /**
- * Reusable SONKO African Hairstyle System (SCE-02).
+ * Reusable SONKO African Hairstyle System (SCE-02R).
  *
- * Builds lightweight, scalp-conforming African hairstyles attached cleanly to a
- * character's `Head` bone so hairstyles can be swapped instantaneously at runtime
- * without duplicating character body geometry or reloading GLBs.
+ * Builds lightweight, anatomically fitted African hairstyles attached directly to
+ * a character's `Head` bone so hairstyles swap instantaneously at runtime without
+ * duplicating body geometry or reloading GLBs.
  *
- * All hairstyles ship with true geometric LOD0 (hero/studio) and LOD1 (courtyard)
- * tiers, stay well under the <= 8,000 triangle gameplay budget, and share cached
- * procedural braid/coily canvas textures marked `__sharedCacheResource`.
+ * SCE-02R Root-Cause Fitting Fix:
+ *   All skull coordinates are derived from direct vertex measurements of
+ *   `namukasa_gameplay_src.glb` in `Head`-local space (`HeadTop_End` = 0.1083m):
+ *     - LeftEye / RightEye : [±0.0239, 0.0329, +0.0611]
+ *     - Brow ridge         : y ≈ 0.055–0.068, z ≈ +0.089, halfW ≈ 0.061
+ *     - Upper forehead     : y ≈ 0.080, z ≈ +0.085, halfW ≈ 0.059
+ *     - Natural hairline   : y ≈ 0.096–0.102, z ≈ +0.066–0.070, halfW ≈ 0.052
+ *     - Crown peak         : y ≈ 0.127, z ≈ +0.004, halfW ≈ 0.037
+ *     - Occiput / nape     : y ≈ 0.050 → 0.000, z ≈ -0.070 → -0.056
+ *
+ *   Every hairstyle uses explicit hairline-to-nape curves and enforces a hard
+ *   front face/eye clearance so zero hair vertices enter the face or brow zone.
  */
 
 import * as THREE from 'three';
@@ -31,45 +40,53 @@ export const SONKO_AFRICAN_HAIRSTYLES: SonkoHairstyleSpec[] = [
   {
     id: 'cornrows',
     label: 'Neat Cornrows',
-    description: 'Sculpted parallel cornrow ridges conforming from hairline to nape with textured braid relief.',
+    description:
+      'Sculpted parallel cornrows running cleanly from the upper hairline over the crown to the nape with beaded tips.',
     supportsAccent: true,
-    targetMaxTris: 3_600,
+    targetMaxTris: 4_200,
   },
   {
     id: 'afro_puffs',
     label: 'Afro Puffs',
-    description: 'Twin sculpted high natural coily puffs over a sleek hairline base with coordinated hair ties.',
+    description:
+      'Twin organically sculpted high coily puffs gathered cleanly from a cornrow-textured crown with fabric cuffs.',
     supportsAccent: true,
-    targetMaxTris: 4_000,
+    targetMaxTris: 4_800,
   },
   {
     id: 'braided_ponytail',
     label: 'Braided Ponytail',
-    description: 'Swept cornrow crown gathered into a beaded flowing braided ponytail.',
+    description:
+      'Sleek parted crown cornrows gathered high at the back into a flowing beaded braided ponytail.',
     supportsAccent: true,
-    targetMaxTris: 4_400,
+    targetMaxTris: 4_800,
   },
   {
     id: 'short_afro',
     label: 'Natural Short Afro',
-    description: 'Rounded textured short afro crown with tapered temples and organic curl silhouette.',
+    description:
+      'Rounded natural coily crown framed high above the forehead with tapered temples and organic curl texture.',
     supportsAccent: false,
-    targetMaxTris: 2_800,
+    targetMaxTris: 3_200,
   },
 ];
 
 export interface SkullFitMetrics {
-  /** Center of upper cranium relative to Head bone local space (in Ara pre-scale units or auto-derived). */
+  /** Center of fitted cranium dome relative to Head bone local space. */
   center: THREE.Vector3;
   rx: number;
   ry: number;
   rz: number;
+  /** Scale ratio derived from HeadTop_End distance / 0.1083m reference. */
+  scale: number;
 }
 
 interface SharedHairTextures {
   coilyBump: THREE.CanvasTexture;
-  coilyAlbedoMask: THREE.CanvasTexture;
+  coilyAlbedo: THREE.CanvasTexture;
   braidBump: THREE.CanvasTexture;
+  braidAlbedo: THREE.CanvasTexture;
+  scalpPartBump: THREE.CanvasTexture;
 }
 
 let cachedHairTextures: SharedHairTextures | null = null;
@@ -103,47 +120,65 @@ function createCanvasTextureSafe(
 function getSharedHairTextures(): SharedHairTextures {
   if (cachedHairTextures) return cachedHairTextures;
 
-  // Deterministic pseudo-random helper for consistent natural coil texture
   const hash = (x: number, y: number) => {
     const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
     return n - Math.floor(n);
   };
 
+  // Multi-scale tactile African 4C coil bump map (tileable)
   const coilyBump = createCanvasTextureSafe(
     256,
     256,
     (ctx, w, h) => {
-      ctx.fillStyle = '#505050';
+      ctx.fillStyle = '#363636';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 650; i++) {
-        const cx = hash(i, 1.3) * w;
-        const cy = hash(i, 7.9) * h;
-        const r = 3 + hash(i, 3.7) * 6;
-        const grad = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, r);
-        grad.addColorStop(0, 'rgba(245,245,245,0.68)');
-        grad.addColorStop(0.55, 'rgba(130,130,130,0.45)');
-        grad.addColorStop(1, 'rgba(28,28,28,0)');
+      // Soft macro curl clumps
+      for (let i = 0; i < 240; i++) {
+        const cx = hash(i, 1.1) * w;
+        const cy = hash(i, 4.7) * h;
+        const r = 8 + hash(i, 2.3) * 11;
+        const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
+        grad.addColorStop(0, 'rgba(215,215,215,0.52)');
+        grad.addColorStop(0.6, 'rgba(115,115,115,0.34)');
+        grad.addColorStop(1, 'rgba(25,25,25,0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fill();
       }
+      // Fine tight kinky-coil loops
+      for (let i = 0; i < 1100; i++) {
+        const cx = hash(i, 8.3) * w;
+        const cy = hash(i, 3.9) * h;
+        const r = 1.6 + hash(i, 6.1) * 3.8;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(245,245,245,0.62)' : 'rgba(175,175,175,0.48)';
+        ctx.lineWidth = 1.2 + hash(i, 9.2) * 0.9;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, hash(i, 5.1) * Math.PI, hash(i, 5.1) * Math.PI + Math.PI * 1.45);
+        ctx.stroke();
+      }
     },
     THREE.NoColorSpace
   );
-  coilyBump.repeat.set(3, 3);
+  coilyBump.repeat.set(3.2, 3.2);
 
-  const coilyAlbedoMask = createCanvasTextureSafe(
-    128,
-    128,
+  // Subtle tonal depth mask so coils never flatten into a solid plastic silhouette
+  const coilyAlbedo = createCanvasTextureSafe(
+    256,
+    256,
     (ctx, w, h) => {
-      ctx.fillStyle = '#D8D2CE';
+      ctx.fillStyle = '#B8B0AC';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 280; i++) {
-        const x = hash(i, 2.1) * w;
-        const y = hash(i, 5.5) * h;
-        const r = 2 + hash(i, 4.2) * 5;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,250,245,0.22)' : 'rgba(65,55,50,0.28)';
+      for (let i = 0; i < 900; i++) {
+        const x = hash(i, 2.7) * w;
+        const y = hash(i, 5.9) * h;
+        const r = 1.8 + hash(i, 4.4) * 5.2;
+        ctx.fillStyle =
+          i % 3 === 0
+            ? 'rgba(255,248,242,0.22)'
+            : i % 3 === 1
+              ? 'rgba(42,34,30,0.34)'
+              : 'rgba(128,118,112,0.24)';
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -151,114 +186,302 @@ function getSharedHairTextures(): SharedHairTextures {
     },
     THREE.SRGBColorSpace
   );
-  coilyAlbedoMask.repeat.set(3, 3);
+  coilyAlbedo.repeat.set(3.2, 3.2);
 
+  // Crisp woven braid chevron bump map for cornrow & ponytail ridges
   const braidBump = createCanvasTextureSafe(
     128,
     256,
     (ctx, w, h) => {
-      ctx.fillStyle = '#404040';
+      ctx.fillStyle = '#282828';
       ctx.fillRect(0, 0, w, h);
-      const rows = 14;
+      const rows = 18;
       const stepY = h / rows;
       for (let r = 0; r < rows; r++) {
         const y = r * stepY;
-        ctx.strokeStyle = '#E8E8E8';
-        ctx.lineWidth = stepY * 0.46;
+        ctx.strokeStyle = '#ECECEC';
+        ctx.lineWidth = stepY * 0.44;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(w * 0.08, y);
+        ctx.moveTo(w * 0.06, y);
         ctx.lineTo(w * 0.56, y + stepY * 0.52);
         ctx.stroke();
 
-        ctx.strokeStyle = '#C8C8C8';
+        ctx.strokeStyle = '#CFCFCF';
         ctx.beginPath();
-        ctx.moveTo(w * 0.92, y + stepY * 0.36);
+        ctx.moveTo(w * 0.94, y + stepY * 0.36);
         ctx.lineTo(w * 0.44, y + stepY * 0.88);
         ctx.stroke();
       }
     },
     THREE.NoColorSpace
   );
-  braidBump.repeat.set(1, 2.4);
+  braidBump.repeat.set(1, 2.8);
 
-  cachedHairTextures = { coilyBump, coilyAlbedoMask, braidBump };
+  const braidAlbedo = createCanvasTextureSafe(
+    128,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#8F8782';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 18;
+      const stepY = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const y = r * stepY;
+        ctx.strokeStyle = 'rgba(252,248,242,0.52)';
+        ctx.lineWidth = stepY * 0.32;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.1, y);
+        ctx.lineTo(w * 0.54, y + stepY * 0.48);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(55,46,42,0.52)';
+        ctx.lineWidth = stepY * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.9, y + stepY * 0.34);
+        ctx.lineTo(w * 0.46, y + stepY * 0.84);
+        ctx.stroke();
+      }
+    },
+    THREE.SRGBColorSpace
+  );
+  braidAlbedo.repeat.set(1, 2.8);
+
+  // Textured parting bump for scalp bases (eliminates smooth helmet look!)
+  const scalpPartBump = createCanvasTextureSafe(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#484848';
+      ctx.fillRect(0, 0, w, h);
+      const strips = 10;
+      const sw = w / strips;
+      for (let s = 0; s < strips; s++) {
+        const x = s * sw;
+        // Thin dark scalp part groove
+        ctx.fillStyle = '#181818';
+        ctx.fillRect(x, 0, sw * 0.16, h);
+        // Subtle woven ridge between parts
+        const grad = ctx.createLinearGradient(x + sw * 0.16, 0, x + sw, 0);
+        grad.addColorStop(0, '#505050');
+        grad.addColorStop(0.5, '#DCDCDC');
+        grad.addColorStop(1, '#505050');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x + sw * 0.16, 0, sw * 0.84, h);
+      }
+      // Fine coil micro-grain over the whole scalp
+      for (let i = 0; i < 600; i++) {
+        const cx = hash(i, 11.4) * w;
+        const cy = hash(i, 17.8) * h;
+        const r = 1.2 + hash(i, 21.1) * 2.4;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(20,20,20,0.25)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    THREE.NoColorSpace
+  );
+  scalpPartBump.repeat.set(1.5, 1.5);
+
+  cachedHairTextures = { coilyBump, coilyAlbedo, braidBump, braidAlbedo, scalpPartBump };
   return cachedHairTextures;
 }
 
 /**
- * Estimates crisp skull ellipsoid metrics directly from the `Head` and `HeadTop_End`
- * bone local space so hairstyles fit snugly with zero floating across scales.
+ * Measured cranial fit metrics derived directly from `namukasa_gameplay_src.glb`
+ * Head-local vertices (`HeadTop_End` length ≈ 0.1083m).
  */
 export function computeSkullFitMetrics(headBone: THREE.Bone): SkullFitMetrics {
-  const headTop = headBone.children.find(
-    (c) => /headtop/i.test(c.name)
-  ) as THREE.Object3D | undefined;
-  const hLen = headTop && headTop.position.length() > 0.01 ? headTop.position.length() : 0.108;
-
-  // Derived from Ara young_african_female head-weighted mesh measurements:
-  //   width = 0.1588m (rx ~0.079), height = 0.165m (ry ~0.082), depth = 0.194m (rz ~0.092)
-  //   relative to HeadTop_End distance ~0.1082m
-  const s = hLen / 0.1082;
+  const headTop = headBone.children.find((c) => /headtop/i.test(c.name));
+  const hLen = headTop && headTop.position.length() > 0.01 ? headTop.position.length() : 0.1083;
+  const s = hLen / 0.1083;
   return {
-    center: new THREE.Vector3(0, 0.068 * s, 0.016 * s),
-    rx: 0.081 * s,
-    ry: 0.086 * s,
-    rz: 0.095 * s,
+    center: new THREE.Vector3(0, 0.056 * s, -0.004 * s),
+    rx: 0.0625 * s,
+    ry: 0.0725 * s,
+    rz: 0.073 * s,
+    scale: s,
   };
 }
 
-function makeHairMaterial(hex: string, kind: 'coily' | 'braid', name: string): THREE.MeshStandardMaterial {
+function makeHairMaterial(
+  hex: string,
+  kind: 'coily' | 'braid' | 'scalp',
+  name: string
+): THREE.MeshStandardMaterial {
   const tex = getSharedHairTextures();
-  const mat = new THREE.MeshStandardMaterial({
+  if (kind === 'braid') {
+    return new THREE.MeshStandardMaterial({
+      name,
+      color: new THREE.Color(hex),
+      map: tex.braidAlbedo,
+      bumpMap: tex.braidBump,
+      bumpScale: 0.009,
+      roughness: 0.84,
+      metalness: 0.01,
+      envMapIntensity: 0.18,
+    });
+  }
+  if (kind === 'scalp') {
+    // Slightly softer matte-satin parting sheen so crown never looks like shiny plastic
+    return new THREE.MeshStandardMaterial({
+      name,
+      color: new THREE.Color(hex),
+      map: tex.coilyAlbedo,
+      bumpMap: tex.scalpPartBump,
+      bumpScale: 0.006,
+      roughness: 0.90,
+      metalness: 0.0,
+      envMapIntensity: 0.13,
+    });
+  }
+  return new THREE.MeshStandardMaterial({
     name,
     color: new THREE.Color(hex),
-    map: tex.coilyAlbedoMask,
-    bumpMap: kind === 'braid' ? tex.braidBump : tex.coilyBump,
-    bumpScale: kind === 'braid' ? 0.0085 : 0.0065,
-    roughness: kind === 'braid' ? 0.72 : 0.88,
-    metalness: 0.02,
-    envMapIntensity: 0.24,
+    map: tex.coilyAlbedo,
+    bumpMap: tex.coilyBump,
+    bumpScale: 0.011,
+    roughness: 0.93,
+    metalness: 0.0,
+    envMapIntensity: 0.12,
   });
-  return mat;
 }
 
-function makeScalpCap(fit: SkullFitMetrics, mat: THREE.Material, segU: number, segV: number): THREE.Mesh {
-  // Upper-rear cranial dome trimmed cleanly above eyes, ears, and brows
-  const geo = new THREE.SphereGeometry(1, segU, segV, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
-    // Taper gently at the hairline front (positive Z) so forehead stays open and natural
-    if (z > 0.2 && y < 0.55) {
-      y += z * 0.22;
-      z *= 0.94;
+/**
+ * Measured midline sagittal arc points (y, z, halfW) running cleanly from:
+ *   t = 0.00 -> natural high forehead hairline (well above brows & eyes!)
+ *   t = 0.35 -> crown peak
+ *   t = 0.72 -> rear occiput
+ *   t = 1.00 -> nape of neck
+ */
+const SKULL_PROFILE: Array<{ t: number; y: number; z: number; halfW: number }> = [
+  { t: 0.0, y: 0.096, z: 0.066, halfW: 0.051 },
+  { t: 0.14, y: 0.115, z: 0.044, halfW: 0.048 },
+  { t: 0.30, y: 0.131, z: 0.008, halfW: 0.045 },
+  { t: 0.48, y: 0.122, z: -0.038, halfW: 0.052 },
+  { t: 0.66, y: 0.093, z: -0.070, halfW: 0.058 },
+  { t: 0.84, y: 0.049, z: -0.074, halfW: 0.059 },
+  { t: 1.0, y: 0.008, z: -0.060, halfW: 0.050 },
+];
+
+function sampleSkullPoint(
+  t: number,
+  uFrac: number, // -1 (left temple/ear) to +1 (right temple/ear)
+  scale: number,
+  outwardOffset = 0
+): THREE.Vector3 {
+  const clamped = THREE.MathUtils.clamp(t, 0, 1);
+  let a = SKULL_PROFILE[0];
+  let b = SKULL_PROFILE[SKULL_PROFILE.length - 1];
+  for (let i = 0; i < SKULL_PROFILE.length - 1; i++) {
+    if (clamped >= SKULL_PROFILE[i].t && clamped <= SKULL_PROFILE[i + 1].t) {
+      a = SKULL_PROFILE[i];
+      b = SKULL_PROFILE[i + 1];
+      break;
     }
-    // Slight occipital fullness at the back of the skull
-    if (z < -0.15) {
-      z *= 1.06;
-    }
-    pos.setXYZ(i, x * fit.rx * 1.01, y * fit.ry * 1.01, z * fit.rz * 1.01);
   }
+  const f = b.t > a.t ? (clamped - a.t) / (b.t - a.t) : 0;
+  const baseY = THREE.MathUtils.lerp(a.y, b.y, f);
+  const baseZ = THREE.MathUtils.lerp(a.z, b.z, f);
+  const halfW = THREE.MathUtils.lerp(a.halfW, b.halfW, f);
+
+  // Taper laterally into a natural rounded cranium cross-section
+  const absU = Math.min(1, Math.abs(uFrac));
+  const x = uFrac * halfW * 1.04;
+  // Sides drop gently near temples/ears while staying strictly above eyes & brows at front!
+  const sideDrop = absU * absU * THREE.MathUtils.lerp(0.011, 0.006, clamped);
+  const sideCurveBack = absU * absU * THREE.MathUtils.lerp(0.044, -0.016, clamped);
+
+  let y = baseY - sideDrop;
+  let z = baseZ - sideCurveBack;
+
+  // Hard safety guard: keep front hairline strictly clear of brow/eye region
+  if (z > 0.025) {
+    y = Math.max(y, 0.088);
+  }
+
+  // Push outward along approximate radial skull normal
+  const nx = x * 1.15;
+  const ny = (y - 0.056) * 1.0;
+  const nz = (z + 0.004) * 1.0;
+  const nLen = Math.hypot(nx, ny, nz) || 1;
+  return new THREE.Vector3(
+    (x + (nx / nLen) * outwardOffset) * scale,
+    (y + (ny / nLen) * outwardOffset) * scale,
+    (z + (nz / nLen) * outwardOffset) * scale
+  );
+}
+
+/**
+ * Builds a snug, matte, hairline-respecting scalp cap directly from the measured
+ * skull profile so front, side, and rear silhouettes never droop over forehead/eyes.
+ */
+function makeFittedScalpCap(
+  fit: SkullFitMetrics,
+  mat: THREE.Material,
+  segU: number,
+  segV: number,
+  outward = 0.003
+): THREE.Mesh {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let iv = 0; iv <= segV; iv++) {
+    const t = iv / segV;
+    for (let iu = 0; iu <= segU; iu++) {
+      const u = -1 + (iu / segU) * 2;
+      const p = sampleSkullPoint(t, u, fit.scale, outward);
+      // Slight gentle curve at front corners for a soft feminine hairline arc
+      if (t < 0.16) {
+        const edgeCurve = Math.abs(u) * Math.abs(u);
+        p.y += (0.006 * (1 - t / 0.16) * (1 - edgeCurve) - 0.003 * edgeCurve) * fit.scale;
+        if (p.z > 0.025 * fit.scale) {
+          p.y = Math.max(p.y, 0.088 * fit.scale);
+        }
+      }
+      positions.push(p.x, p.y, p.z);
+      uvs.push(iu / segU, t);
+    }
+  }
+
+  for (let iv = 0; iv < segV; iv++) {
+    for (let iu = 0; iu < segU; iu++) {
+      const a = iv * (segU + 1) + iu;
+      const b = a + 1;
+      const c = a + (segU + 1);
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
+
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'HairScalpCap';
-  mesh.position.copy(fit.center);
-  mesh.rotation.x = -0.16;
   return mesh;
 }
 
-function makeSculptedCoilBall(
+/**
+ * Multi-frequency organically displaced natural coil cluster geometry.
+ * Never produces smooth billiard-ball spheres.
+ */
+function makeOrganicCoilMesh(
   radius: number,
-  detail: number,
+  detailU: number,
+  detailV: number,
   jitterAmp: number,
   seed: number,
   mat: THREE.Material,
   name: string
 ): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(radius, detail, Math.max(8, Math.round(detail * 0.75)));
+  const geo = new THREE.SphereGeometry(radius, detailU, detailV);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -268,12 +491,15 @@ function makeSculptedCoilBall(
     const nx = x / len;
     const ny = y / len;
     const nz = z / len;
-    // Soft organic natural-hair silhouette variation (never smooth billiard balls!)
-    const lump =
-      Math.sin(nx * 9.0 + seed) * Math.cos(ny * 10.5 - seed * 0.7) * 0.55 +
-      Math.sin(nz * 13.0 + nx * 6.0 + seed * 1.3) * 0.35 +
-      Math.cos(ny * 16.0 + nz * 8.0) * 0.15;
-    const r = radius * (1 + lump * jitterAmp);
+    // Layered macro + mid + micro curl silhouette modulation
+    const macro =
+      Math.sin(nx * 6.5 + seed) * Math.cos(ny * 7.2 - seed * 0.6) * 0.42 +
+      Math.cos(nz * 6.8 + nx * 5.2 + seed * 1.1) * 0.28;
+    const mid =
+      Math.sin(nx * 14.0 - nz * 11.0 + seed * 2.1) * 0.22 +
+      Math.cos(ny * 15.5 + nx * 10.0 - seed * 1.5) * 0.18;
+    const micro = Math.sin((nx + ny + nz) * 23.0 + seed * 3.3) * 0.10;
+    const r = radius * (1 + (macro + mid + micro) * jitterAmp);
     pos.setXYZ(i, nx * r, ny * r, nz * r);
   }
   geo.computeVertexNormals();
@@ -282,37 +508,138 @@ function makeSculptedCoilBall(
   return mesh;
 }
 
-function makeCornrowTrack(
+/**
+ * Builds a sleek cornrow track directly along the measured skull profile:
+ * hairline (+Y, +Z) -> crown peak (+Y, 0) -> occiput (-Z) -> nape (-Z, 0).
+ * Never wraps across the face!
+ */
+function makeMeasuredCornrow(
   fit: SkullFitMetrics,
-  uFrac: number, // -1 (left ear) to +1 (right ear)
+  uFrac: number,
   radius: number,
   tubularSegs: number,
   radialSegs: number,
   mat: THREE.Material,
   tailDrop = 0.0
 ): THREE.Mesh {
+  const s = fit.scale;
   const pts: THREE.Vector3[] = [];
-  const steps = 9;
+  const steps = 8;
   for (let i = 0; i <= steps; i++) {
-    const t = i / steps; // 0 = front hairline, 1 = nape
-    const phi = THREE.MathUtils.lerp(0.68, -1.08, t); // elevation around skull
-    const lat = uFrac * (1 - 0.12 * t) * Math.cos(phi * 0.42);
-    const x = Math.sin(lat * 1.12) * fit.rx * 1.045;
-    const y = Math.sin(phi * 1.12) * fit.ry * 1.055;
-    const z = Math.cos(phi * 1.16) * Math.cos(lat * 0.85) * fit.rz * (t < 0.2 ? 0.96 : 1.06);
-    const pt = new THREE.Vector3(x, y, z).add(fit.center);
-    // Curve the last point smoothly past the nape when tailDrop > 0
-    if (i === steps && tailDrop > 0) {
-      pt.y -= tailDrop;
-      pt.z -= tailDrop * 0.38;
+    const t = i / steps;
+    // Slight inward gather near nape for neat authentic styling
+    const uCur = uFrac * (1 - 0.16 * t);
+    // Proud of scalp cap so parting grooves catch light cleanly from front & 3/4
+    const p = sampleSkullPoint(t, uCur, s, 0.0055);
+    if (i === 0) {
+      // Taper start softly onto the hairline
+      p.y += 0.002 * s;
     }
-    pts.push(pt);
+    pts.push(p);
+  }
+  if (tailDrop > 0) {
+    const last = pts[pts.length - 1];
+    pts.push(
+      new THREE.Vector3(last.x * 0.94, last.y - tailDrop * 0.52, last.z - tailDrop * 0.16)
+    );
+    pts.push(
+      new THREE.Vector3(last.x * 0.90, last.y - tailDrop, last.z - tailDrop * 0.24)
+    );
   }
   const curve = new THREE.CatmullRomCurve3(pts);
   const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'CornrowRidge';
   return mesh;
+}
+
+/**
+ * Builds a rich multi-lobe organic puff with natural root-to-puff cinch transition.
+ */
+function buildNaturalPuffGroup(
+  side: -1 | 1,
+  s: number,
+  hairMat: THREE.MeshStandardMaterial,
+  accentMat: THREE.MeshStandardMaterial,
+  isLod1: boolean
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = side > 0 ? 'HairPuffL' : 'HairPuffR';
+
+  // Subtle organic asymmetry between Left and Right puffs
+  const asymScale = side > 0 ? 1.02 : 0.98;
+  const seed = side > 0 ? 1.7 : 5.3;
+
+  // Root gather point nestled tightly into the crown
+  const rootPos = new THREE.Vector3(side * 0.036 * s, 0.106 * s, -0.022 * s);
+  const puffDir = new THREE.Vector3(side * 0.62, 0.72, -0.32).normalize();
+  const puffCenter = rootPos.clone().addScaledVector(puffDir, 0.036 * s);
+
+  // Tapered hair root stem blending seamlessly out of the scalp cap into the cuff
+  const stemGeo = new THREE.CylinderGeometry(0.019 * s, 0.032 * s, 0.028 * s, isLod1 ? 8 : 12);
+  const stem = new THREE.Mesh(stemGeo, hairMat);
+  stem.name = 'HairPuffRoot';
+  stem.position.copy(rootPos).addScaledVector(puffDir, 0.010 * s);
+  stem.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), puffDir);
+  group.add(stem);
+
+  // Coordinated fabric scrunchie / hair cuff cinching the gathered base
+  const cuff = new THREE.Mesh(
+    new THREE.TorusGeometry(0.021 * s, 0.0068 * s, 6, isLod1 ? 10 : 14),
+    accentMat
+  );
+  cuff.name = 'HairAccentTie';
+  cuff.position.copy(rootPos).addScaledVector(puffDir, 0.019 * s);
+  cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), puffDir);
+  group.add(cuff);
+
+  // Main organically lumpy coil core
+  const core = makeOrganicCoilMesh(
+    0.044 * s * asymScale,
+    isLod1 ? 14 : 20,
+    isLod1 ? 10 : 14,
+    0.15,
+    seed,
+    hairMat,
+    'HairPuffCore'
+  );
+  core.position.copy(puffCenter);
+  core.scale.set(1.04, 0.96, 1.02);
+  group.add(core);
+
+  // Flanking irregular coil lobes break up the spherical silhouette naturally
+  const lobeSpecs: Array<[number, number, number, number]> = isLod1
+    ? [
+        [0.022, 0.014, 0.006, 0.027],
+        [-0.018, 0.016, -0.012, 0.026],
+      ]
+    : [
+        [0.024, 0.014, 0.008, 0.027],
+        [-0.020, 0.018, -0.010, 0.026],
+        [0.008, -0.014, -0.022, 0.025],
+        [-0.006, 0.022, 0.014, 0.024],
+      ];
+
+  for (let i = 0; i < lobeSpecs.length; i++) {
+    const [lx, ly, lz, lr] = lobeSpecs[i];
+    const lobe = makeOrganicCoilMesh(
+      lr * s * asymScale,
+      isLod1 ? 8 : 11,
+      isLod1 ? 6 : 8,
+      0.18,
+      seed + i * 2.4,
+      hairMat,
+      'HairPuffLobe'
+    );
+    lobe.position.set(
+      puffCenter.x + lx * side * s,
+      puffCenter.y + ly * s,
+      puffCenter.z + lz * s
+    );
+    group.add(lobe);
+  }
+
+  return group;
 }
 
 function countGroupTriangles(root: THREE.Object3D): number {
@@ -338,94 +665,79 @@ function buildStyleLOD(
 ): THREE.Group {
   const g = new THREE.Group();
   g.name = isLod1 ? 'SonkoHairLOD1' : 'SonkoHairLOD0';
-  const s = fit.rx / 0.081;
+  const s = fit.scale;
 
   if (style === 'cornrows') {
-    g.add(makeScalpCap(fit, scalpMat, isLod1 ? 14 : 20, isLod1 ? 8 : 12));
+    g.add(makeFittedScalpCap(fit, scalpMat, isLod1 ? 14 : 20, isLod1 ? 9 : 13, 0.002));
     const count = isLod1 ? 7 : 11;
     for (let i = 0; i < count; i++) {
-      const u = -0.82 + (i / (count - 1)) * 1.64;
-      const ridge = makeCornrowTrack(
+      const u = -0.84 + (i / (count - 1)) * 1.68;
+      const tailDrop = (0.028 + (1 - Math.abs(u)) * 0.024) * s;
+      const ridge = makeMeasuredCornrow(
         fit,
         u,
-        (isLod1 ? 0.0115 : 0.0098) * s,
+        (isLod1 ? 0.0092 : 0.0076) * s,
         isLod1 ? 10 : 16,
         isLod1 ? 5 : 6,
         hairMat,
-        (0.032 + (1 - Math.abs(u)) * 0.022) * s
+        tailDrop
       );
       g.add(ridge);
-      // Small accent cuffs on alternating nape tips
+
       if (!isLod1 && i % 2 === 1) {
+        const nape = sampleSkullPoint(1.0, u * 0.84, s, 0.0055);
         const bead = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.009 * s, 0.009 * s, 0.014 * s, 6),
+          new THREE.CylinderGeometry(0.0072 * s, 0.0068 * s, 0.012 * s, 6),
           accentMat
         );
         bead.name = 'HairAccentBead';
-        const tipX = Math.sin(u * 0.92) * fit.rx * 0.85;
         bead.position.set(
-          fit.center.x + tipX,
-          fit.center.y - (0.095 + (1 - Math.abs(u)) * 0.02) * s,
-          fit.center.z - 0.082 * s
+          nape.x * 0.91,
+          nape.y - tailDrop * 0.88,
+          nape.z - tailDrop * 0.22
         );
         g.add(bead);
       }
     }
   } else if (style === 'afro_puffs') {
-    g.add(makeScalpCap(fit, scalpMat, isLod1 ? 14 : 22, isLod1 ? 9 : 12));
-    const seg = isLod1 ? 12 : 20;
-    const puffR = 0.056 * s;
-    const puffL = makeSculptedCoilBall(puffR, seg, 0.11, 1.4, hairMat, 'HairPuffL');
-    puffL.position.set(fit.center.x + 0.072 * s, fit.center.y + 0.074 * s, fit.center.z - 0.018 * s);
-    puffL.scale.set(0.95, 1.04, 0.96);
-    g.add(puffL);
+    // Parted textured matte scalp base + converging subtle crown braids leading to each puff
+    g.add(makeFittedScalpCap(fit, scalpMat, isLod1 ? 14 : 20, isLod1 ? 9 : 12, 0.0025));
 
-    const puffRMesh = makeSculptedCoilBall(puffR, seg, 0.11, 4.7, hairMat, 'HairPuffR');
-    puffRMesh.position.set(fit.center.x - 0.072 * s, fit.center.y + 0.074 * s, fit.center.z - 0.018 * s);
-    puffRMesh.scale.set(0.95, 1.04, 0.96);
-    g.add(puffRMesh);
-
-    // Neat scrunchies / hair ties cinching each puff base
-    for (const side of [-1, 1]) {
-      const tie = new THREE.Mesh(
-        new THREE.TorusGeometry(0.026 * s, 0.0085 * s, 6, isLod1 ? 10 : 14),
-        accentMat
-      );
-      tie.name = 'HairAccentTie';
-      tie.position.set(
-        fit.center.x + side * 0.056 * s,
-        fit.center.y + 0.052 * s,
-        fit.center.z - 0.016 * s
-      );
-      tie.rotation.y = Math.PI / 2;
-      tie.rotation.x = side * 0.68;
-      g.add(tie);
+    const sideTracks = isLod1 ? 2 : 3;
+    for (const side of [-1, 1] as const) {
+      const rootPos = new THREE.Vector3(side * 0.036 * s, 0.106 * s, -0.022 * s);
+      for (let k = 0; k < sideTracks; k++) {
+        const u = side * (0.22 + (k / Math.max(1, sideTracks - 1)) * 0.62);
+        const front = sampleSkullPoint(0.04, u, s, 0.0055);
+        const mid = sampleSkullPoint(0.24, u * 0.78, s, 0.005);
+        const ridgeGeo = new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3([front, mid, rootPos]),
+          isLod1 ? 6 : 9,
+          0.0058 * s,
+          5,
+          false
+        );
+        const ridge = new THREE.Mesh(ridgeGeo, hairMat);
+        ridge.name = 'PuffCrownRidge';
+        g.add(ridge);
+      }
+      g.add(buildNaturalPuffGroup(side, s, hairMat, accentMat, isLod1));
     }
   } else if (style === 'braided_ponytail') {
-    g.add(makeScalpCap(fit, scalpMat, isLod1 ? 14 : 20, isLod1 ? 8 : 12));
-    // Swept crown cornrows converging toward high-back ponytail tie
-    const crownCount = isLod1 ? 5 : 9;
-    const knot = new THREE.Vector3(
-      fit.center.x,
-      fit.center.y + 0.036 * s,
-      fit.center.z - fit.rz * 0.98
-    );
+    g.add(makeFittedScalpCap(fit, scalpMat, isLod1 ? 14 : 20, isLod1 ? 9 : 12, 0.002));
+
+    // Proud crown cornrows converging cleanly from upper forehead hairline into high-back knot
+    const crownCount = isLod1 ? 6 : 10;
+    const knot = new THREE.Vector3(0, 0.094 * s, -0.072 * s);
     for (let i = 0; i < crownCount; i++) {
-      const u = -0.78 + (i / (crownCount - 1)) * 1.56;
-      const start = new THREE.Vector3(
-        fit.center.x + Math.sin(u * 1.05) * fit.rx * 0.88,
-        fit.center.y + (0.048 - Math.abs(u) * 0.014) * s,
-        fit.center.z + Math.cos(u * 0.85) * fit.rz * 0.68
-      );
-      const mid = new THREE.Vector3(
-        fit.center.x + Math.sin(u * 0.9) * fit.rx * 0.72,
-        fit.center.y + fit.ry * 1.02 - Math.abs(u) * 0.018 * s,
-        fit.center.z - 0.008 * s
-      );
+      const u = -0.82 + (i / (crownCount - 1)) * 1.64;
+      const start = sampleSkullPoint(0.0, u, s, 0.006);
+      const mid1 = sampleSkullPoint(0.24, u * 0.85, s, 0.0062);
+      const mid2 = sampleSkullPoint(0.48, u * 0.56, s, 0.0058);
       const geo = new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3([start, mid, knot]),
-        isLod1 ? 8 : 12,
-        (isLod1 ? 0.011 : 0.009) * s,
+        new THREE.CatmullRomCurve3([start, mid1, mid2, knot]),
+        isLod1 ? 9 : 13,
+        (isLod1 ? 0.0088 : 0.0072) * s,
         isLod1 ? 5 : 6,
         false
       );
@@ -434,30 +746,30 @@ function buildStyleLOD(
       g.add(ridge);
     }
 
-    // Ponytail accent band
+    // Ponytail accent tie / cuff
     const band = new THREE.Mesh(
-      new THREE.TorusGeometry(0.024 * s, 0.009 * s, 6, isLod1 ? 10 : 14),
+      new THREE.TorusGeometry(0.019 * s, 0.0072 * s, 6, isLod1 ? 10 : 14),
       accentMat
     );
     band.name = 'HairAccentBand';
     band.position.copy(knot);
-    band.rotation.x = 0.55;
+    band.rotation.x = 0.62;
     g.add(band);
 
-    // Flowing curved ponytail braids + wooden beads
+    // Flowing curved ponytail braids + accent beads behind back
     const tailCount = isLod1 ? 3 : 5;
     for (let i = 0; i < tailCount; i++) {
       const spread = -1 + (i / (tailCount - 1)) * 2;
       const tailCurve = new THREE.CatmullRomCurve3([
-        knot.clone().add(new THREE.Vector3(spread * 0.014 * s, 0, -0.004 * s)),
-        knot.clone().add(new THREE.Vector3(spread * 0.028 * s, -0.042 * s, -0.046 * s)),
-        knot.clone().add(new THREE.Vector3(spread * 0.036 * s, -0.118 * s, -0.064 * s)),
-        knot.clone().add(new THREE.Vector3(spread * 0.032 * s, -0.175 * s, -0.056 * s)),
+        knot.clone().add(new THREE.Vector3(spread * 0.011 * s, 0, -0.004 * s)),
+        knot.clone().add(new THREE.Vector3(spread * 0.022 * s, -0.036 * s, -0.038 * s)),
+        knot.clone().add(new THREE.Vector3(spread * 0.028 * s, -0.104 * s, -0.052 * s)),
+        knot.clone().add(new THREE.Vector3(spread * 0.024 * s, -0.156 * s, -0.044 * s)),
       ]);
       const geo = new THREE.TubeGeometry(
         tailCurve,
         isLod1 ? 8 : 12,
-        (isLod1 ? 0.012 : 0.0105) * s,
+        (isLod1 ? 0.010 : 0.0088) * s,
         isLod1 ? 5 : 6,
         false
       );
@@ -468,7 +780,7 @@ function buildStyleLOD(
       if (!isLod1) {
         const tipPt = tailCurve.getPoint(0.92);
         const bead = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.012 * s, 0.011 * s, 0.017 * s, 7),
+          new THREE.CylinderGeometry(0.0095 * s, 0.009 * s, 0.014 * s, 7),
           accentMat
         );
         bead.name = 'HairAccentBead';
@@ -477,19 +789,65 @@ function buildStyleLOD(
       }
     }
   } else {
-    // short_afro: natural rounded textured coily crown
-    const crown = makeSculptedCoilBall(
-      fit.rx * 1.18,
-      isLod1 ? 16 : 26,
-      0.085,
-      2.2,
+    // short_afro: natural high-framed coily crown strictly clear of forehead, brows, & eyes!
+    g.add(makeFittedScalpCap(fit, scalpMat, isLod1 ? 12 : 16, isLod1 ? 8 : 10, 0.002));
+
+    const crown = makeOrganicCoilMesh(
+      0.068 * s,
+      isLod1 ? 16 : 24,
+      isLod1 ? 12 : 16,
+      0.11,
+      2.3,
       hairMat,
       'ShortAfroCrown'
     );
-    crown.position.set(fit.center.x, fit.center.y + 0.024 * s, fit.center.z - 0.008 * s);
-    crown.scale.set(1.01, 0.94, 1.06);
+    // Explicitly enforce tapered front face clearance inside the short afro mesh
+    const pos = crown.geometry.attributes.position as THREE.BufferAttribute;
+    const crownCx = 0;
+    const crownCy = 0.088 * s;
+    const crownCz = -0.018 * s;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i) * 1.04 + crownCx;
+      let y = pos.getY(i) * 0.90 + crownCy;
+      let z = pos.getZ(i) * 1.05 + crownCz;
+      // Carve a crisp natural forehead/brow frame on the +Z front side
+      if (z > 0.025 * s && y < 0.090 * s) {
+        y = 0.090 * s + (y - 0.090 * s) * 0.0;
+        z = Math.min(z, 0.046 * s);
+      }
+      // Trim below ear/nape cleanly
+      if (y < 0.012 * s) {
+        y = 0.012 * s;
+      }
+      pos.setXYZ(i, x, y, z);
+    }
+    crown.geometry.computeVertexNormals();
     g.add(crown);
-    g.add(makeScalpCap(fit, scalpMat, isLod1 ? 12 : 18, isLod1 ? 8 : 10));
+
+    // Subtle organic top volume lobes for authentic short-afro texture silhouette
+    const puffs: Array<[number, number, number, number]> = isLod1
+      ? [
+          [0, 0.132, -0.012, 0.032],
+        ]
+      : [
+          [0, 0.132, -0.010, 0.032],
+          [0.038, 0.118, -0.020, 0.028],
+          [-0.038, 0.118, -0.020, 0.028],
+        ];
+    for (let i = 0; i < puffs.length; i++) {
+      const [px, py, pz, pr] = puffs[i];
+      const tuft = makeOrganicCoilMesh(
+        pr * s,
+        isLod1 ? 8 : 11,
+        isLod1 ? 6 : 8,
+        0.16,
+        3.1 + i * 1.9,
+        hairMat,
+        'ShortAfroTuft'
+      );
+      tuft.position.set(px * s, py * s, pz * s);
+      g.add(tuft);
+    }
   }
 
   g.userData.hairTriangles = countGroupTriangles(g);
@@ -530,12 +888,16 @@ export function attachSonkoHairstyle(
   const kind: 'coily' | 'braid' =
     style === 'cornrows' || style === 'braided_ponytail' ? 'braid' : 'coily';
   const hairMat = makeHairMaterial(hairHex, kind, 'SonkoHair');
-  const scalpMat = makeHairMaterial(hairHex, 'coily', 'SonkoHairScalp');
+  const scalpMat = makeHairMaterial(
+    hairHex,
+    style === 'short_afro' ? 'coily' : 'scalp',
+    'SonkoHairScalp'
+  );
   const accentMat = new THREE.MeshStandardMaterial({
     name: 'SonkoHairAccent',
     color: new THREE.Color(accentHex),
-    roughness: 0.52,
-    metalness: 0.08,
+    roughness: 0.56,
+    metalness: 0.06,
   });
 
   const container = new THREE.Group();

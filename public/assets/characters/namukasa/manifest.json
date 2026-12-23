@@ -1,10 +1,10 @@
 {
-  "schemaVersion": "2.0.0",
-  "milestone": "SCE-02",
+  "schemaVersion": "2.1.0",
+  "milestone": "SCE-02R",
   "characterId": "namukasa",
   "displayName": "Namukasa",
   "targetHeightMeters": 1.31,
-  "recipeHash": "cc20dabf8620394b",
+  "recipeHash": "6c5d4b2c1d014f9f",
   "ageSchemaLimit": {
     "configuredAgeYears": 12,
     "araMinimumAgeYears": 12,
@@ -43,17 +43,17 @@
       "outfitId": "modern_kitenge",
       "tier": "gameplay",
       "detail": "low",
-      "sourceBytes": 4625696,
-      "optimizedBytes": 1139732,
-      "compressionRatio": 0.246,
-      "generationMs": 3944,
-      "optimizeMs": 2819,
+      "sourceBytes": 5140112,
+      "optimizedBytes": 998836,
+      "compressionRatio": 0.194,
+      "generationMs": 4605,
+      "optimizeMs": 3159,
       "teethTrianglesBefore": 7120,
-      "teethTrianglesAfter": 1210,
-      "triangleCount": 17058,
+      "teethTrianglesAfter": 1209,
+      "triangleCount": 16113,
       "hairTriangles": 0,
       "meshCount": 1,
-      "primitiveCount": 14,
+      "primitiveCount": 20,
       "boneCount": 29,
       "boneNames": [
         "Hips",
@@ -86,7 +86,7 @@
         "RightToe_End",
         "WeaponR"
       ],
-      "materialCount": 12,
+      "materialCount": 14,
       "materialNames": [
         "Skin",
         "Skin details",
@@ -95,13 +95,15 @@
         "Eyelashes",
         "Teeth",
         "Tongue",
-        "Pencil skirt",
-        "Peplum top",
-        "Lace sleeves",
+        "Wrapper",
+        "Briefs",
+        "Fitted uniform shirt",
+        "Uniform chest pockets",
+        "Fitted uniform buttons",
         "Sandal soles",
         "Sandal straps"
       ],
-      "textureCount": 14,
+      "textureCount": 16,
       "morphTargetCount": 34,
       "morphTargetNames": [
         "eyeBlinkLeft",
@@ -149,7 +151,7 @@
       "primitiveTriangles": [
         {
           "material": "Skin",
-          "triangles": 2588,
+          "triangles": 2838,
           "morphTargets": 34
         },
         {
@@ -174,7 +176,7 @@
         },
         {
           "material": "Teeth",
-          "triangles": 1210,
+          "triangles": 1209,
           "morphTargets": 34
         },
         {
@@ -183,28 +185,58 @@
           "morphTargets": 34
         },
         {
-          "material": "Pencil skirt",
-          "triangles": 1904,
+          "material": "Wrapper",
+          "triangles": 1120,
           "morphTargets": 34
         },
         {
-          "material": "Pencil skirt",
-          "triangles": 672,
+          "material": "Wrapper",
+          "triangles": 392,
           "morphTargets": 34
         },
         {
-          "material": "Peplum top",
-          "triangles": 2220,
+          "material": "Wrapper",
+          "triangles": 576,
           "morphTargets": 34
         },
         {
-          "material": "Lace sleeves",
-          "triangles": 2404,
+          "material": "Briefs",
+          "triangles": 612,
           "morphTargets": 34
         },
         {
-          "material": "Pencil skirt",
-          "triangles": 2112,
+          "material": "Fitted uniform shirt",
+          "triangles": 3576,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform shirt",
+          "triangles": 686,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform shirt",
+          "triangles": 144,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform shirt",
+          "triangles": 520,
+          "morphTargets": 34
+        },
+        {
+          "material": "Uniform chest pockets",
+          "triangles": 96,
+          "morphTargets": 34
+        },
+        {
+          "material": "Uniform chest pockets",
+          "triangles": 96,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform buttons",
+          "triangles": 300,
           "morphTargets": 34
         },
         {
@@ -241,11 +273,11 @@
           "bytes": 1938
         },
         {
-          "name": "eyes_blackbrown.png",
+          "name": "eyes_darkbrown.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 6772
+          "bytes": 7312
         },
         {
           "name": "eyebrows_eyebrow010.png",
@@ -276,32 +308,46 @@
           "bytes": 7264
         },
         {
-          "name": "gen_1mfhtd2.png",
+          "name": "gen_1cgzbrz.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 82148
+          "bytes": 42568
         },
         {
-          "name": "gen_1mfhtd2_n.png",
+          "name": "gen_1cgzbrz_n.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 24486
+          "bytes": 1670
         },
         {
-          "name": "gen_csx1ly.png",
+          "name": "gen_dqw3ji.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 85238
+          "bytes": 1312
         },
         {
-          "name": "gen_csx1ly_n.png",
+          "name": "gen_dqw3ji_n.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 163126
+          "bytes": 57138
+        },
+        {
+          "name": "gen_14cnkyo.png",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 8162
+        },
+        {
+          "name": "outfit_male_casualsuit01_normal.jpg",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 18248
         },
         {
           "name": "gen_j6t9mz.png",
@@ -331,17 +377,17 @@
       "outfitId": "modern_kitenge",
       "tier": "studio",
       "detail": "medium",
-      "sourceBytes": 5698540,
-      "optimizedBytes": 1644220,
-      "compressionRatio": 0.289,
-      "generationMs": 4572,
-      "optimizeMs": 3809,
+      "sourceBytes": 6291772,
+      "optimizedBytes": 1560416,
+      "compressionRatio": 0.248,
+      "generationMs": 4961,
+      "optimizeMs": 4400,
       "teethTrianglesBefore": 7120,
-      "teethTrianglesAfter": 1209,
-      "triangleCount": 37117,
+      "teethTrianglesAfter": 1210,
+      "triangleCount": 38390,
       "hairTriangles": 0,
       "meshCount": 1,
-      "primitiveCount": 15,
+      "primitiveCount": 21,
       "boneCount": 29,
       "boneNames": [
         "Hips",
@@ -374,7 +420,7 @@
         "RightToe_End",
         "WeaponR"
       ],
-      "materialCount": 13,
+      "materialCount": 15,
       "materialNames": [
         "Skin",
         "Mouth",
@@ -384,13 +430,15 @@
         "Eyelashes",
         "Teeth",
         "Tongue",
-        "Pencil skirt",
-        "Peplum top",
-        "Lace sleeves",
+        "Wrapper",
+        "Briefs",
+        "Fitted uniform shirt",
+        "Uniform chest pockets",
+        "Fitted uniform buttons",
         "Sandal soles",
         "Sandal straps"
       ],
-      "textureCount": 14,
+      "textureCount": 16,
       "morphTargetCount": 34,
       "morphTargetNames": [
         "eyeBlinkLeft",
@@ -438,7 +486,7 @@
       "primitiveTriangles": [
         {
           "material": "Skin",
-          "triangles": 21334,
+          "triangles": 23800,
           "morphTargets": 34
         },
         {
@@ -468,7 +516,7 @@
         },
         {
           "material": "Teeth",
-          "triangles": 1209,
+          "triangles": 1210,
           "morphTargets": 34
         },
         {
@@ -477,28 +525,58 @@
           "morphTargets": 34
         },
         {
-          "material": "Pencil skirt",
-          "triangles": 1904,
+          "material": "Wrapper",
+          "triangles": 1120,
           "morphTargets": 34
         },
         {
-          "material": "Pencil skirt",
-          "triangles": 672,
+          "material": "Wrapper",
+          "triangles": 392,
           "morphTargets": 34
         },
         {
-          "material": "Peplum top",
-          "triangles": 2220,
+          "material": "Wrapper",
+          "triangles": 576,
           "morphTargets": 34
         },
         {
-          "material": "Lace sleeves",
-          "triangles": 2404,
+          "material": "Briefs",
+          "triangles": 612,
           "morphTargets": 34
         },
         {
-          "material": "Pencil skirt",
-          "triangles": 2112,
+          "material": "Fitted uniform shirt",
+          "triangles": 3576,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform shirt",
+          "triangles": 686,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform shirt",
+          "triangles": 144,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform shirt",
+          "triangles": 520,
+          "morphTargets": 34
+        },
+        {
+          "material": "Uniform chest pockets",
+          "triangles": 96,
+          "morphTargets": 34
+        },
+        {
+          "material": "Uniform chest pockets",
+          "triangles": 96,
+          "morphTargets": 34
+        },
+        {
+          "material": "Fitted uniform buttons",
+          "triangles": 300,
           "morphTargets": 34
         },
         {
@@ -535,11 +613,11 @@
           "bytes": 5882
         },
         {
-          "name": "eyes_blackbrown.png",
+          "name": "eyes_darkbrown.png",
           "mimeType": "image/webp",
           "width": 1024,
           "height": 1024,
-          "bytes": 20278
+          "bytes": 23536
         },
         {
           "name": "eyebrows_eyebrow010.png",
@@ -570,32 +648,46 @@
           "bytes": 26686
         },
         {
-          "name": "gen_1mfhtd2.png",
+          "name": "gen_1cgzbrz.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 90848
+          "bytes": 49582
         },
         {
-          "name": "gen_1mfhtd2_n.png",
+          "name": "gen_1cgzbrz_n.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 27748
+          "bytes": 1286
         },
         {
-          "name": "gen_csx1ly.png",
+          "name": "gen_dqw3ji.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 100098
+          "bytes": 1578
         },
         {
-          "name": "gen_csx1ly_n.png",
+          "name": "gen_dqw3ji_n.png",
           "mimeType": "image/webp",
           "width": 512,
           "height": 512,
-          "bytes": 177252
+          "bytes": 64862
+        },
+        {
+          "name": "gen_14cnkyo.png",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 26024
+        },
+        {
+          "name": "outfit_male_casualsuit01_normal.jpg",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 55566
         },
         {
           "name": "gen_j6t9mz.png",
@@ -626,24 +718,24 @@
     "modern_kitenge": {
       "id": "modern_kitenge",
       "label": "Modern Kitenge",
-      "description": "Contemporary tailored peplum top and knee-length pencil skirt in cobalt/gold Ankara floral with flat sandals.",
-      "recipeHash": "cc20dabf8620394b",
+      "description": "Youthful tailored short-sleeve collared cream top paired with a knee-length cobalt/gold geometric Ankara wrap skirt and flat sandals.",
+      "recipeHash": "6c5d4b2c1d014f9f",
       "tiers": {
         "gameplay": {
           "outfitId": "modern_kitenge",
           "tier": "gameplay",
           "detail": "low",
-          "sourceBytes": 4625696,
-          "optimizedBytes": 1139732,
-          "compressionRatio": 0.246,
-          "generationMs": 3944,
-          "optimizeMs": 2819,
+          "sourceBytes": 5140112,
+          "optimizedBytes": 998836,
+          "compressionRatio": 0.194,
+          "generationMs": 4605,
+          "optimizeMs": 3159,
           "teethTrianglesBefore": 7120,
-          "teethTrianglesAfter": 1210,
-          "triangleCount": 17058,
+          "teethTrianglesAfter": 1209,
+          "triangleCount": 16113,
           "hairTriangles": 0,
           "meshCount": 1,
-          "primitiveCount": 14,
+          "primitiveCount": 20,
           "boneCount": 29,
           "boneNames": [
             "Hips",
@@ -676,7 +768,7 @@
             "RightToe_End",
             "WeaponR"
           ],
-          "materialCount": 12,
+          "materialCount": 14,
           "materialNames": [
             "Skin",
             "Skin details",
@@ -685,13 +777,15 @@
             "Eyelashes",
             "Teeth",
             "Tongue",
-            "Pencil skirt",
-            "Peplum top",
-            "Lace sleeves",
+            "Wrapper",
+            "Briefs",
+            "Fitted uniform shirt",
+            "Uniform chest pockets",
+            "Fitted uniform buttons",
             "Sandal soles",
             "Sandal straps"
           ],
-          "textureCount": 14,
+          "textureCount": 16,
           "morphTargetCount": 34,
           "morphTargetNames": [
             "eyeBlinkLeft",
@@ -739,7 +833,7 @@
           "primitiveTriangles": [
             {
               "material": "Skin",
-              "triangles": 2588,
+              "triangles": 2838,
               "morphTargets": 34
             },
             {
@@ -764,7 +858,7 @@
             },
             {
               "material": "Teeth",
-              "triangles": 1210,
+              "triangles": 1209,
               "morphTargets": 34
             },
             {
@@ -773,28 +867,58 @@
               "morphTargets": 34
             },
             {
-              "material": "Pencil skirt",
-              "triangles": 1904,
+              "material": "Wrapper",
+              "triangles": 1120,
               "morphTargets": 34
             },
             {
-              "material": "Pencil skirt",
-              "triangles": 672,
+              "material": "Wrapper",
+              "triangles": 392,
               "morphTargets": 34
             },
             {
-              "material": "Peplum top",
-              "triangles": 2220,
+              "material": "Wrapper",
+              "triangles": 576,
               "morphTargets": 34
             },
             {
-              "material": "Lace sleeves",
-              "triangles": 2404,
+              "material": "Briefs",
+              "triangles": 612,
               "morphTargets": 34
             },
             {
-              "material": "Pencil skirt",
-              "triangles": 2112,
+              "material": "Fitted uniform shirt",
+              "triangles": 3576,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform shirt",
+              "triangles": 686,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform shirt",
+              "triangles": 144,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform shirt",
+              "triangles": 520,
+              "morphTargets": 34
+            },
+            {
+              "material": "Uniform chest pockets",
+              "triangles": 96,
+              "morphTargets": 34
+            },
+            {
+              "material": "Uniform chest pockets",
+              "triangles": 96,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform buttons",
+              "triangles": 300,
               "morphTargets": 34
             },
             {
@@ -831,11 +955,11 @@
               "bytes": 1938
             },
             {
-              "name": "eyes_blackbrown.png",
+              "name": "eyes_darkbrown.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 6772
+              "bytes": 7312
             },
             {
               "name": "eyebrows_eyebrow010.png",
@@ -866,32 +990,46 @@
               "bytes": 7264
             },
             {
-              "name": "gen_1mfhtd2.png",
+              "name": "gen_1cgzbrz.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 82148
+              "bytes": 42568
             },
             {
-              "name": "gen_1mfhtd2_n.png",
+              "name": "gen_1cgzbrz_n.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 24486
+              "bytes": 1670
             },
             {
-              "name": "gen_csx1ly.png",
+              "name": "gen_dqw3ji.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 85238
+              "bytes": 1312
             },
             {
-              "name": "gen_csx1ly_n.png",
+              "name": "gen_dqw3ji_n.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 163126
+              "bytes": 57138
+            },
+            {
+              "name": "gen_14cnkyo.png",
+              "mimeType": "image/webp",
+              "width": 512,
+              "height": 512,
+              "bytes": 8162
+            },
+            {
+              "name": "outfit_male_casualsuit01_normal.jpg",
+              "mimeType": "image/webp",
+              "width": 512,
+              "height": 512,
+              "bytes": 18248
             },
             {
               "name": "gen_j6t9mz.png",
@@ -921,17 +1059,17 @@
           "outfitId": "modern_kitenge",
           "tier": "studio",
           "detail": "medium",
-          "sourceBytes": 5698540,
-          "optimizedBytes": 1644220,
-          "compressionRatio": 0.289,
-          "generationMs": 4572,
-          "optimizeMs": 3809,
+          "sourceBytes": 6291772,
+          "optimizedBytes": 1560416,
+          "compressionRatio": 0.248,
+          "generationMs": 4961,
+          "optimizeMs": 4400,
           "teethTrianglesBefore": 7120,
-          "teethTrianglesAfter": 1209,
-          "triangleCount": 37117,
+          "teethTrianglesAfter": 1210,
+          "triangleCount": 38390,
           "hairTriangles": 0,
           "meshCount": 1,
-          "primitiveCount": 15,
+          "primitiveCount": 21,
           "boneCount": 29,
           "boneNames": [
             "Hips",
@@ -964,7 +1102,7 @@
             "RightToe_End",
             "WeaponR"
           ],
-          "materialCount": 13,
+          "materialCount": 15,
           "materialNames": [
             "Skin",
             "Mouth",
@@ -974,13 +1112,15 @@
             "Eyelashes",
             "Teeth",
             "Tongue",
-            "Pencil skirt",
-            "Peplum top",
-            "Lace sleeves",
+            "Wrapper",
+            "Briefs",
+            "Fitted uniform shirt",
+            "Uniform chest pockets",
+            "Fitted uniform buttons",
             "Sandal soles",
             "Sandal straps"
           ],
-          "textureCount": 14,
+          "textureCount": 16,
           "morphTargetCount": 34,
           "morphTargetNames": [
             "eyeBlinkLeft",
@@ -1028,7 +1168,7 @@
           "primitiveTriangles": [
             {
               "material": "Skin",
-              "triangles": 21334,
+              "triangles": 23800,
               "morphTargets": 34
             },
             {
@@ -1058,7 +1198,7 @@
             },
             {
               "material": "Teeth",
-              "triangles": 1209,
+              "triangles": 1210,
               "morphTargets": 34
             },
             {
@@ -1067,28 +1207,58 @@
               "morphTargets": 34
             },
             {
-              "material": "Pencil skirt",
-              "triangles": 1904,
+              "material": "Wrapper",
+              "triangles": 1120,
               "morphTargets": 34
             },
             {
-              "material": "Pencil skirt",
-              "triangles": 672,
+              "material": "Wrapper",
+              "triangles": 392,
               "morphTargets": 34
             },
             {
-              "material": "Peplum top",
-              "triangles": 2220,
+              "material": "Wrapper",
+              "triangles": 576,
               "morphTargets": 34
             },
             {
-              "material": "Lace sleeves",
-              "triangles": 2404,
+              "material": "Briefs",
+              "triangles": 612,
               "morphTargets": 34
             },
             {
-              "material": "Pencil skirt",
-              "triangles": 2112,
+              "material": "Fitted uniform shirt",
+              "triangles": 3576,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform shirt",
+              "triangles": 686,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform shirt",
+              "triangles": 144,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform shirt",
+              "triangles": 520,
+              "morphTargets": 34
+            },
+            {
+              "material": "Uniform chest pockets",
+              "triangles": 96,
+              "morphTargets": 34
+            },
+            {
+              "material": "Uniform chest pockets",
+              "triangles": 96,
+              "morphTargets": 34
+            },
+            {
+              "material": "Fitted uniform buttons",
+              "triangles": 300,
               "morphTargets": 34
             },
             {
@@ -1125,11 +1295,11 @@
               "bytes": 5882
             },
             {
-              "name": "eyes_blackbrown.png",
+              "name": "eyes_darkbrown.png",
               "mimeType": "image/webp",
               "width": 1024,
               "height": 1024,
-              "bytes": 20278
+              "bytes": 23536
             },
             {
               "name": "eyebrows_eyebrow010.png",
@@ -1160,32 +1330,46 @@
               "bytes": 26686
             },
             {
-              "name": "gen_1mfhtd2.png",
+              "name": "gen_1cgzbrz.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 90848
+              "bytes": 49582
             },
             {
-              "name": "gen_1mfhtd2_n.png",
+              "name": "gen_1cgzbrz_n.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 27748
+              "bytes": 1286
             },
             {
-              "name": "gen_csx1ly.png",
+              "name": "gen_dqw3ji.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 100098
+              "bytes": 1578
             },
             {
-              "name": "gen_csx1ly_n.png",
+              "name": "gen_dqw3ji_n.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 177252
+              "bytes": 64862
+            },
+            {
+              "name": "gen_14cnkyo.png",
+              "mimeType": "image/webp",
+              "width": 1024,
+              "height": 1024,
+              "bytes": 26024
+            },
+            {
+              "name": "outfit_male_casualsuit01_normal.jpg",
+              "mimeType": "image/webp",
+              "width": 1024,
+              "height": 1024,
+              "bytes": 55566
             },
             {
               "name": "gen_j6t9mz.png",
@@ -1217,17 +1401,17 @@
       "id": "contemporary_casual",
       "label": "Contemporary Casual",
       "description": "Everyday Kampala youth style: relaxed terracotta jersey tee, dark-wash baggy denim jeans, and courtyard sneakers.",
-      "recipeHash": "63344a0e2b89abdd",
+      "recipeHash": "72ba5036eb243d52",
       "tiers": {
         "gameplay": {
           "outfitId": "contemporary_casual",
           "tier": "gameplay",
           "detail": "low",
-          "sourceBytes": 5506772,
-          "optimizedBytes": 1071316,
+          "sourceBytes": 5507344,
+          "optimizedBytes": 1071848,
           "compressionRatio": 0.195,
-          "generationMs": 5404,
-          "optimizeMs": 4069,
+          "generationMs": 5981,
+          "optimizeMs": 4230,
           "teethTrianglesBefore": 7120,
           "teethTrianglesAfter": 1209,
           "triangleCount": 28833,
@@ -1444,11 +1628,11 @@
               "bytes": 1938
             },
             {
-              "name": "eyes_blackbrown.png",
+              "name": "eyes_darkbrown.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 6772
+              "bytes": 7312
             },
             {
               "name": "eyebrows_eyebrow010.png",
@@ -1562,11 +1746,11 @@
           "outfitId": "contemporary_casual",
           "tier": "studio",
           "detail": "medium",
-          "sourceBytes": 6404712,
-          "optimizedBytes": 1609016,
-          "compressionRatio": 0.251,
-          "generationMs": 5671,
-          "optimizeMs": 4385,
+          "sourceBytes": 6405284,
+          "optimizedBytes": 1612276,
+          "compressionRatio": 0.252,
+          "generationMs": 5505,
+          "optimizeMs": 4725,
           "teethTrianglesBefore": 7120,
           "teethTrianglesAfter": 1209,
           "triangleCount": 44113,
@@ -1789,11 +1973,11 @@
               "bytes": 5882
             },
             {
-              "name": "eyes_blackbrown.png",
+              "name": "eyes_darkbrown.png",
               "mimeType": "image/webp",
               "width": 1024,
               "height": 1024,
-              "bytes": 20278
+              "bytes": 23536
             },
             {
               "name": "eyebrows_eyebrow010.png",
@@ -1909,16 +2093,16 @@
       "id": "courtyard_active",
       "label": "Courtyard Active",
       "description": "Athletic hopscotch play outfit: teal/gold jersey shirt (#7), dark slate resort shorts, and flexible sneakers.",
-      "recipeHash": "846b04a7cb2eb46c",
+      "recipeHash": "5ce8256a267fe038",
       "tiers": {
         "gameplay": {
           "outfitId": "courtyard_active",
           "tier": "gameplay",
           "detail": "low",
-          "sourceBytes": 4656668,
-          "optimizedBytes": 1003544,
+          "sourceBytes": 4657240,
+          "optimizedBytes": 1004080,
           "compressionRatio": 0.216,
-          "generationMs": 3857,
+          "generationMs": 3774,
           "optimizeMs": 3340,
           "teethTrianglesBefore": 7120,
           "teethTrianglesAfter": 1210,
@@ -2150,11 +2334,11 @@
               "bytes": 1938
             },
             {
-              "name": "eyes_blackbrown.png",
+              "name": "eyes_darkbrown.png",
               "mimeType": "image/webp",
               "width": 512,
               "height": 512,
-              "bytes": 6772
+              "bytes": 7312
             },
             {
               "name": "eyebrows_eyebrow010.png",
@@ -2240,11 +2424,11 @@
           "outfitId": "courtyard_active",
           "tier": "studio",
           "detail": "medium",
-          "sourceBytes": 5610452,
-          "optimizedBytes": 1439740,
+          "sourceBytes": 5611024,
+          "optimizedBytes": 1443004,
           "compressionRatio": 0.257,
-          "generationMs": 4273,
-          "optimizeMs": 4334,
+          "generationMs": 4307,
+          "optimizeMs": 4354,
           "teethTrianglesBefore": 7120,
           "teethTrianglesAfter": 1209,
           "triangleCount": 42241,
@@ -2481,11 +2665,11 @@
               "bytes": 5882
             },
             {
-              "name": "eyes_blackbrown.png",
+              "name": "eyes_darkbrown.png",
               "mimeType": "image/webp",
               "width": 1024,
               "height": 1024,
-              "bytes": 20278
+              "bytes": 23536
             },
             {
               "name": "eyebrows_eyebrow010.png",

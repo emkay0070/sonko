@@ -305,7 +305,7 @@ export function LobbyHomeOverlay({
               <div className="flex items-center gap-2 min-w-0">
                 <Compass className="w-3.5 h-3.5 text-[#B96D47] shrink-0" aria-hidden="true" />
                 <span className="text-xs font-semibold text-[#F5ECDD] truncate">
-                  Tour: {venuesConquered}/4 Courts
+                  Tour: {venuesConquered}/{COURT_VENUES.length} Courts
                 </span>
               </div>
               <span className="text-[10px] font-bold text-[#EFB342] uppercase tracking-wider shrink-0">

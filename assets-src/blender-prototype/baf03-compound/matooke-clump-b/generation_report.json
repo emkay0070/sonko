@@ -1,0 +1,156 @@
+{
+  "milestone": "BAF-03",
+  "method": "Method B \u2014 bpy 4.2.23 LTS + Geometry Nodes + Procedural PBR (BAF-03 Refined)",
+  "asset": "baf03_matooke_clump_b",
+  "displayName": "Matooke Clump B \u2014 Wind-Swept Variant (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 2578.3,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/matooke-clump-b/matooke-clump-b_lod0_raw.glb",
+      "bytes": 1717044,
+      "kb": 1676.8,
+      "generationMs": 554.8,
+      "textureSize": 512,
+      "totalTriangles": 3211,
+      "totalVertices": 2051,
+      "meshCount": 8,
+      "meshes": [
+        {
+          "name": "Pseudostem",
+          "triangles": 202,
+          "vertices": 108
+        },
+        {
+          "name": "PseudostemCollars",
+          "triangles": 84,
+          "vertices": 56
+        },
+        {
+          "name": "BaseSucker1",
+          "triangles": 61,
+          "vertices": 35
+        },
+        {
+          "name": "MatookeLeaves",
+          "triangles": 728,
+          "vertices": 552
+        },
+        {
+          "name": "MatookePetioles",
+          "triangles": 820,
+          "vertices": 510
+        },
+        {
+          "name": "RachisStalk",
+          "triangles": 75,
+          "vertices": 42
+        },
+        {
+          "name": "MatookeBananas",
+          "triangles": 1155,
+          "vertices": 700
+        },
+        {
+          "name": "BananaFlowerBud",
+          "triangles": 86,
+          "vertices": 48
+        }
+      ],
+      "materialCount": 6,
+      "materials": [
+        "MatookeDrySheath",
+        "MatookeFlowerHeart",
+        "MatookeGreenFruit",
+        "MatookeLeafFoliage",
+        "MatookePetioleStalk",
+        "MatookePseudostem"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -2.337,
+          -1.868,
+          -0.009
+        ],
+        "max": [
+          1.974,
+          2.245,
+          4.21
+        ],
+        "height": 4.219,
+        "width": 4.311,
+        "depth": 4.112
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/matooke-clump-b/matooke-clump-b_lod1_raw.glb",
+      "bytes": 476128,
+      "kb": 465.0,
+      "generationMs": 192.0,
+      "textureSize": 256,
+      "totalTriangles": 1338,
+      "totalVertices": 852,
+      "meshCount": 6,
+      "meshes": [
+        {
+          "name": "Pseudostem",
+          "triangles": 86,
+          "vertices": 48
+        },
+        {
+          "name": "MatookeLeaves",
+          "triangles": 160,
+          "vertices": 144
+        },
+        {
+          "name": "MatookePetioles",
+          "triangles": 436,
+          "vertices": 270
+        },
+        {
+          "name": "RachisStalk",
+          "triangles": 75,
+          "vertices": 42
+        },
+        {
+          "name": "MatookeBananas",
+          "triangles": 495,
+          "vertices": 300
+        },
+        {
+          "name": "BananaFlowerBud",
+          "triangles": 86,
+          "vertices": 48
+        }
+      ],
+      "materialCount": 6,
+      "materials": [
+        "MatookeDrySheath",
+        "MatookeFlowerHeart",
+        "MatookeGreenFruit",
+        "MatookeLeafFoliage",
+        "MatookePetioleStalk",
+        "MatookePseudostem"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -2.38,
+          -1.854,
+          -0.012
+        ],
+        "max": [
+          1.87,
+          2.31,
+          4.24
+        ],
+        "height": 4.252,
+        "width": 4.25,
+        "depth": 4.164
+      }
+    }
+  }
+}

@@ -1,0 +1,2548 @@
+{
+  "milestone": "BAF-03",
+  "verifiedAt": "2026-12-22T16:04:24.901Z",
+  "sharpAvailable": true,
+  "totals": {
+    "lod0RawBytes": 10848672,
+    "lod0OptBytes": 667868,
+    "lod0Triangles": 15057,
+    "lod1RawBytes": 2969580,
+    "lod1OptBytes": 295480,
+    "lod1Triangles": 6485
+  },
+  "assets": {
+    "matooke-clump-a": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:24.901Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 1769248,
+          "rawKb": 1727.8,
+          "optBytes": 131476,
+          "optKb": 128.4,
+          "compressionRatio": 0.074,
+          "optimizeMs": 277,
+          "parseMs": 39,
+          "texturesBefore": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 819540
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 375587
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 166580
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 94605
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 127062
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 20747
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 22422
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 13810
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 3974
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 13484
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 7670
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 2044
+            }
+          ],
+          "threeStats": {
+            "meshCount": 9,
+            "totalTris": 4995,
+            "nanPositions": 0,
+            "cutoutMats": 1,
+            "doubleSidedMats": 1,
+            "doubleSidedNames": [
+              "MatookeLeafFoliage"
+            ],
+            "singleSidedNames": [
+              "MatookePseudostem",
+              "MatookeDrySheath",
+              "MatookePseudostem",
+              "MatookePseudostem",
+              "MatookePetioleStalk",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "materials": [
+              "MatookePseudostem",
+              "MatookeDrySheath",
+              "MatookeLeafFoliage",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "yUpBounds": {
+              "minY": -0.007,
+              "maxY": 5.092,
+              "width": 4.888,
+              "height": 5.099,
+              "depth": 4.865
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 484560,
+          "rawKb": 473.2,
+          "optBytes": 50936,
+          "optKb": 49.7,
+          "compressionRatio": 0.105,
+          "optimizeMs": 71,
+          "parseMs": 9,
+          "texturesBefore": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 207261
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 99312
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 42365
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 25928
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 44682
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 7288
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 5994
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 5604
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1518
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 5736
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 3296
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 830
+            }
+          ],
+          "threeStats": {
+            "meshCount": 6,
+            "totalTris": 1607,
+            "nanPositions": 0,
+            "cutoutMats": 1,
+            "doubleSidedMats": 1,
+            "doubleSidedNames": [
+              "MatookeLeafFoliage"
+            ],
+            "singleSidedNames": [
+              "MatookePseudostem",
+              "MatookePetioleStalk",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "materials": [
+              "MatookePseudostem",
+              "MatookeLeafFoliage",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "yUpBounds": {
+              "minY": -0.008,
+              "maxY": 4.886,
+              "width": 4.778,
+              "height": 4.894,
+              "depth": 4.549
+            }
+          }
+        }
+      }
+    },
+    "matooke-clump-b": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:25.326Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 1717044,
+          "rawKb": 1676.8,
+          "optBytes": 112828,
+          "optKb": 110.2,
+          "compressionRatio": 0.066,
+          "optimizeMs": 162,
+          "parseMs": 5,
+          "texturesBefore": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 819420
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 376491
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 166798
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 94605
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 128176
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 20747
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 22544
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 14188
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 4094
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 13484
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 7642
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 2044
+            }
+          ],
+          "threeStats": {
+            "meshCount": 8,
+            "totalTris": 3211,
+            "nanPositions": 0,
+            "cutoutMats": 1,
+            "doubleSidedMats": 1,
+            "doubleSidedNames": [
+              "MatookeLeafFoliage"
+            ],
+            "singleSidedNames": [
+              "MatookePseudostem",
+              "MatookeDrySheath",
+              "MatookePseudostem",
+              "MatookePetioleStalk",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "materials": [
+              "MatookePseudostem",
+              "MatookeDrySheath",
+              "MatookeLeafFoliage",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "yUpBounds": {
+              "minY": -0.009,
+              "maxY": 4.21,
+              "width": 4.311,
+              "height": 4.219,
+              "depth": 4.112
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 476128,
+          "rawKb": 465,
+          "optBytes": 47948,
+          "optKb": 46.8,
+          "compressionRatio": 0.101,
+          "optimizeMs": 70,
+          "parseMs": 4,
+          "texturesBefore": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 207236
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 99618
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 42502
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 25928
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 44640
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 7288
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "MatookeStemNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 6008
+            },
+            {
+              "name": "MatookeStemAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 5600
+            },
+            {
+              "name": "MatookeStemRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1554
+            },
+            {
+              "name": "MatookeLeafNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 5736
+            },
+            {
+              "name": "MatookeLeafAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 3232
+            },
+            {
+              "name": "MatookeLeafRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 830
+            }
+          ],
+          "threeStats": {
+            "meshCount": 6,
+            "totalTris": 1338,
+            "nanPositions": 0,
+            "cutoutMats": 1,
+            "doubleSidedMats": 1,
+            "doubleSidedNames": [
+              "MatookeLeafFoliage"
+            ],
+            "singleSidedNames": [
+              "MatookePseudostem",
+              "MatookePetioleStalk",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "materials": [
+              "MatookePseudostem",
+              "MatookeLeafFoliage",
+              "MatookePetioleStalk",
+              "MatookeGreenFruit",
+              "MatookeFlowerHeart"
+            ],
+            "yUpBounds": {
+              "minY": -0.012,
+              "maxY": 4.24,
+              "width": 4.25,
+              "height": 4.252,
+              "depth": 4.164
+            }
+          }
+        }
+      }
+    },
+    "broadleaf-shade-a": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:25.575Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 1674520,
+          "rawKb": 1635.3,
+          "optBytes": 88724,
+          "optKb": 86.6,
+          "compressionRatio": 0.053,
+          "optimizeMs": 170,
+          "parseMs": 4,
+          "texturesBefore": [
+            {
+              "name": "BroadleafBarkNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 865607
+            },
+            {
+              "name": "BroadleafBarkAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 335399
+            },
+            {
+              "name": "BroadleafBarkRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 193400
+            },
+            {
+              "name": "BroadleafSprigNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 80064
+            },
+            {
+              "name": "BroadleafSprigAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 75633
+            },
+            {
+              "name": "BroadleafSprigRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 35164
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "BroadleafBarkNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 23366
+            },
+            {
+              "name": "BroadleafBarkAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 6082
+            },
+            {
+              "name": "BroadleafBarkRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 4474
+            },
+            {
+              "name": "BroadleafSprigNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 4504
+            },
+            {
+              "name": "BroadleafSprigAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 5876
+            },
+            {
+              "name": "BroadleafSprigRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 3552
+            }
+          ],
+          "threeStats": {
+            "meshCount": 2,
+            "totalTris": 2173,
+            "nanPositions": 0,
+            "cutoutMats": 1,
+            "doubleSidedMats": 1,
+            "doubleSidedNames": [
+              "BroadleafFoliage"
+            ],
+            "singleSidedNames": [
+              "BroadleafBark"
+            ],
+            "materials": [
+              "BroadleafBark",
+              "BroadleafFoliage"
+            ],
+            "yUpBounds": {
+              "minY": -0.051,
+              "maxY": 7.299,
+              "width": 10.634,
+              "height": 7.349,
+              "depth": 11.705
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 464248,
+          "rawKb": 453.4,
+          "optBytes": 38316,
+          "optKb": 37.4,
+          "compressionRatio": 0.083,
+          "optimizeMs": 62,
+          "parseMs": 3,
+          "texturesBefore": [
+            {
+              "name": "BroadleafBarkNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 212676
+            },
+            {
+              "name": "BroadleafBarkAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 84624
+            },
+            {
+              "name": "BroadleafBarkRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 49185
+            },
+            {
+              "name": "BroadleafSprigNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 36260
+            },
+            {
+              "name": "BroadleafSprigAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 27044
+            },
+            {
+              "name": "BroadleafSprigRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 13487
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "BroadleafBarkNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 6548
+            },
+            {
+              "name": "BroadleafBarkAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 2642
+            },
+            {
+              "name": "BroadleafBarkRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1998
+            },
+            {
+              "name": "BroadleafSprigNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 2032
+            },
+            {
+              "name": "BroadleafSprigAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 2634
+            },
+            {
+              "name": "BroadleafSprigRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1502
+            }
+          ],
+          "threeStats": {
+            "meshCount": 2,
+            "totalTris": 977,
+            "nanPositions": 0,
+            "cutoutMats": 1,
+            "doubleSidedMats": 1,
+            "doubleSidedNames": [
+              "BroadleafFoliage"
+            ],
+            "singleSidedNames": [
+              "BroadleafBark"
+            ],
+            "materials": [
+              "BroadleafBark",
+              "BroadleafFoliage"
+            ],
+            "yUpBounds": {
+              "minY": -0.049,
+              "maxY": 6.926,
+              "width": 12.141,
+              "height": 6.975,
+              "depth": 10.77
+            }
+          }
+        }
+      }
+    },
+    "tropical-grass-cluster": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:25.821Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 88612,
+          "rawKb": 86.5,
+          "optBytes": 19656,
+          "optKb": 19.2,
+          "compressionRatio": 0.222,
+          "optimizeMs": 22,
+          "parseMs": 2,
+          "texturesBefore": [
+            {
+              "name": "GrassBladeAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 36319
+            },
+            {
+              "name": "GrassBladeRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 14609
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "GrassBladeAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 744
+            },
+            {
+              "name": "GrassBladeRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 918
+            }
+          ],
+          "threeStats": {
+            "meshCount": 3,
+            "totalTris": 742,
+            "nanPositions": 0,
+            "cutoutMats": 2,
+            "doubleSidedMats": 3,
+            "doubleSidedNames": [
+              "CompoundGrassBlade",
+              "CompoundWeedStem",
+              "CompoundWildFlower"
+            ],
+            "singleSidedNames": [],
+            "materials": [
+              "CompoundGrassBlade",
+              "CompoundWeedStem",
+              "CompoundWildFlower"
+            ],
+            "yUpBounds": {
+              "minY": -0.005,
+              "maxY": 0.529,
+              "width": 1.673,
+              "height": 0.534,
+              "depth": 1.827
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 27024,
+          "rawKb": 26.4,
+          "optBytes": 6908,
+          "optKb": 6.7,
+          "compressionRatio": 0.256,
+          "optimizeMs": 12,
+          "parseMs": 2,
+          "texturesBefore": [
+            {
+              "name": "GrassBladeAlbedo",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 11931
+            },
+            {
+              "name": "GrassBladeRough",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 4652
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "GrassBladeAlbedo",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 290
+            },
+            {
+              "name": "GrassBladeRough",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 338
+            }
+          ],
+          "threeStats": {
+            "meshCount": 1,
+            "totalTris": 175,
+            "nanPositions": 0,
+            "cutoutMats": 1,
+            "doubleSidedMats": 1,
+            "doubleSidedNames": [
+              "CompoundGrassBlade"
+            ],
+            "singleSidedNames": [],
+            "materials": [
+              "CompoundGrassBlade"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 0.529,
+              "width": 1.614,
+              "height": 0.529,
+              "depth": 1.479
+            }
+          }
+        }
+      }
+    },
+    "homestead-house": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:25.865Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 4119104,
+          "rawKb": 4022.6,
+          "optBytes": 143060,
+          "optKb": 139.7,
+          "compressionRatio": 0.035,
+          "optimizeMs": 287,
+          "parseMs": 9,
+          "texturesBefore": [
+            {
+              "name": "LimewashPlasterNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 729001
+            },
+            {
+              "name": "LimewashPlasterAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 295804
+            },
+            {
+              "name": "LimewashPlasterRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 183670
+            },
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 755470
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 351936
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 184666
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 606034
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 278968
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 153840
+            },
+            {
+              "name": "MabatiRoofNormal",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 22758
+            },
+            {
+              "name": "MabatiRoofAlbedo",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 297424
+            },
+            {
+              "name": "MabatiRoofRough",
+              "mime": "image/png",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 198232
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "LimewashPlasterNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 6838
+            },
+            {
+              "name": "LimewashPlasterAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 1790
+            },
+            {
+              "name": "LimewashPlasterRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 2320
+            },
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 16924
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 8338
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 8546
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1988
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 2574
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 2664
+            },
+            {
+              "name": "MabatiRoofNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 2646
+            },
+            {
+              "name": "MabatiRoofAlbedo",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 29294
+            },
+            {
+              "name": "MabatiRoofRough",
+              "mime": "image/webp",
+              "size": [
+                512,
+                512
+              ],
+              "bytes": 30804
+            }
+          ],
+          "threeStats": {
+            "meshCount": 7,
+            "totalTris": 744,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "HouseConcreteScreed",
+              "HouseLimewashPlaster",
+              "HouseTerracottaBrick",
+              "HouseTimberTrim",
+              "HouseWindowGlass",
+              "HouseSecurityIron",
+              "HouseMabatiRoof"
+            ],
+            "materials": [
+              "HouseConcreteScreed",
+              "HouseLimewashPlaster",
+              "HouseTerracottaBrick",
+              "HouseTimberTrim",
+              "HouseWindowGlass",
+              "HouseSecurityIron",
+              "HouseMabatiRoof"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 4.56,
+              "width": 6.52,
+              "height": 4.56,
+              "depth": 10.689
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 1092196,
+          "rawKb": 1066.6,
+          "optBytes": 67400,
+          "optKb": 65.8,
+          "compressionRatio": 0.062,
+          "optimizeMs": 125,
+          "parseMs": 6,
+          "texturesBefore": [
+            {
+              "name": "LimewashPlasterNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 184465
+            },
+            {
+              "name": "LimewashPlasterAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 76150
+            },
+            {
+              "name": "LimewashPlasterRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 46950
+            },
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 188322
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 89358
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 48710
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 160197
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 70395
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 39161
+            },
+            {
+              "name": "MabatiRoofNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 9020
+            },
+            {
+              "name": "MabatiRoofAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 76180
+            },
+            {
+              "name": "MabatiRoofRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 49589
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "LimewashPlasterNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 2608
+            },
+            {
+              "name": "LimewashPlasterAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 800
+            },
+            {
+              "name": "LimewashPlasterRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 982
+            },
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 6138
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 5632
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 4276
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 1300
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1034
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1104
+            },
+            {
+              "name": "MabatiRoofNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 988
+            },
+            {
+              "name": "MabatiRoofAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 8604
+            },
+            {
+              "name": "MabatiRoofRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 8680
+            }
+          ],
+          "threeStats": {
+            "meshCount": 7,
+            "totalTris": 636,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "HouseConcreteScreed",
+              "HouseLimewashPlaster",
+              "HouseTerracottaBrick",
+              "HouseTimberTrim",
+              "HouseWindowGlass",
+              "HouseSecurityIron",
+              "HouseMabatiRoof"
+            ],
+            "materials": [
+              "HouseConcreteScreed",
+              "HouseLimewashPlaster",
+              "HouseTerracottaBrick",
+              "HouseTimberTrim",
+              "HouseWindowGlass",
+              "HouseSecurityIron",
+              "HouseMabatiRoof"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 4.56,
+              "width": 6.52,
+              "height": 4.56,
+              "depth": 10.689
+            }
+          }
+        }
+      }
+    },
+    "timber-fence-module": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:26.301Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 616368,
+          "rawKb": 601.9,
+          "optBytes": 62308,
+          "optKb": 60.8,
+          "compressionRatio": 0.101,
+          "optimizeMs": 56,
+          "parseMs": 3,
+          "texturesBefore": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 188322
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 89358
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 48710
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 160230
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 65569
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 39182
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 27654
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 5632
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 4276
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 9576
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 878
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1116
+            }
+          ],
+          "threeStats": {
+            "meshCount": 2,
+            "totalTris": 312,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "FenceBrickCurb",
+              "FenceTimber"
+            ],
+            "materials": [
+              "FenceBrickCurb",
+              "FenceTimber"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 1.48,
+              "width": 3.2,
+              "height": 1.48,
+              "depth": 0.22
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 169276,
+          "rawKb": 165.3,
+          "optBytes": 28200,
+          "optKb": 27.5,
+          "compressionRatio": 0.167,
+          "optimizeMs": 30,
+          "parseMs": 3,
+          "texturesBefore": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 45802
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 23571
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 13263
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 41119
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 16912
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 10346
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 8446
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 3156
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 2008
+            },
+            {
+              "name": "TimberNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 3078
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 370
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 478
+            }
+          ],
+          "threeStats": {
+            "meshCount": 2,
+            "totalTris": 216,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "FenceBrickCurb",
+              "FenceTimber"
+            ],
+            "materials": [
+              "FenceBrickCurb",
+              "FenceTimber"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 1.48,
+              "width": 3.2,
+              "height": 1.48,
+              "depth": 0.22
+            }
+          }
+        }
+      }
+    },
+    "water-tank-polytank": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:26.396Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 354572,
+          "rawKb": 346.3,
+          "optBytes": 50860,
+          "optKb": 49.7,
+          "compressionRatio": 0.143,
+          "optimizeMs": 55,
+          "parseMs": 3,
+          "texturesBefore": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 188322
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 89358
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 48710
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 27654
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 5632
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 4276
+            }
+          ],
+          "threeStats": {
+            "meshCount": 6,
+            "totalTris": 816,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "TankBrickStand",
+              "TankConcreteCap",
+              "PolytankGreen",
+              "PolytankLidDark",
+              "TankBrassTap",
+              "TankBrassTap"
+            ],
+            "materials": [
+              "TankBrickStand",
+              "TankConcreteCap",
+              "PolytankGreen",
+              "PolytankLidDark",
+              "TankBrassTap"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 1.82,
+              "width": 1.3,
+              "height": 1.82,
+              "depth": 1.28
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 104756,
+          "rawKb": 102.3,
+          "optBytes": 25488,
+          "optKb": 24.9,
+          "compressionRatio": 0.243,
+          "optimizeMs": 23,
+          "parseMs": 2,
+          "texturesBefore": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 45802
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 23571
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 13263
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "TerracottaBrickNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 8446
+            },
+            {
+              "name": "TerracottaBrickAlbedo",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 3156
+            },
+            {
+              "name": "TerracottaBrickRough",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 2008
+            }
+          ],
+          "threeStats": {
+            "meshCount": 6,
+            "totalTris": 556,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "TankBrickStand",
+              "TankConcreteCap",
+              "PolytankGreen",
+              "PolytankLidDark",
+              "TankBrassTap",
+              "TankBrassTap"
+            ],
+            "materials": [
+              "TankBrickStand",
+              "TankConcreteCap",
+              "PolytankGreen",
+              "PolytankLidDark",
+              "TankBrassTap"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 1.82,
+              "width": 1.3,
+              "height": 1.82,
+              "depth": 1.28
+            }
+          }
+        }
+      }
+    },
+    "jerrycan-pair": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:26.482Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 45228,
+          "rawKb": 44.2,
+          "optBytes": 15380,
+          "optKb": 15,
+          "compressionRatio": 0.34,
+          "optimizeMs": 7,
+          "parseMs": 1,
+          "texturesBefore": [],
+          "texturesAfter": [],
+          "threeStats": {
+            "meshCount": 4,
+            "totalTris": 552,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "JerrycanYellowClean",
+              "JerrycanCapBlack",
+              "JerrycanYellowWeathered",
+              "JerrycanCapBlack"
+            ],
+            "materials": [
+              "JerrycanYellowClean",
+              "JerrycanCapBlack",
+              "JerrycanYellowWeathered"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 0.444,
+              "width": 0.657,
+              "height": 0.444,
+              "depth": 0.392
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 15772,
+          "rawKb": 15.4,
+          "optBytes": 8104,
+          "optKb": 7.9,
+          "compressionRatio": 0.514,
+          "optimizeMs": 8,
+          "parseMs": 1,
+          "texturesBefore": [],
+          "texturesAfter": [],
+          "threeStats": {
+            "meshCount": 4,
+            "totalTris": 168,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "JerrycanYellowClean",
+              "JerrycanCapBlack",
+              "JerrycanYellowWeathered",
+              "JerrycanCapBlack"
+            ],
+            "materials": [
+              "JerrycanYellowClean",
+              "JerrycanCapBlack",
+              "JerrycanYellowWeathered"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 0.444,
+              "width": 0.664,
+              "height": 0.444,
+              "depth": 0.398
+            }
+          }
+        }
+      }
+    },
+    "wooden-bench": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:26.509Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 304304,
+          "rawKb": 297.2,
+          "optBytes": 27028,
+          "optKb": 26.4,
+          "compressionRatio": 0.089,
+          "optimizeMs": 38,
+          "parseMs": 2,
+          "texturesBefore": [
+            {
+              "name": "TimberNormal",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 159985
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 70104
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 39098
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "TimberNormal",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 9554
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1050
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 1120
+            }
+          ],
+          "threeStats": {
+            "meshCount": 1,
+            "totalTris": 440,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "BenchTimber"
+            ],
+            "materials": [
+              "BenchTimber"
+            ],
+            "yUpBounds": {
+              "minY": -0.001,
+              "maxY": 0.461,
+              "width": 1.42,
+              "height": 0.462,
+              "depth": 0.36
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 79560,
+          "rawKb": 77.7,
+          "optBytes": 9996,
+          "optKb": 9.8,
+          "compressionRatio": 0.126,
+          "optimizeMs": 18,
+          "parseMs": 1,
+          "texturesBefore": [
+            {
+              "name": "TimberNormal",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 41079
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 18048
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 10290
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "TimberNormal",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 3210
+            },
+            {
+              "name": "TimberAlbedo",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 484
+            },
+            {
+              "name": "TimberRough",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 480
+            }
+          ],
+          "threeStats": {
+            "meshCount": 1,
+            "totalTris": 120,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "BenchTimber"
+            ],
+            "materials": [
+              "BenchTimber"
+            ],
+            "yUpBounds": {
+              "minY": -0.002,
+              "maxY": 0.461,
+              "width": 1.42,
+              "height": 0.463,
+              "depth": 0.36
+            }
+          }
+        }
+      }
+    },
+    "clay-water-pot": {
+      "milestone": "BAF-03",
+      "status": "verified",
+      "verifiedAt": "2026-12-22T16:04:26.573Z",
+      "sharpAvailable": true,
+      "tiers": {
+        "lod0": {
+          "rawBytes": 159672,
+          "rawKb": 155.9,
+          "optBytes": 16548,
+          "optKb": 16.2,
+          "compressionRatio": 0.104,
+          "optimizeMs": 23,
+          "parseMs": 2,
+          "texturesBefore": [
+            {
+              "name": "EnsuwaClayAlbedo",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 85851
+            },
+            {
+              "name": "EnsuwaClayRough",
+              "mime": "image/png",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 43768
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "EnsuwaClayAlbedo",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 2150
+            },
+            {
+              "name": "EnsuwaClayRough",
+              "mime": "image/webp",
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 842
+            }
+          ],
+          "threeStats": {
+            "meshCount": 3,
+            "totalTris": 1072,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "EnsuwaStrawRing",
+              "EnsuwaTerracotta",
+              "EnsuwaWoodLid"
+            ],
+            "materials": [
+              "EnsuwaStrawRing",
+              "EnsuwaTerracotta",
+              "EnsuwaWoodLid"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 0.665,
+              "width": 0.524,
+              "height": 0.665,
+              "depth": 0.524
+            }
+          }
+        },
+        "lod1": {
+          "rawBytes": 56060,
+          "rawKb": 54.7,
+          "optBytes": 12184,
+          "optKb": 11.9,
+          "compressionRatio": 0.217,
+          "optimizeMs": 14,
+          "parseMs": 2,
+          "texturesBefore": [
+            {
+              "name": "EnsuwaClayAlbedo",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 23432
+            },
+            {
+              "name": "EnsuwaClayRough",
+              "mime": "image/png",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 11591
+            }
+          ],
+          "texturesAfter": [
+            {
+              "name": "EnsuwaClayAlbedo",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 952
+            },
+            {
+              "name": "EnsuwaClayRough",
+              "mime": "image/webp",
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 320
+            }
+          ],
+          "threeStats": {
+            "meshCount": 3,
+            "totalTris": 692,
+            "nanPositions": 0,
+            "cutoutMats": 0,
+            "doubleSidedMats": 0,
+            "doubleSidedNames": [],
+            "singleSidedNames": [
+              "EnsuwaStrawRing",
+              "EnsuwaTerracotta",
+              "EnsuwaWoodLid"
+            ],
+            "materials": [
+              "EnsuwaStrawRing",
+              "EnsuwaTerracotta",
+              "EnsuwaWoodLid"
+            ],
+            "yUpBounds": {
+              "minY": 0,
+              "maxY": 0.665,
+              "width": 0.524,
+              "height": 0.665,
+              "depth": 0.511
+            }
+          }
+        }
+      }
+    }
+  }
+}

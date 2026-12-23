@@ -29,6 +29,7 @@ import {
   getAllVfsBlobsFromIDB,
   saveVfsBlobToIDB,
 } from '../game/modelPersistence';
+import { LibraryCatalogView } from './LibraryCatalogView';
 
 export interface AssetLibraryFile {
   name: string;
@@ -67,7 +68,12 @@ interface AssetManagerProps {
   onLibraryUpdate: (folders: string[], files: AssetLibraryFile[]) => void;
   onApplyToSlot?: (file: AssetLibraryFile, slot: ModelSlotId) => Promise<string | void>;
   slotsPanel?: React.ReactNode;
-  initialTab?: 'library' | 'slots';
+  initialTab?: 'catalog' | 'library' | 'slots';
+  initialAssetId?: string | null;
+  onAssetSelect?: (assetId: string) => void;
+  /** Optional inline full-page layout when hosted inside /studio?view=library. */
+  fullPage?: boolean;
+  headerExtra?: React.ReactNode;
 }
 
 interface PreviewStats {
@@ -181,9 +187,13 @@ export const AssetManager: React.FC<AssetManagerProps> = ({
   onLibraryUpdate,
   onApplyToSlot,
   slotsPanel,
-  initialTab = 'library',
+  initialTab = 'catalog',
+  initialAssetId = null,
+  onAssetSelect,
+  fullPage = false,
+  headerExtra,
 }) => {
-  const [activeTab, setActiveTab] = useState<'library' | 'slots'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'catalog' | 'library' | 'slots'>(initialTab);
   const [localVfs, setLocalVfs] = useState<LocalVfsManifest>(() => readLocalVfs());
   const [vfsHydrateTick, setVfsHydrateTick] = useState(0);
   const sessionBlobUrlsRef = useRef<Map<string, string>>(new Map());
@@ -1107,13 +1117,23 @@ export const AssetManager: React.FC<AssetManagerProps> = ({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Sonko Game Asset Manager"
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2.5 sm:p-5"
+      role={fullPage ? undefined : 'dialog'}
+      aria-modal={fullPage ? undefined : 'true'}
+      aria-label="SONKO Library"
+      className={
+        fullPage
+          ? 'fixed inset-0 z-50 bg-[#160C08] flex flex-col overflow-hidden text-[#FAF3E8]'
+          : 'fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2.5 sm:p-5'
+      }
     >
-      <div className="w-full max-w-7xl h-[min(90vh,820px)] bg-[#160C08] border border-amber-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#FAF3E8]">
-        {/* Top Classic Studio Header Bar */}
+      <div
+        className={
+          fullPage
+            ? 'w-full h-full flex flex-col overflow-hidden text-[#FAF3E8]'
+            : 'w-full max-w-7xl h-[min(92vh,860px)] bg-[#160C08] border border-amber-400/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#FAF3E8]'
+        }
+      >
+        {/* Top Unified SONKO Library Header Bar */}
         <header className="px-4 py-3 bg-[#1E100A] border-b border-[#FAF3E8]/12 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 flex-wrap">
             <div className="w-8 h-8 rounded-lg bg-[#D97706]/20 border border-amber-400/40 flex items-center justify-center">
@@ -1121,26 +1141,37 @@ export const AssetManager: React.FC<AssetManagerProps> = ({
             </div>
             <div>
               <h2 className="font-display font-bold text-sm sm:text-base leading-tight text-[#FAF3E8]">
-                Sonko Asset Studio
+                SONKO Library
               </h2>
               <p className="text-[11px] text-[#E5D3BE]/70">
-                Stored in App (<span className="font-mono text-amber-200/90">/public/assets/</span>) · {mergedFiles.length} total assets
+                Unified asset catalog, GLB inspector &amp; storage (<span className="font-mono text-amber-200/90">/public/assets/</span>) · {mergedFiles.length} files
               </p>
             </div>
 
-            {slotsPanel && (
-              <div className="inline-flex items-center bg-[#100805] border border-[#FAF3E8]/15 rounded-lg p-0.5 ml-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('library')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                    activeTab === 'library'
-                      ? 'bg-[#D97706] text-[#1A0B07]'
-                      : 'text-[#E5D3BE]/80 hover:text-white'
-                  }`}
-                >
-                  Asset Manager ({mergedFiles.length})
-                </button>
+            <div className="inline-flex items-center bg-[#100805] border border-[#FAF3E8]/15 rounded-lg p-0.5 ml-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('catalog')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  activeTab === 'catalog'
+                    ? 'bg-[#D97706] text-[#1A0B07]'
+                    : 'text-[#E5D3BE]/80 hover:text-white'
+                }`}
+              >
+                Catalog &amp; Inspector
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('library')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  activeTab === 'library'
+                    ? 'bg-[#D97706] text-[#1A0B07]'
+                    : 'text-[#E5D3BE]/80 hover:text-white'
+                }`}
+              >
+                Project Files ({mergedFiles.length})
+              </button>
+              {slotsPanel && (
                 <button
                   type="button"
                   onClick={() => setActiveTab('slots')}
@@ -1152,11 +1183,13 @@ export const AssetManager: React.FC<AssetManagerProps> = ({
                 >
                   Character &amp; Prop Slots
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {headerExtra}
+
             {requiresKey && (
               <label className="inline-flex items-center gap-1.5 bg-[#110805] border border-[#FAF3E8]/18 rounded-lg px-2.5 py-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
@@ -1170,19 +1203,28 @@ export const AssetManager: React.FC<AssetManagerProps> = ({
               </label>
             )}
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#28150E] hover:bg-[#3A1F14] border border-[#FAF3E8]/15 text-xs text-[#E5D3BE] hover:text-white cursor-pointer"
-              aria-label="Close Asset Manager"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Close</span>
-            </button>
+            {!fullPage && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#28150E] hover:bg-[#3A1F14] border border-[#FAF3E8]/15 text-xs text-[#E5D3BE] hover:text-white cursor-pointer"
+                aria-label="Close SONKO Library"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Close</span>
+              </button>
+            )}
           </div>
         </header>
 
-        {activeTab === 'slots' && slotsPanel ? (
+        {activeTab === 'catalog' ? (
+          <LibraryCatalogView
+            initialAssetId={initialAssetId}
+            onAssetSelect={onAssetSelect}
+            uploadedFileCount={mergedFiles.length}
+            onJumpToFiles={() => setActiveTab('library')}
+          />
+        ) : activeTab === 'slots' && slotsPanel ? (
           <div className="flex-1 overflow-y-auto p-4">{slotsPanel}</div>
         ) : (
           /* 3-Pane Classic Game Engine Asset Browser */

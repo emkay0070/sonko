@@ -1,0 +1,158 @@
+{
+  "milestone": "BAF-03",
+  "method": "Modular bpy 4.2.23 LTS + Procedural PBR (BAF-03 Architecture & Props)",
+  "asset": "baf03_homestead_house",
+  "displayName": "Ugandan Homestead House & Veranda (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 4586.4,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/homestead-house/homestead-house_lod0_raw.glb",
+      "bytes": 4119104,
+      "kb": 4022.6,
+      "generationMs": 1081.7,
+      "textureSize": 512,
+      "totalTriangles": 744,
+      "totalVertices": 500,
+      "meshCount": 7,
+      "meshes": [
+        {
+          "name": "HouseConcrete",
+          "triangles": 72,
+          "vertices": 48
+        },
+        {
+          "name": "HousePlasterWalls",
+          "triangles": 24,
+          "vertices": 16
+        },
+        {
+          "name": "HouseBrickWork",
+          "triangles": 132,
+          "vertices": 92
+        },
+        {
+          "name": "HouseTimber",
+          "triangles": 204,
+          "vertices": 136
+        },
+        {
+          "name": "HouseWindowsGlass",
+          "triangles": 36,
+          "vertices": 24
+        },
+        {
+          "name": "HouseIronGutter",
+          "triangles": 216,
+          "vertices": 144
+        },
+        {
+          "name": "HouseMabatiRoof",
+          "triangles": 60,
+          "vertices": 40
+        }
+      ],
+      "materialCount": 7,
+      "materials": [
+        "HouseConcreteScreed",
+        "HouseLimewashPlaster",
+        "HouseMabatiRoof",
+        "HouseSecurityIron",
+        "HouseTerracottaBrick",
+        "HouseTimberTrim",
+        "HouseWindowGlass"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -3.23,
+          -4.33,
+          0.0
+        ],
+        "max": [
+          3.29,
+          6.359,
+          4.56
+        ],
+        "height": 4.56,
+        "width": 6.52,
+        "depth": 10.689
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/homestead-house/homestead-house_lod1_raw.glb",
+      "bytes": 1092196,
+      "kb": 1066.6,
+      "generationMs": 340.6,
+      "textureSize": 256,
+      "totalTriangles": 636,
+      "totalVertices": 428,
+      "meshCount": 7,
+      "meshes": [
+        {
+          "name": "HouseConcrete",
+          "triangles": 72,
+          "vertices": 48
+        },
+        {
+          "name": "HousePlasterWalls",
+          "triangles": 24,
+          "vertices": 16
+        },
+        {
+          "name": "HouseBrickWork",
+          "triangles": 132,
+          "vertices": 92
+        },
+        {
+          "name": "HouseTimber",
+          "triangles": 96,
+          "vertices": 64
+        },
+        {
+          "name": "HouseWindowsGlass",
+          "triangles": 36,
+          "vertices": 24
+        },
+        {
+          "name": "HouseIronGutter",
+          "triangles": 216,
+          "vertices": 144
+        },
+        {
+          "name": "HouseMabatiRoof",
+          "triangles": 60,
+          "vertices": 40
+        }
+      ],
+      "materialCount": 7,
+      "materials": [
+        "HouseConcreteScreed",
+        "HouseLimewashPlaster",
+        "HouseMabatiRoof",
+        "HouseSecurityIron",
+        "HouseTerracottaBrick",
+        "HouseTimberTrim",
+        "HouseWindowGlass"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -3.23,
+          -4.33,
+          0.0
+        ],
+        "max": [
+          3.29,
+          6.359,
+          4.56
+        ],
+        "height": 4.56,
+        "width": 6.52,
+        "depth": 10.689
+      }
+    }
+  }
+}

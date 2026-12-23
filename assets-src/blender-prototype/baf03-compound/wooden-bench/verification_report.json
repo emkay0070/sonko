@@ -1,0 +1,184 @@
+{
+  "milestone": "BAF-03",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T16:04:26.509Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 304304,
+      "rawKb": 297.2,
+      "optBytes": 27028,
+      "optKb": 26.4,
+      "compressionRatio": 0.089,
+      "optimizeMs": 38,
+      "parseMs": 2,
+      "texturesBefore": [
+        {
+          "name": "TimberNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 159985
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 70104
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 39098
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "TimberNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 9554
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 1050
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 1120
+        }
+      ],
+      "threeStats": {
+        "meshCount": 1,
+        "totalTris": 440,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "BenchTimber"
+        ],
+        "materials": [
+          "BenchTimber"
+        ],
+        "yUpBounds": {
+          "minY": -0.001,
+          "maxY": 0.461,
+          "width": 1.42,
+          "height": 0.462,
+          "depth": 0.36
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 79560,
+      "rawKb": 77.7,
+      "optBytes": 9996,
+      "optKb": 9.8,
+      "compressionRatio": 0.126,
+      "optimizeMs": 18,
+      "parseMs": 1,
+      "texturesBefore": [
+        {
+          "name": "TimberNormal",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 41079
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 18048
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 10290
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "TimberNormal",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 3210
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 484
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 480
+        }
+      ],
+      "threeStats": {
+        "meshCount": 1,
+        "totalTris": 120,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "BenchTimber"
+        ],
+        "materials": [
+          "BenchTimber"
+        ],
+        "yUpBounds": {
+          "minY": -0.002,
+          "maxY": 0.461,
+          "width": 1.42,
+          "height": 0.463,
+          "depth": 0.36
+        }
+      }
+    }
+  }
+}

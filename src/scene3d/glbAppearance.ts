@@ -506,7 +506,7 @@ export function updateGLBMorphAndBreath(
   emotion: CharacterEmotion = 'neutral',
   speechIntensity = 0,
   expressionOverride: FacialExpressionPreview = 'auto',
-  options?: { skipEyeSaccades?: boolean }
+  options?: { skipEyeSaccades?: boolean; restingSmile?: number }
 ) {
   const t = elapsed + state.phase;
 
@@ -524,8 +524,12 @@ export function updateGLBMorphAndBreath(
     }
   }
 
-  // True calm, relaxed neutral baseline (zero baked permanent smile!)
-  let tSmile = 0;
+  // Calm relaxed neutral baseline; callers may opt into a subtle warm resting smile
+  const baseSmile =
+    expressionOverride === 'auto' && emotion === 'neutral'
+      ? Math.max(0, Math.min(0.35, options?.restingSmile ?? 0))
+      : 0;
+  let tSmile = baseSmile;
   let tFrown = 0;
   let tPress = 0;
   let tStretch = 0;

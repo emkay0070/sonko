@@ -1,0 +1,86 @@
+{
+  "milestone": "BAF-03",
+  "method": "Modular bpy 4.2.23 LTS + Procedural PBR (BAF-03 Architecture & Props)",
+  "asset": "baf03_wooden_bench",
+  "displayName": "Courtyard Timber Bench (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 3471.8,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/wooden-bench/wooden-bench_lod0_raw.glb",
+      "bytes": 304304,
+      "kb": 297.2,
+      "generationMs": 114.6,
+      "textureSize": 256,
+      "totalTriangles": 440,
+      "totalVertices": 240,
+      "meshCount": 1,
+      "meshes": [
+        {
+          "name": "CourtyardWoodenBench",
+          "triangles": 440,
+          "vertices": 240
+        }
+      ],
+      "materialCount": 1,
+      "materials": [
+        "BenchTimber"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.71,
+          -0.18,
+          -0.001
+        ],
+        "max": [
+          0.71,
+          0.18,
+          0.461
+        ],
+        "height": 0.462,
+        "width": 1.42,
+        "depth": 0.36
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/wooden-bench/wooden-bench_lod1_raw.glb",
+      "bytes": 79560,
+      "kb": 77.7,
+      "generationMs": 86.3,
+      "textureSize": 128,
+      "totalTriangles": 120,
+      "totalVertices": 80,
+      "meshCount": 1,
+      "meshes": [
+        {
+          "name": "CourtyardWoodenBench",
+          "triangles": 120,
+          "vertices": 80
+        }
+      ],
+      "materialCount": 1,
+      "materials": [
+        "BenchTimber"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.71,
+          -0.18,
+          -0.002
+        ],
+        "max": [
+          0.71,
+          0.18,
+          0.461
+        ],
+        "height": 0.463,
+        "width": 1.42,
+        "depth": 0.36
+      }
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "milestone": "BAF-02",
+  "method": "Method B \u2014 Blender Python + Geometry Nodes + Procedural PBR Normal/Roughness/Alpha",
+  "asset": "baf02_tropical_undergrowth",
+  "displayName": "Tropical Grass & Undergrowth (BAF-02)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 1479.5,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf02-benchmark/tropical-undergrowth/tropical-undergrowth_lod0_raw.glb",
+      "bytes": 94088,
+      "kb": 91.9,
+      "generationMs": 105.2,
+      "textureSize": 256,
+      "totalTriangles": 810,
+      "totalVertices": 1120,
+      "meshCount": 3,
+      "meshes": [
+        {
+          "name": "UndergrowthGrass",
+          "triangles": 576,
+          "vertices": 832
+        },
+        {
+          "name": "UndergrowthFlowerStems",
+          "triangles": 144,
+          "vertices": 108
+        },
+        {
+          "name": "UndergrowthBlooms",
+          "triangles": 90,
+          "vertices": 180
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "UndergrowthGrassBlade",
+        "UndergrowthHerbLeaf",
+        "UndergrowthWildBloom"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.795,
+          -0.884,
+          -0.005
+        ],
+        "max": [
+          1.126,
+          0.866,
+          0.619
+        ],
+        "height": 0.623,
+        "width": 1.92,
+        "depth": 1.75
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf02-benchmark/tropical-undergrowth/tropical-undergrowth_lod1_raw.glb",
+      "bytes": 25564,
+      "kb": 25.0,
+      "generationMs": 82.7,
+      "textureSize": 128,
+      "totalTriangles": 140,
+      "totalVertices": 252,
+      "meshCount": 1,
+      "meshes": [
+        {
+          "name": "UndergrowthGrass",
+          "triangles": 140,
+          "vertices": 252
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "UndergrowthGrassBlade",
+        "UndergrowthHerbLeaf",
+        "UndergrowthWildBloom"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.972,
+          -0.872,
+          0.0
+        ],
+        "max": [
+          1.06,
+          0.819,
+          0.616
+        ],
+        "height": 0.616,
+        "width": 2.033,
+        "depth": 1.691
+      }
+    }
+  }
+}

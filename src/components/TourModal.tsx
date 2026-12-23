@@ -81,11 +81,11 @@ export function TourModal({
       <ModalHeader
         eyebrow="Story · Uganda Courtyard Tour"
         eyebrowIcon={<Compass className="w-3.5 h-3.5" aria-hidden="true" />}
-        title="4-Stop Regional Circuit"
+        title={`${COURT_VENUES.length}-Stop Regional Circuit`}
         rightSlot={
           <div className={`inline-flex items-center gap-1.5 text-xs ${UI_TEXT.monoNum} font-semibold text-amber-200 whitespace-nowrap`}>
             <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
-            <span>Stamps {venuesConquered}/4</span>
+            <span>Stamps {venuesConquered}/{COURT_VENUES.length}</span>
           </div>
         }
         onClose={onClose}
@@ -95,9 +95,9 @@ export function TourModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 sm:p-7 flex flex-col gap-6">
           <p className="text-xs sm:text-sm text-[#E5D3BE]/80 leading-relaxed">
-            Challenge regional champions across Kampala, Entebbe, Jinja, and Ndere to stamp your
-            Tour card and earn Cowrie multipliers. Selecting a stop updates the live 3D courtyard
-            behind you.
+            Challenge regional champions across Kampala, Primary Schoolyard, Entebbe, Trading Centre,
+            and Ndere to stamp your Tour card and earn Cowrie multipliers. Selecting a stop updates
+            the live 3D courtyard behind you.
           </p>
 
           {/* Tour Stops */}
@@ -249,7 +249,7 @@ export function TourModal({
           >
             <Play className="w-4 h-4 fill-current" aria-hidden="true" />
             <span>
-              {venuesConquered < 4
+              {venuesConquered < COURT_VENUES.length
                 ? `Start Next Stop (${nextStop.shortName})`
                 : `Play ${nextStop.shortName}`}
             </span>

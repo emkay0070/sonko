@@ -350,11 +350,29 @@ export class GLBCharacterController {
       arrow.position.set(0, 0.02, 0.26);
       marker.add(arrow);
 
-      const gy = activeGroundHeightAt(spec.x, spec.z);
+      const gy = this.groundHeightEvaluator(spec.x, spec.z);
       marker.position.set(spec.x, gy + 0.015, spec.z);
       marker.rotation.y = Math.atan2(spec.lookTarget[0] - spec.x, spec.lookTarget[1] - spec.z);
       this.group.add(marker);
       this.floorMarkers.set(spec.id, marker);
+    }
+  }
+
+  private groundHeightEvaluator: (x: number, z: number) => number = activeGroundHeightAt;
+
+  public setGroundHeightEvaluator(fn: (x: number, z: number) => number): void {
+    this.groundHeightEvaluator = fn;
+    for (const entry of this.slots.values()) {
+      entry.lastGroundY = undefined;
+      entry.lastGroundPlace = undefined;
+      entry.lastGroundX = undefined;
+      entry.lastGroundZ = undefined;
+    }
+    for (const spec of CHARACTER_SLOTS) {
+      const marker = this.floorMarkers.get(spec.id);
+      if (marker) {
+        marker.position.y = fn(marker.position.x, marker.position.z) + 0.015;
+      }
     }
   }
 
@@ -389,7 +407,7 @@ export class GLBCharacterController {
     wrapper.name = `BuiltInActor_${slot}`;
     wrapper.add(model);
 
-    const gy = activeGroundHeightAt(slotSpec.x, slotSpec.z);
+    const gy = this.groundHeightEvaluator(slotSpec.x, slotSpec.z);
     const baseRotY = Math.atan2(slotSpec.lookTarget[0] - slotSpec.x, slotSpec.lookTarget[1] - slotSpec.z);
     wrapper.position.set(slotSpec.x, gy, slotSpec.z);
     wrapper.rotation.y = baseRotY;
@@ -746,7 +764,7 @@ export class GLBCharacterController {
       // Procedurally rig unrigged humanoid GLBs while wrapper is at origin
       autoRigHumanoidIfNeeded(model);
 
-      const gy = activeGroundHeightAt(slotSpec.x, slotSpec.z);
+      const gy = this.groundHeightEvaluator(slotSpec.x, slotSpec.z);
       baseRotY = Math.atan2(slotSpec.lookTarget[0] - slotSpec.x, slotSpec.lookTarget[1] - slotSpec.z);
       wrapper.position.set(slotSpec.x, gy, slotSpec.z);
       wrapper.rotation.y = baseRotY;
@@ -776,7 +794,7 @@ export class GLBCharacterController {
       model.position.set(-centerX, -scaledBox.min.y, -centerZ);
       const gx = 2.45;
       const gz = 1.15;
-      wrapper.position.set(gx, activeGroundHeightAt(gx, gz), gz);
+      wrapper.position.set(gx, this.groundHeightEvaluator(gx, gz), gz);
       wrapper.visible = this.activeWorldPlace === 'kampala_compound';
     }
 
@@ -995,7 +1013,7 @@ export class GLBCharacterController {
       if (marker) {
         marker.visible = !entry && shouldShow;
         if (cmd && marker.visible) {
-          const gy = activeGroundHeightAt(cmd.worldX, cmd.worldZ);
+          const gy = this.groundHeightEvaluator(cmd.worldX, cmd.worldZ);
           marker.position.set(cmd.worldX, gy + 0.015, cmd.worldZ);
           marker.rotation.y = cmd.facingYaw;
         }
@@ -1009,7 +1027,7 @@ export class GLBCharacterController {
         if (cmd) {
           entry.wrapper.position.x = cmd.worldX;
           entry.wrapper.position.z = cmd.worldZ;
-          entry.wrapper.position.y = activeGroundHeightAt(cmd.worldX, cmd.worldZ) + cmd.zLift;
+          entry.wrapper.position.y = this.groundHeightEvaluator(cmd.worldX, cmd.worldZ) + cmd.zLift;
           entry.wrapper.rotation.y = cmd.facingYaw;
           entry.handStoneSocket.visible = false;
         }
@@ -1110,7 +1128,10 @@ export class GLBCharacterController {
           cmd?.emotion ?? 'neutral',
           cmd?.speechIntensity ?? 0,
           cmd?.eyesClosed ? 'blink' : 'auto',
-          { skipEyeSaccades: Boolean(camPos && camDistSq > 9 * 9) || Boolean(cmd?.eyesClosed) }
+          {
+            skipEyeSaccades: Boolean(camPos && camDistSq > 9 * 9) || Boolean(cmd?.eyesClosed),
+            restingSmile: entry.isHybridAra ? 0.16 : 0,
+          }
         );
       }
 
@@ -1163,7 +1184,7 @@ export class GLBCharacterController {
         Math.abs(curPosX - (entry.lastGroundX ?? 1e9)) > 0.015 ||
         Math.abs(curPosZ - (entry.lastGroundZ ?? 1e9)) > 0.015
       ) {
-        gy = activeGroundHeightAt(curPosX, curPosZ);
+        gy = this.groundHeightEvaluator(curPosX, curPosZ);
         entry.lastGroundX = curPosX;
         entry.lastGroundZ = curPosZ;
         entry.lastGroundY = gy;

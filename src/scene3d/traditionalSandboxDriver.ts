@@ -97,11 +97,14 @@ import {
 import type { ChildStyle } from './characters';
 import type { CharacterActionMode, CharacterPoseCommand } from './glbCharacterController';
 import {
-  COURT_WORLD_CENTER_X,
-  COURT_WORLD_CENTER_Z,
-  courtNormalizedToWorld,
-  type CourtRenderSyncState,
-} from './sonkoCourt3D';
+  computeCourtRelativeYaw,
+  type CourtTransform,
+  DEFAULT_COURT_TRANSFORM,
+  normalizeCourtTransform,
+  projectCourtLocalToWorld,
+  projectCourtNormalizedToWorld,
+} from './locationDefinition';
+import type { CourtRenderSyncState } from './sonkoCourt3D';
 import type { CourtVenueId, PlayMode, StencilId, StoneId, TurnPhase, WeatherCondition } from '../game/types';
 import type { TraditionalPlayerSetup } from '../game/traditional/types';
 import type { EngineCameraFocusState } from './sonko3DGameEngine';
@@ -237,6 +240,7 @@ export class TraditionalSandboxDriver {
 
   private onSnapshot?: (snap: TraditionalSandboxSnapshot) => void;
   private onDustBurst?: (nx: number, ny: number, count: number, colorHex: string) => void;
+  private courtTransform: CourtTransform = { ...DEFAULT_COURT_TRANSFORM };
 
   constructor(options?: {
     onSnapshot?: (snap: TraditionalSandboxSnapshot) => void;
@@ -248,6 +252,22 @@ export class TraditionalSandboxDriver {
     this.readyState = createTraditionalReadyState(READY_SCENARIOS.ready_clean_court.setup);
     this.matchState = createTraditionalMatchState(TRADITIONAL_MATCH_SCENARIOS.match_full_clean.setup);
     this.pushLog('info', 'Traditional Ordinary Sandbox initialized (Clean 9-Class Court).');
+  }
+
+  public setCourtTransform(transform?: Partial<CourtTransform> | null) {
+    this.courtTransform = normalizeCourtTransform(transform);
+  }
+
+  public getCourtTransform(): CourtTransform {
+    return this.courtTransform;
+  }
+
+  private projectNormalized(nx: number, ny: number): { x: number; z: number } {
+    return projectCourtNormalizedToWorld(nx, ny, this.courtTransform);
+  }
+
+  private projectLocal(lx: number, lz: number): { x: number; z: number } {
+    return projectCourtLocalToWorld(lx, lz, this.courtTransform);
   }
 
   public setCallbacks(options: {
@@ -2141,6 +2161,8 @@ export class TraditionalSandboxDriver {
   public getCameraFocusState(): EngineCameraFocusState {
     if (this.sandboxMode === 'MATCH' && this.matchState.stage === 'MATCH_COMPLETE') {
       const winner = getActiveMatchParticipant(this.matchState);
+      const centerW = this.projectLocal(0, 0);
+      const winPos = this.projectLocal(0, 1.8);
       return {
         screen: 'GAME_OVER',
         phase: 'TOSS_AIM',
@@ -2150,19 +2172,19 @@ export class TraditionalSandboxDriver {
         isClaimAim: false,
         turnCount: this.matchState.turnNumber,
         activeSlotId: toChildStyle(winner.participantId),
-        playerWorldX: COURT_WORLD_CENTER_X,
+        playerWorldX: winPos.x,
         playerWorldY: 0,
-        playerWorldZ: COURT_WORLD_CENTER_Z + 1.8,
-        playerFacingYaw: 0,
+        playerWorldZ: winPos.z,
+        playerFacingYaw: computeCourtRelativeYaw(0, this.courtTransform),
         stoneInWorld: false,
-        stoneWorldX: COURT_WORLD_CENTER_X,
+        stoneWorldX: centerW.x,
         stoneWorldY: 0,
-        stoneWorldZ: COURT_WORLD_CENTER_Z,
+        stoneWorldZ: centerW.z,
         stoneBounces: 0,
-        targetSquareWorldX: COURT_WORLD_CENTER_X,
-        targetSquareWorldZ: COURT_WORLD_CENTER_Z,
-        predictedWorldX: COURT_WORLD_CENTER_X,
-        predictedWorldZ: COURT_WORLD_CENTER_Z,
+        targetSquareWorldX: centerW.x,
+        targetSquareWorldZ: centerW.z,
+        predictedWorldX: centerW.x,
+        predictedWorldZ: centerW.z,
         throwFollowTimer: 0,
         foulFlashTimer: 0,
         cheerTimer: 2,
@@ -2177,15 +2199,15 @@ export class TraditionalSandboxDriver {
           x: 0.5,
           y: 0.035,
         };
-      const playerW = courtNormalizedToWorld(farAnchor.x, farAnchor.y);
+      const playerW = this.projectNormalized(farAnchor.x, farAnchor.y);
       const predNorm = computeBackwardHouseThrowPoint(
         this.matchState.topology,
         hb.throwAngleOffset,
         hb.throwPower
       );
-      const predW = courtNormalizedToWorld(predNorm.x, predNorm.y);
+      const predW = this.projectNormalized(predNorm.x, predNorm.y);
       const stoneNorm = hb.lastThrowPoint ?? farAnchor;
-      const stoneW = courtNormalizedToWorld(stoneNorm.x, stoneNorm.y);
+      const stoneW = this.projectNormalized(stoneNorm.x, stoneNorm.y);
 
       return {
         screen: 'PLAYING',
@@ -2199,7 +2221,7 @@ export class TraditionalSandboxDriver {
         playerWorldX: playerW.x,
         playerWorldY: 0,
         playerWorldZ: playerW.z,
-        playerFacingYaw: Math.PI,
+        playerFacingYaw: computeCourtRelativeYaw(Math.PI, this.courtTransform),
         stoneInWorld: !hb.stoneInHand && Boolean(hb.lastThrowPoint),
         stoneWorldX: stoneW.x,
         stoneWorldY: 0,
@@ -2229,14 +2251,14 @@ export class TraditionalSandboxDriver {
         renderNy = this.hopAnim.fromY + (this.hopAnim.toY - this.hopAnim.fromY) * u;
         zLift = Math.sin(u * Math.PI) * 0.08;
       }
-      const playerW = courtNormalizedToWorld(renderNx, renderNy);
-      const stoneW = courtNormalizedToWorld(this.readyState.stoneX, this.readyState.stoneY);
+      const playerW = this.projectNormalized(renderNx, renderNy);
+      const stoneW = this.projectNormalized(this.readyState.stoneX, this.readyState.stoneY);
       const prepTarget = computeReadyPrepThrowTarget(
         this.readyState.topology,
         this.readyState.prepThrowAngleOffset,
         this.readyState.prepThrowPower
       );
-      const targetW = courtNormalizedToWorld(prepTarget.x, prepTarget.y);
+      const targetW = this.projectNormalized(prepTarget.x, prepTarget.y);
 
       const mappedPhase: TurnPhase =
         this.readyState.phase === 'READY_PREP_AIM'
@@ -2257,7 +2279,7 @@ export class TraditionalSandboxDriver {
         playerWorldX: playerW.x,
         playerWorldY: zLift * 1.45,
         playerWorldZ: playerW.z,
-        playerFacingYaw: Math.PI,
+        playerFacingYaw: computeCourtRelativeYaw(Math.PI, this.courtTransform),
         stoneInWorld: !this.readyState.stoneInHand,
         stoneWorldX: stoneW.x,
         stoneWorldY: this.readyState.stoneZLift * 2.15,
@@ -2284,22 +2306,22 @@ export class TraditionalSandboxDriver {
       zLift = Math.sin(u * Math.PI) * (this.hopAnim.isFoulStumble ? 0.14 : 0.25);
     }
 
-    const playerW = courtNormalizedToWorld(renderNx, renderNy);
-    const stoneW = courtNormalizedToWorld(this.state.stone.x, this.state.stone.y);
+    const playerW = this.projectNormalized(renderNx, renderNy);
+    const stoneW = this.projectNormalized(this.state.stone.x, this.state.stone.y);
     const aimTarget = computeTraditionalThrowPoint(
       this.state.topology,
       this.state.aimAngleOffset,
       this.state.aimPower,
       this.state.windX
     );
-    const predW = courtNormalizedToWorld(aimTarget.x, aimTarget.y);
+    const predW = this.projectNormalized(aimTarget.x, aimTarget.y);
 
-    let targetW = { x: COURT_WORLD_CENTER_X, z: COURT_WORLD_CENTER_Z };
+    let targetW = this.projectLocal(0, 0);
     if (active.currentTargetRegionId) {
       const reg = this.state.topology.regions.find((r) => r.id === active.currentTargetRegionId);
       if (reg) {
         const pt = getRegionVisualLabelPoint(reg);
-        targetW = courtNormalizedToWorld(pt.x, pt.y);
+        targetW = this.projectNormalized(pt.x, pt.y);
       }
     }
 
@@ -2331,7 +2353,7 @@ export class TraditionalSandboxDriver {
       playerWorldX: playerW.x,
       playerWorldY: zLift * 1.45,
       playerWorldZ: playerW.z,
-      playerFacingYaw: movingBack ? 0 : Math.PI,
+      playerFacingYaw: computeCourtRelativeYaw(movingBack ? 0 : Math.PI, this.courtTransform),
       stoneInWorld:
         this.state.stone.location === 'IN_CLASS' || this.state.stone.location === 'IN_FLIGHT',
       stoneWorldX: stoneW.x,
@@ -2357,14 +2379,14 @@ export class TraditionalSandboxDriver {
           x: 0.5,
           y: 0.035,
         };
-      const world = courtNormalizedToWorld(farAnchor.x, farAnchor.y);
+      const world = this.projectNormalized(farAnchor.x, farAnchor.y);
       const poses: Partial<Record<ChildStyle, CharacterPoseCommand>> = {};
       poses[activeSlot] = {
         worldX: world.x,
         worldZ: world.z,
         zLift: 0,
         // Standing outside the far end facing away for backward over-shoulder throw
-        facingYaw: Math.PI,
+        facingYaw: computeCourtRelativeYaw(Math.PI, this.courtTransform),
         mode:
           this.houseMarkTimer > 0
             ? 'HOUSE_MARK'
@@ -2391,21 +2413,22 @@ export class TraditionalSandboxDriver {
         activeColor: active.color,
         visible: true,
       };
-      const sideSpots: Array<[number, number]> = [
-        [COURT_WORLD_CENTER_X - 2.1, COURT_WORLD_CENTER_Z + 1.8],
-        [COURT_WORLD_CENTER_X + 2.15, COURT_WORLD_CENTER_Z + 1.1],
-        [COURT_WORLD_CENTER_X - 2.15, COURT_WORLD_CENTER_Z - 1.2],
+      const sideOffsets: Array<[number, number]> = [
+        [-2.1, 1.8],
+        [2.15, 1.1],
+        [-2.15, -1.2],
       ];
       let spotIdx = 0;
       for (const slot of SLOTS_ORDER) {
         if (slot === activeSlot) continue;
         const p = this.matchState.participants.find((part) => toChildStyle(part.participantId) === slot);
-        const [sx, sz] = sideSpots[spotIdx % sideSpots.length];
+        const [ox, oz] = sideOffsets[spotIdx % sideOffsets.length];
+        const sideW = this.projectLocal(ox, oz);
         spotIdx++;
-        const watchYaw = Math.atan2(world.x - sx, world.z - sz);
+        const watchYaw = Math.atan2(world.x - sideW.x, world.z - sideW.z);
         poses[slot] = {
-          worldX: sx,
-          worldZ: sz,
+          worldX: sideW.x,
+          worldZ: sideW.z,
           zLift: 0,
           facingYaw: watchYaw,
           mode: p?.withdrawn
@@ -2470,13 +2493,13 @@ export class TraditionalSandboxDriver {
       } else if (this.readyState.phase === 'READY_PREP_AIM') {
         mode = 'IDLE_AIM';
       }
-      const activeWorld = courtNormalizedToWorld(renderNx, renderNy);
+      const activeWorld = this.projectNormalized(renderNx, renderNy);
       const poses: Partial<Record<ChildStyle, CharacterPoseCommand>> = {};
       poses[activeSlot] = {
         worldX: activeWorld.x,
         worldZ: activeWorld.z,
         zLift,
-        facingYaw: Math.PI,
+        facingYaw: computeCourtRelativeYaw(Math.PI, this.courtTransform),
         mode,
         emotion:
           this.readyState.phase === 'READY_TURN_ENDED'
@@ -2538,10 +2561,10 @@ export class TraditionalSandboxDriver {
       mode = active.supportingLeg === 'LEFT' ? 'HOP_LEFT_FOOT' : 'HOP_RIGHT_FOOT';
     }
 
-    const activeWorld = courtNormalizedToWorld(renderNx, renderNy);
+    const activeWorld = this.projectNormalized(renderNx, renderNy);
     const movingBack =
       this.state.phase === 'HOP_BACK' || this.state.phase === 'FAR_TURNAROUND';
-    const facingYaw = movingBack ? 0 : Math.PI;
+    const facingYaw = computeCourtRelativeYaw(movingBack ? 0 : Math.PI, this.courtTransform);
 
     poses[activeSlot] = {
       worldX: activeWorld.x,
@@ -2568,22 +2591,23 @@ export class TraditionalSandboxDriver {
     };
 
     // Place spectator cast beside court; keep withdrawn player politely off active spots
-    const sideSpots: Array<[number, number, number]> = [
-      [COURT_WORLD_CENTER_X - 2.1, COURT_WORLD_CENTER_Z + 1.8, Math.PI * 0.42],
-      [COURT_WORLD_CENTER_X + 2.15, COURT_WORLD_CENTER_Z + 1.1, -Math.PI * 0.45],
-      [COURT_WORLD_CENTER_X - 2.15, COURT_WORLD_CENTER_Z - 1.2, Math.PI * 0.52],
+    const sideOffsets: Array<[number, number, number]> = [
+      [-2.1, 1.8, Math.PI * 0.42],
+      [2.15, 1.1, -Math.PI * 0.45],
+      [-2.15, -1.2, Math.PI * 0.52],
     ];
     let spotIdx = 0;
     for (const slot of SLOTS_ORDER) {
       if (slot === activeSlot) continue;
       const p = this.state.participants.find((part) => toChildStyle(part.participantId) === slot);
       const isWithdrawn = Boolean(p?.withdrawn);
-      const [sx, sz] = sideSpots[spotIdx % sideSpots.length];
+      const [ox, oz] = sideOffsets[spotIdx % sideOffsets.length];
+      const sideW = this.projectLocal(ox, oz);
       spotIdx++;
-      const watchYaw = Math.atan2(activeWorld.x - sx, activeWorld.z - sz);
+      const watchYaw = Math.atan2(activeWorld.x - sideW.x, activeWorld.z - sideW.z);
       poses[slot] = {
-        worldX: sx,
-        worldZ: sz,
+        worldX: sideW.x,
+        worldZ: sideW.z,
         zLift: 0,
         facingYaw: watchYaw,
         mode: isWithdrawn

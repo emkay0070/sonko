@@ -1,5 +1,11 @@
 import type { PeriodPreset } from './settings';
-import type { CourtSize, CourtVenueId, WeatherCondition, WeatherMode } from './types';
+import {
+  normalizeVenueId,
+  type CourtSize,
+  type CourtVenueInput,
+  type WeatherCondition,
+  type WeatherMode,
+} from './types';
 
 export interface WeatherSpec {
   id: WeatherCondition;
@@ -93,16 +99,18 @@ export const WEATHER_MODE_OPTIONS: Array<{
 
 export function resolveWeatherFromPeriodAndVenue(
   period: PeriodPreset,
-  venue: CourtVenueId
+  venue: CourtVenueInput
 ): WeatherCondition {
+  const canonical = normalizeVenueId(venue);
   if (period === 'auto') {
-    switch (venue) {
-      case 'jinja_rain':
+    switch (canonical) {
+      case 'trading_centre':
         return 'storm_shower';
       case 'entebbe_sand':
         return 'breezy';
       case 'ndere_night':
         return 'misty_dew';
+      case 'primary_schoolyard':
       case 'kampala_murram':
       default:
         return 'clear';
@@ -110,25 +118,26 @@ export function resolveWeatherFromPeriodAndVenue(
   }
 
   if (period === 'morning') {
-    return venue === 'jinja_rain' ? 'light_rain' : 'misty_dew';
+    return canonical === 'trading_centre' ? 'light_rain' : 'misty_dew';
   }
   if (period === 'midday') {
-    if (venue === 'jinja_rain') return 'storm_shower';
-    if (venue === 'entebbe_sand') return 'breezy';
+    if (canonical === 'trading_centre') return 'storm_shower';
+    if (canonical === 'entebbe_sand') return 'breezy';
     return 'clear';
   }
   if (period === 'golden') {
-    return venue === 'jinja_rain' ? 'light_rain' : 'breezy';
+    return canonical === 'trading_centre' ? 'light_rain' : 'breezy';
   }
   // night
-  return venue === 'jinja_rain' ? 'storm_shower' : 'misty_dew';
+  return canonical === 'trading_centre' ? 'storm_shower' : 'misty_dew';
 }
 
 export function rollRandomMatchWeather(
   period: PeriodPreset,
-  venue: CourtVenueId,
+  venue: CourtVenueInput,
   rng: () => number = Math.random
 ): WeatherCondition {
+  const canonical = normalizeVenueId(venue);
   const weights: Record<WeatherCondition, number> = {
     clear: 26,
     breezy: 24,
@@ -152,13 +161,13 @@ export function rollRandomMatchWeather(
     weights.clear -= 10;
   }
 
-  if (venue === 'jinja_rain') {
+  if (canonical === 'trading_centre') {
     weights.light_rain += 28;
     weights.storm_shower += 28;
     weights.clear = Math.max(4, weights.clear - 18);
-  } else if (venue === 'entebbe_sand') {
+  } else if (canonical === 'entebbe_sand') {
     weights.breezy += 26;
-  } else if (venue === 'ndere_night') {
+  } else if (canonical === 'ndere_night') {
     weights.misty_dew += 16;
   }
 

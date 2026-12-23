@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0.0",
+  "milestone": "WEF-02",
+  "packageId": "primary_schoolyard",
+  "version": "1.0.0",
+  "storageTier": "on_demand_cached",
+  "assetPipeline": "blender_wef",
+  "estimatedDownloadMb": 0.05,
+  "generatedAt": "2026-12-23T20:46:57.522Z",
+  "polygonBudgets": {
+    "lod0MaxTris": 16000,
+    "lod1MaxTris": 6500,
+    "lod2MaxTris": 2400
+  },
+  "assets": [
+    {
+      "assetId": "school-bell-stand",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/primary_schoolyard/school-bell-stand_lod0.glb",
+      "bytes": 6184,
+      "sha256": "ad9a1734ea4545f694e93376258c1dec64307626f91f65fdd81cb4e2a7d9b97c",
+      "triangles": 124,
+      "boundsMinY": 0,
+      "boundsHeight": 2.44
+    },
+    {
+      "assetId": "school-bell-stand",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/primary_schoolyard/school-bell-stand_lod1.glb",
+      "bytes": 6028,
+      "sha256": "49d14a9015e710272d5e6d8fed8825ce4741a50b04f23284d48b41bb85c53417",
+      "triangles": 90,
+      "boundsMinY": 0,
+      "boundsHeight": 2.44
+    },
+    {
+      "assetId": "school-bell-stand",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/primary_schoolyard/school-bell-stand_lod2.glb",
+      "bytes": 5692,
+      "sha256": "deff09604f38d53c524acf9f42145285b61ec58c0e80379b7ddeb2aa4aa916d3",
+      "triangles": 72,
+      "boundsMinY": 0,
+      "boundsHeight": 2.44
+    },
+    {
+      "assetId": "school-veranda-bench",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/primary_schoolyard/school-veranda-bench_lod0.glb",
+      "bytes": 6488,
+      "sha256": "23a738cf319269cfb03ba680c27c85fb9699010a65e704025fb4e0c420e7b252",
+      "triangles": 96,
+      "boundsMinY": 0,
+      "boundsHeight": 0.89
+    },
+    {
+      "assetId": "school-veranda-bench",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/primary_schoolyard/school-veranda-bench_lod1.glb",
+      "bytes": 6488,
+      "sha256": "e06ba486a17ef5fc80c47491bc9583f467ba3db196452606a7a7269e1f873781",
+      "triangles": 60,
+      "boundsMinY": 0,
+      "boundsHeight": 0.89
+    },
+    {
+      "assetId": "school-veranda-bench",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/primary_schoolyard/school-veranda-bench_lod2.glb",
+      "bytes": 5304,
+      "sha256": "707440bd5ceba2df048143c0917b915e108a82fc90a2fbc87acba7f184a7dd1f",
+      "triangles": 40,
+      "boundsMinY": 0,
+      "boundsHeight": 0.89
+    }
+  ]
+}

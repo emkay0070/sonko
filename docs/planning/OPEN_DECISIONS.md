@@ -44,3 +44,15 @@
     - After stabilizing Ejjinja, what is the exact priority order among: (a) Accounts & Database, (b) True Story Mode, (c) Kisenda, (d) Online Tournaments / School Leagues?
 13. **Physical-World & Commercial Strategy:**
     - Which partnership path is preferred first (school heritage programs, telecom/brand tournament cups, or purely organic online community growth), and should Sonko remain 100% ad-funded or later explore optional cosmetic/supporter monetization?
+
+---
+
+## 5. World Environment Foundation (`WEF-00` Creative Director Sign-Off)
+14. **Living Village `Zone 1` Scope (`SONKO_WORLD_ENVIRONMENT_ARCHITECTURE.md` §5):**
+    - Approve proposed `Zone 1` focal landmarks expanding outward from the immutable BAF-03 compound (2–3 neighboring family compounds, dense *lusuku* banana plantation + shamba crop plots, murram lane leading to a shaded village kiosk/borehole, livestock pen) vs keeping `Zone 1` sparser for lower Android asset weight.
+15. **Public `HomePage.tsx` Integration Strategy (`WEF-00` §7):**
+    - Confirm replacing the 5 static `9.71 MB` `src/assets/images/*.jpg` assets on `/` with lightweight curated WebP renders captured directly from the live WEF Village (`<= 120 kB` gzip initial JS budget per `PF-02C`), OR embedding an opt-in live 3D WebGL preview on `/` at higher initial JS weight.
+16. **Capacitor Android & Workbox Offline Asset Ceiling (`WEF-00` §8–9):**
+    - Confirm offline packaging split: bundle the Living Village Compound (`~1.4–2.2 MB` estimated) inside the initial offline shell/APK while caching the remaining 4 locations on demand (`CacheFirst`), OR pre-bundle all 5 locations offline up to an explicit APK ceiling.
+17. **Independent Remake Priority Order (`WEF-05`):**
+    - Confirm remake order for the other 4 independent `LocationSceneDefinition` worlds once the Living Village passes `WEF-04` (`Primary Schoolyard` → `Entebbe Lakeside` → `Trading Centre` → `Ndere Festival`, or an alternative sequence), alongside unifying `Primary Schoolyard` into Online 1v1 and resolving `jinja_rain` vs `trading_centre`.

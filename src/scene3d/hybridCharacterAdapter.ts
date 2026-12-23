@@ -81,12 +81,13 @@ export const NAMUKASA_OUTFITS: HybridOutfitSpec[] = [
     id: 'modern_kitenge',
     label: 'Modern Kitenge',
     shortLabel: 'Kitenge',
-    description: 'Tailored peplum top & knee-length pencil skirt in cobalt/gold Ankara floral with flat sandals.',
+    description:
+      'Youthful tailored short-sleeve collared cream top paired with a knee-length cobalt/gold geometric Ankara wrap skirt and flat sandals.',
     gameplayUrl: '/assets/characters/namukasa/namukasa_gameplay.glb',
     studioUrl: '/assets/characters/namukasa/namukasa_studio.glb',
     defaultPrimaryHex: '#1756CC',
-    defaultAccentHex: '#FACC15',
-    defaultShoeHex: '#1E3A8A',
+    defaultAccentHex: '#FAF3E8',
+    defaultShoeHex: '#5C3824',
   },
   {
     id: 'contemporary_casual',
@@ -662,11 +663,11 @@ export function buildAraAnimationClips(
         [-0.015, 0, 0],
       ]),
       araQuatTrack(bones.head, bindQuats, idleT, [
-        [-0.01, 0.03, 0.01],
-        [-0.025, 0.08, 0.02],
-        [-0.01, 0.0, 0],
-        [-0.02, -0.07, -0.015],
-        [-0.01, 0.03, 0.01],
+        [-0.025, 0.025, 0.008],
+        [-0.04, 0.055, 0.015],
+        [-0.02, 0.0, 0.0],
+        [-0.035, -0.05, -0.012],
+        [-0.025, 0.025, 0.008],
       ]),
       araQuatTrack(bones.upperArmL, bindQuats, idleT, [
         [0.04, 0, armDropL],
@@ -1136,16 +1137,20 @@ export function applyHybridCharacterAppearance(
 
       // 4. Primary & accent garments across ALL 3 Namukasa outfits
       const isAccentGarment =
-        /lace sleeves|flutter sleeves|tee rib|collar and cuffs|drawstring|elastic waistband/.test(name);
-      const isBottomGarment = /pencil skirt|baggy jeans|jeans legs|loose shorts/.test(name);
-      const isTopGarment = /peplum top|oversized tee|football shirt|ankara|outfit|dress/.test(name);
+        /lace sleeves|flutter sleeves|tee rib|collar and cuffs|drawstring|elastic waistband|uniform collar|uniform chest pockets|uniform pocket flaps|uniform buttons/.test(
+          name
+        );
+      const isBottomGarment = /pencil skirt|wrapper|baggy jeans|jeans legs|loose shorts/.test(name);
+      const isTopGarment = /peplum top|uniform shirt|uniform loose short sleeves|uniform open sleeve hems|oversized tee|football shirt|ankara|outfit|dress/.test(
+        name
+      );
 
       if (isAccentGarment || isTopGarment || isBottomGarment) {
         if (rawMat.map) rawMat.map.colorSpace = THREE.SRGBColorSpace;
         rawMat.roughness = /jeans/.test(name) ? 0.90 : /jersey|shirt/.test(name) ? 0.80 : 0.86;
         rawMat.metalness = 0.0;
-        rawMat.envMapIntensity = 0.32;
-        if (/skirt|sleeve|gown/.test(name)) {
+        rawMat.envMapIntensity = 0.28;
+        if (/skirt|wrapper|sleeve|gown/.test(name)) {
           rawMat.side = THREE.DoubleSide;
         }
 
@@ -1156,7 +1161,14 @@ export function applyHybridCharacterAppearance(
             rawMat.color.copy(rawMat.userData.__hybOrigColor as THREE.Color);
           }
         } else if (isTopGarment) {
-          if (config.primaryColor) {
+          if (config.outfitId === 'modern_kitenge' && /uniform/.test(name)) {
+            // Keep the crisp collared cream shirt clean when customizing the skirt primary print
+            if (config.accentColor) {
+              rawMat.color.set(config.accentColor);
+            } else {
+              rawMat.color.copy(rawMat.userData.__hybOrigColor as THREE.Color);
+            }
+          } else if (config.primaryColor) {
             rawMat.color.set(config.primaryColor);
           } else if (config.outfitStyle !== 'original' && outfitSpec) {
             rawMat.color.set(outfitSpec.hex);
@@ -1164,9 +1176,11 @@ export function applyHybridCharacterAppearance(
             rawMat.color.copy(rawMat.userData.__hybOrigColor as THREE.Color);
           }
         } else if (isBottomGarment) {
-          // Keep skirt coordinated with primary override on Modern Kitenge; preserve denim/slate contrast on Casual/Active
+          // Allow primary color tint on Modern Kitenge wrap skirt; preserve denim/slate contrast on Casual/Active
           if (config.outfitId === 'modern_kitenge' && config.primaryColor) {
             rawMat.color.set(config.primaryColor);
+          } else if (config.outfitId === 'modern_kitenge' && config.outfitStyle !== 'original' && outfitSpec) {
+            rawMat.color.set(outfitSpec.hex);
           } else {
             rawMat.color.copy(rawMat.userData.__hybOrigColor as THREE.Color);
           }

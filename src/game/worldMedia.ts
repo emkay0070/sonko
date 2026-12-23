@@ -1,4 +1,4 @@
-import { CourtVenueId } from './types';
+import { CourtVenueId, CourtVenueInput, normalizeVenueId } from './types';
 import { WorldPlaceId } from './progression';
 
 import kampalaCompoundImg from '../assets/images/hero_sonko_courtyard_play_1795599933272.jpg';
@@ -17,8 +17,9 @@ export const WORLD_PLACE_IMAGES: Record<WorldPlaceId, string> = {
 
 export const COURT_VENUE_IMAGES: Record<CourtVenueId, string> = {
   kampala_murram: kampalaCompoundImg,
+  primary_schoolyard: primarySchoolyardImg,
   entebbe_sand: entebbeLakesideImg,
-  jinja_rain: tradingCentreImg,
+  trading_centre: tradingCentreImg,
   ndere_night: ndereFestivalImg,
 };
 
@@ -26,6 +27,6 @@ export function getWorldPlaceImage(placeId: WorldPlaceId): string {
   return WORLD_PLACE_IMAGES[placeId] ?? kampalaCompoundImg;
 }
 
-export function getCourtVenueImage(venueId: CourtVenueId): string {
-  return COURT_VENUE_IMAGES[venueId] ?? kampalaCompoundImg;
+export function getCourtVenueImage(venueId: CourtVenueInput | string): string {
+  return COURT_VENUE_IMAGES[normalizeVenueId(venueId)] ?? kampalaCompoundImg;
 }

@@ -1,0 +1,82 @@
+{
+  "milestone": "BAF-03",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T16:04:26.482Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 45228,
+      "rawKb": 44.2,
+      "optBytes": 15380,
+      "optKb": 15,
+      "compressionRatio": 0.34,
+      "optimizeMs": 7,
+      "parseMs": 1,
+      "texturesBefore": [],
+      "texturesAfter": [],
+      "threeStats": {
+        "meshCount": 4,
+        "totalTris": 552,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "JerrycanYellowClean",
+          "JerrycanCapBlack",
+          "JerrycanYellowWeathered",
+          "JerrycanCapBlack"
+        ],
+        "materials": [
+          "JerrycanYellowClean",
+          "JerrycanCapBlack",
+          "JerrycanYellowWeathered"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 0.444,
+          "width": 0.657,
+          "height": 0.444,
+          "depth": 0.392
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 15772,
+      "rawKb": 15.4,
+      "optBytes": 8104,
+      "optKb": 7.9,
+      "compressionRatio": 0.514,
+      "optimizeMs": 8,
+      "parseMs": 1,
+      "texturesBefore": [],
+      "texturesAfter": [],
+      "threeStats": {
+        "meshCount": 4,
+        "totalTris": 168,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "JerrycanYellowClean",
+          "JerrycanCapBlack",
+          "JerrycanYellowWeathered",
+          "JerrycanCapBlack"
+        ],
+        "materials": [
+          "JerrycanYellowClean",
+          "JerrycanCapBlack",
+          "JerrycanYellowWeathered"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 0.444,
+          "width": 0.664,
+          "height": 0.444,
+          "depth": 0.398
+        }
+      }
+    }
+  }
+}

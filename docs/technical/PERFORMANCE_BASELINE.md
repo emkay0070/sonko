@@ -399,3 +399,24 @@ Ranked by measured impact from the real runtime baseline:
 - **Reusable hair system:** 4 selectable scalp-conforming African styles (`cornrows`, `afro_puffs`, `braided_ponytail`, `short_afro`) attached to `Head` bone with functional `LOD0`/`LOD1` and shared canvas PBR maps (`<= 8,000` tris budget).
 - **Live browser telemetry limitation:** Headless container has no hardware GPU or screenshot capture; real `renderer.info.render.calls` and `triangles` are wired live into `/studio?compare=namukasa` -> *Metrics & LOD* for owner inspection.
 
+---
+
+## 15. SCE-02R — Focused Creative Corrections *(Namukasa ONLY)*
+
+> **Status:** **Implemented (`SCE-02R`, Namukasa ONLY).** Prior `PF-01`, `PF-02A`, `SCE-01`, and `SCE-02` records remain intact above.
+
+### 15.1 Regenerated Outfit A & Hair LOD Geometry
+| Asset / Hairstyle | `gameplay` / `LOD1` | `studio` / `LOD0` | Key Change / Guarantee |
+| --- | ---: | ---: | --- |
+| **Modern Kitenge** (`school_shirt` + `wrapper_knee`) | `975 KB` / **`16,113`** tris (`20` prims) | `1,524 KB` / **`38,390`** tris (`21` prims) | Youthful short-sleeve + knee-length Ankara wrap; `eyes: 'darkbrown'` |
+| **Neat Cornrows** (`cornrows`) | **`952`** tris | **`2,752`** tris | `frontMinY(z>0.025) = 0.088 m`, **`0` face hits** |
+| **Afro Puffs** (`afro_puffs`) | **`1,620`** tris | **`3,724`** tris | Multi-lobe organic puffs + root cuffs, **`0` face hits** |
+| **Braided Ponytail** (`braided_ponytail`) | **`1,152`** tris | **`3,068`** tris | Raised hairline + proud crown ridges, **`0` face hits** |
+| **Natural Short Afro** (`short_afro`) | **`624`** tris | **`1,502`** tris | High-framed organic coil crown, **`0` face hits** |
+
+### 15.2 Character-Only vs. Full Compare Scene Draw-Call Reporting
+- Prior `SCE-02` screenshots reported **`187–195` total WebGL calls** from the full comparison scene (both Legacy Procedural Namukasa + Hybrid Namukasa + plinth + divider + shadow pass).
+- `HybridCharacterCompareView.tsx` now separates **visible character-only draw calls** (`hybridDrawCalls` vs `legacyDrawCalls`) from the **full compare scene `renderer.info.render.calls`** inside both the top HUD readout and the *Metrics & LOD* table.
+- **Unverified in headless container:** Hardware GPU frame time, real WebGL render call numbers (with active shadow pass), and visual PNG screenshots of the updated hairstyles/dress remain unverified in this headless container and require owner inspection at `/studio?compare=namukasa` and `/play?hybrid=namukasa`.
+
+

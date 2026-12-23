@@ -413,9 +413,12 @@ export function normalizeLoadedModelMaterials(root: THREE.Object3D, maxAnisotrop
           mat.transparent &&
           mat.opacity > 0.7;
 
+        const isSolidWoodOrPart =
+          /bark|trunk|wood|limb|stalk|stem|petiole|fruit|sheath|bud|heart|root|pot|soil/.test(matName);
         const isFoliageOrThatch =
-          /foliage|leaf|leaves|cluster|thatch|fern|grass|bush|plant|tree|feather|cutoff/.test(matName) ||
-          /foliage|leaf|leaves|cluster|thatch|fern|grass|bush|plant|tree/.test(meshName);
+          !isSolidWoodOrPart &&
+          (/foliage|leaf|leaves|cluster|thatch|fern|grass|bush|plant|tree|feather|cutoff/.test(matName) ||
+            /foliage|leaf|leaves|cluster|thatch|fern|grass|bush|plant|tree/.test(meshName));
 
         if (isCutoutCandidate || isFoliageOrThatch) {
           mat.transparent = false;

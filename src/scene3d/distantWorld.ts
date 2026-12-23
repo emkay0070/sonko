@@ -938,7 +938,14 @@ export function buildDistantWorldSurroundings(options: {
   shadowsEnabled: () => boolean;
   maxAnisotropy: number;
   textures?: CompoundTextureLibrary;
+  includeKampala?: boolean;
+  includeLakeIslands?: boolean;
+  includeInlandRidges?: boolean;
 }): DistantWorldRig {
+  const includeKampala = options.includeKampala ?? true;
+  const includeLakeIslands = options.includeLakeIslands ?? true;
+  const includeInlandRidges = options.includeInlandRidges ?? true;
+
   const group = new THREE.Group();
   group.name = 'DistantWorldHorizon';
 
@@ -1074,51 +1081,55 @@ export function buildDistantWorldSurroundings(options: {
     target.add(ridgeMesh);
   };
 
-  // Primary mid-to-far valley foothills ring (overlaps skirt gracefully below surface, rising smoothly above rim)
-  buildMountainRidges(southRidgeGroup, -22, 202, {
-    radii: [68, 92, 120, 152, 186, 218],
-    segments: 144,
-    baseElevation: 24.5,
-    amplitudeScale: 1.05,
-    conformFloor: false,
-    seed: 511,
-  });
-  buildMountainRidges(northRidgeGroup, 198, 342, {
-    radii: [68, 92, 120, 152, 186, 218],
-    segments: 96,
-    baseElevation: 24.5,
-    amplitudeScale: 1.05,
-    conformFloor: false,
-    seed: 511,
-  });
+  if (includeInlandRidges) {
+    // Primary mid-to-far valley foothills ring (overlaps skirt gracefully below surface, rising smoothly above rim)
+    buildMountainRidges(southRidgeGroup, -22, 202, {
+      radii: [68, 92, 120, 152, 186, 218],
+      segments: 144,
+      baseElevation: 24.5,
+      amplitudeScale: 1.05,
+      conformFloor: false,
+      seed: 511,
+    });
+    buildMountainRidges(northRidgeGroup, 198, 342, {
+      radii: [68, 92, 120, 152, 186, 218],
+      segments: 96,
+      baseElevation: 24.5,
+      amplitudeScale: 1.05,
+      conformFloor: false,
+      seed: 511,
+    });
 
-  // Far atmospheric highland ridge backdrop (r = 164m -> 340m) giving warm layered Ugandan horizon
-  buildMountainRidges(outerMistRidgeGroup, 0, 360, {
-    radii: [164, 204, 248, 294, 340],
-    segments: 144,
-    baseElevation: 34.0,
-    amplitudeScale: 1.22,
-    conformFloor: false,
-    cFoothill: '#64794b',
-    cLush: '#6f855c',
-    cRidge: '#879a79',
-    cMist: '#b8c3a5',
-    seed: 787,
-  });
+    // Far atmospheric highland ridge backdrop (r = 164m -> 340m) giving warm layered Ugandan horizon
+    buildMountainRidges(outerMistRidgeGroup, 0, 360, {
+      radii: [164, 204, 248, 294, 340],
+      segments: 144,
+      baseElevation: 34.0,
+      amplitudeScale: 1.22,
+      conformFloor: false,
+      cFoothill: '#64794b',
+      cLush: '#6f855c',
+      cRidge: '#879a79',
+      cMist: '#b8c3a5',
+      seed: 787,
+    });
+  }
 
-  // Curved tropical headland ridges embracing the landward flanks of Entebbe Cove (+Z & ±X)
-  buildMountainRidges(coastalHeadlandGroup, -14, 194, {
-    radii: [88, 118, 154, 194, 232],
-    segments: 112,
-    baseElevation: 10.5,
-    amplitudeScale: 0.92,
-    conformFloor: false,
-    cFoothill: '#7a7558',
-    cLush: '#496e3b',
-    cRidge: '#5d8356',
-    cMist: '#9dc6dc',
-    seed: 613,
-  });
+  if (includeLakeIslands) {
+    // Curved tropical headland ridges embracing the landward flanks of Entebbe Cove (+Z & ±X)
+    buildMountainRidges(coastalHeadlandGroup, -14, 194, {
+      radii: [88, 118, 154, 194, 232],
+      segments: 112,
+      baseElevation: 10.5,
+      amplitudeScale: 0.92,
+      conformFloor: false,
+      cFoothill: '#7a7558',
+      cLush: '#496e3b',
+      cRidge: '#5d8356',
+      cMist: '#9dc6dc',
+      seed: 613,
+    });
+  }
 
   // 1B. Smooth Multi-Ring Distant Green Lake Victoria Ssese Islands & Sandbar Shoals
   const buildLakeIslands = (target: THREE.Group) => {
@@ -1211,8 +1222,21 @@ export function buildDistantWorldSurroundings(options: {
     islMesh.receiveShadow = false;
     target.add(islMesh);
   };
-  buildLakeIslands(islandGroup);
+  if (includeLakeIslands) {
+    buildLakeIslands(islandGroup);
+  }
 
+  const perimeterInstancedTrees: THREE.InstancedMesh[] = [];
+  interface OakMidPair {
+    cx: number;
+    cz: number;
+    lod1: THREE.InstancedMesh[];
+    lod2: THREE.InstancedMesh[];
+    usingLod1: boolean;
+  }
+  const midLodPairs: OakMidPair[] = [];
+
+  if (includeKampala) {
   // 2. Smooth Stratified Slope-Grounded Hillside Rock Outcrop Clusters (zero blocky polygons or floating corners)
   const rockGeo = buildStratifiedRockGeometry({
     radius: 0.85,
@@ -1792,8 +1816,6 @@ export function buildDistantWorldSurroundings(options: {
     namePrefix: 'NeighborHomesteads_N',
   });
 
-  const perimeterInstancedTrees: THREE.InstancedMesh[] = [];
-
   // Layer C: Clustered Distant Rural Hillside Hamlets (4 Ugandan ridge clusters, gabled roofs, 2 InstancedMesh batches)
   const farCottageSpecs: Array<{ x: number; z: number; yaw: number; scale: number; wallHex: string; roofHex: string }> = [];
   const farWallPalette = ['#dfd0ba', '#d5c1a6', '#e4d6c1', '#ccb699'];
@@ -1930,15 +1952,6 @@ export function buildDistantWorldSurroundings(options: {
   const oakLodSet = getProceduralOakTreeLodPrototypes(options.maxAnisotropy);
   const td = new THREE.Object3D();
 
-  interface OakMidPair {
-    cx: number;
-    cz: number;
-    lod1: THREE.InstancedMesh[];
-    lod2: THREE.InstancedMesh[];
-    usingLod1: boolean;
-  }
-  const midLodPairs: OakMidPair[] = [];
-
   // Mid-perimeter neighbor shade trees (r ~ 38..56m): LOD1 + dynamic LOD2 hysteresis fallback
   const midBuckets = new Map<string, { vIdx: number; target: THREE.Group; cx: number; cz: number; mats: THREE.Matrix4[] }>();
   for (const nt of neighborShadeTrees) {
@@ -2073,6 +2086,7 @@ export function buildDistantWorldSurroundings(options: {
   };
   spawnFarOakBuckets(farSouthBuckets, kampalaPropsGroup, 'S');
   spawnFarOakBuckets(farNorthBuckets, kampalaNorthGroup, 'N');
+  }
 
   freezeStaticMatrices(group, true);
 

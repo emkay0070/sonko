@@ -196,6 +196,10 @@ export interface ResourceLifecycleMetrics {
   lastTexturesBeforeDispose: number | null;
   customSlotLoadCount: number;
   customSlotDisposeCount: number;
+  activePlaceId: string | null;
+  locationMountCount: number;
+  locationDisposeCount: number;
+  cancelledLocationMountCount: number;
 }
 
 export interface UnavailableMetricInfo {
@@ -604,6 +608,10 @@ class SonkoPerfStore {
     lastTexturesBeforeDispose: null,
     customSlotLoadCount: 0,
     customSlotDisposeCount: 0,
+    activePlaceId: null,
+    locationMountCount: 0,
+    locationDisposeCount: 0,
+    cancelledLocationMountCount: 0,
   };
   private firstFrameRecorded = false;
   private mountStartMs: number | null = null;
@@ -638,6 +646,18 @@ class SonkoPerfStore {
     this.lifecycle.lastDisposeMs = +disposeMs.toFixed(2);
     this.lifecycle.lastGeometriesBeforeDispose = geometriesBefore;
     this.lifecycle.lastTexturesBeforeDispose = texturesBefore;
+  }
+
+  public recordLocationLifecycle(stats: {
+    activePlaceId: string | null;
+    mountCount: number;
+    disposeCount: number;
+    cancelledMountCount: number;
+  }): void {
+    this.lifecycle.activePlaceId = stats.activePlaceId;
+    this.lifecycle.locationMountCount = stats.mountCount;
+    this.lifecycle.locationDisposeCount = stats.disposeCount;
+    this.lifecycle.cancelledLocationMountCount = stats.cancelledMountCount;
   }
 
   public recordCustomSlotLoad(): void {

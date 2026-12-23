@@ -1,0 +1,120 @@
+{
+  "milestone": "BAF-03",
+  "method": "Modular bpy 4.2.23 LTS + Procedural PBR (BAF-03 Architecture & Props)",
+  "asset": "baf03_jerrycan_pair",
+  "displayName": "20L Yellow Jerrycan Pair (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 4188.6,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/jerrycan-pair/jerrycan-pair_lod0_raw.glb",
+      "bytes": 45228,
+      "kb": 44.2,
+      "generationMs": 80.7,
+      "textureSize": 128,
+      "totalTriangles": 552,
+      "totalVertices": 304,
+      "meshCount": 4,
+      "meshes": [
+        {
+          "name": "JerrycanA",
+          "triangles": 264,
+          "vertices": 144
+        },
+        {
+          "name": "JerrycanACap",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "JerrycanB",
+          "triangles": 264,
+          "vertices": 144
+        },
+        {
+          "name": "JerrycanBCap",
+          "triangles": 12,
+          "vertices": 8
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "JerrycanCapBlack",
+        "JerrycanYellowClean",
+        "JerrycanYellowWeathered"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.326,
+          -0.132,
+          0.0
+        ],
+        "max": [
+          0.332,
+          0.261,
+          0.444
+        ],
+        "height": 0.444,
+        "width": 0.657,
+        "depth": 0.392
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/jerrycan-pair/jerrycan-pair_lod1_raw.glb",
+      "bytes": 15772,
+      "kb": 15.4,
+      "generationMs": 77.0,
+      "textureSize": 128,
+      "totalTriangles": 168,
+      "totalVertices": 112,
+      "meshCount": 4,
+      "meshes": [
+        {
+          "name": "JerrycanA",
+          "triangles": 72,
+          "vertices": 48
+        },
+        {
+          "name": "JerrycanACap",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "JerrycanB",
+          "triangles": 72,
+          "vertices": 48
+        },
+        {
+          "name": "JerrycanBCap",
+          "triangles": 12,
+          "vertices": 8
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "JerrycanCapBlack",
+        "JerrycanYellowClean",
+        "JerrycanYellowWeathered"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.327,
+          -0.133,
+          0.0
+        ],
+        "max": [
+          0.336,
+          0.265,
+          0.444
+        ],
+        "height": 0.444,
+        "width": 0.664,
+        "depth": 0.398
+      }
+    }
+  }
+}

@@ -1,0 +1,316 @@
+{
+  "milestone": "BAF-03",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T16:04:24.901Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 1769248,
+      "rawKb": 1727.8,
+      "optBytes": 131476,
+      "optKb": 128.4,
+      "compressionRatio": 0.074,
+      "optimizeMs": 277,
+      "parseMs": 39,
+      "texturesBefore": [
+        {
+          "name": "MatookeStemNormal",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 819540
+        },
+        {
+          "name": "MatookeStemAlbedo",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 375587
+        },
+        {
+          "name": "MatookeStemRough",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 166580
+        },
+        {
+          "name": "MatookeLeafNormal",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 94605
+        },
+        {
+          "name": "MatookeLeafAlbedo",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 127062
+        },
+        {
+          "name": "MatookeLeafRough",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 20747
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "MatookeStemNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 22422
+        },
+        {
+          "name": "MatookeStemAlbedo",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 13810
+        },
+        {
+          "name": "MatookeStemRough",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 3974
+        },
+        {
+          "name": "MatookeLeafNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 13484
+        },
+        {
+          "name": "MatookeLeafAlbedo",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 7670
+        },
+        {
+          "name": "MatookeLeafRough",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 2044
+        }
+      ],
+      "threeStats": {
+        "meshCount": 9,
+        "totalTris": 4995,
+        "nanPositions": 0,
+        "cutoutMats": 1,
+        "doubleSidedMats": 1,
+        "doubleSidedNames": [
+          "MatookeLeafFoliage"
+        ],
+        "singleSidedNames": [
+          "MatookePseudostem",
+          "MatookeDrySheath",
+          "MatookePseudostem",
+          "MatookePseudostem",
+          "MatookePetioleStalk",
+          "MatookePetioleStalk",
+          "MatookeGreenFruit",
+          "MatookeFlowerHeart"
+        ],
+        "materials": [
+          "MatookePseudostem",
+          "MatookeDrySheath",
+          "MatookeLeafFoliage",
+          "MatookePetioleStalk",
+          "MatookeGreenFruit",
+          "MatookeFlowerHeart"
+        ],
+        "yUpBounds": {
+          "minY": -0.007,
+          "maxY": 5.092,
+          "width": 4.888,
+          "height": 5.099,
+          "depth": 4.865
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 484560,
+      "rawKb": 473.2,
+      "optBytes": 50936,
+      "optKb": 49.7,
+      "compressionRatio": 0.105,
+      "optimizeMs": 71,
+      "parseMs": 9,
+      "texturesBefore": [
+        {
+          "name": "MatookeStemNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 207261
+        },
+        {
+          "name": "MatookeStemAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 99312
+        },
+        {
+          "name": "MatookeStemRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 42365
+        },
+        {
+          "name": "MatookeLeafNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 25928
+        },
+        {
+          "name": "MatookeLeafAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 44682
+        },
+        {
+          "name": "MatookeLeafRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 7288
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "MatookeStemNormal",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 5994
+        },
+        {
+          "name": "MatookeStemAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 5604
+        },
+        {
+          "name": "MatookeStemRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 1518
+        },
+        {
+          "name": "MatookeLeafNormal",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 5736
+        },
+        {
+          "name": "MatookeLeafAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 3296
+        },
+        {
+          "name": "MatookeLeafRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 830
+        }
+      ],
+      "threeStats": {
+        "meshCount": 6,
+        "totalTris": 1607,
+        "nanPositions": 0,
+        "cutoutMats": 1,
+        "doubleSidedMats": 1,
+        "doubleSidedNames": [
+          "MatookeLeafFoliage"
+        ],
+        "singleSidedNames": [
+          "MatookePseudostem",
+          "MatookePetioleStalk",
+          "MatookePetioleStalk",
+          "MatookeGreenFruit",
+          "MatookeFlowerHeart"
+        ],
+        "materials": [
+          "MatookePseudostem",
+          "MatookeLeafFoliage",
+          "MatookePetioleStalk",
+          "MatookeGreenFruit",
+          "MatookeFlowerHeart"
+        ],
+        "yUpBounds": {
+          "minY": -0.008,
+          "maxY": 4.886,
+          "width": 4.778,
+          "height": 4.894,
+          "depth": 4.549
+        }
+      }
+    }
+  }
+}

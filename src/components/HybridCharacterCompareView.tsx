@@ -74,6 +74,10 @@ import {
 import { createProceduralChildCharacter } from '../scene3d/proceduralCharacter';
 import { disposeLoadedModel } from '../scene3d/modelLoader';
 import { CompoundTextureLibrary, createCompoundTextures } from '../scene3d/pbrTextures';
+import {
+  STUDIO_LIGHTING_PRESETS,
+  type StudioLightingPresetId,
+} from '../scene3d/studioLightingPresets';
 
 type CompareCameraPreset =
   | 'front'
@@ -87,11 +91,7 @@ type CompareCameraPreset =
   | 'toss_pose'
   | 'pickup_pose';
 
-type LightingPresetId =
-  | 'studio_softbox'
-  | 'kampala_morning'
-  | 'sunlit_courtyard'
-  | 'golden_hour';
+type LightingPresetId = StudioLightingPresetId;
 
 type ComparePanelTab = 'views' | 'customize' | 'face' | 'metrics';
 
@@ -187,84 +187,7 @@ interface LightingPresetSpec {
   exposure: number;
 }
 
-const LIGHTING_PRESETS: Record<LightingPresetId, LightingPresetSpec> = {
-  studio_softbox: {
-    id: 'studio_softbox',
-    label: 'Studio Softbox',
-    bgHex: '#EAE6E1',
-    fogNear: 9,
-    fogFar: 24,
-    plinthHex: '#D6CEC3',
-    hemiSky: '#FFFBF5',
-    hemiGround: '#A98A74',
-    hemiIntensity: 1.05,
-    keyColor: '#FFF8F0',
-    keyIntensity: 2.05,
-    keyPos: [1.9, 3.1, 2.8],
-    fillColor: '#E5EEF9',
-    fillIntensity: 1.15,
-    rimColor: '#FFE8CC',
-    rimIntensity: 0.75,
-    exposure: 1.04,
-  },
-  kampala_morning: {
-    id: 'kampala_morning',
-    label: 'Kampala Morning',
-    bgHex: '#C9DCEB',
-    fogNear: 10,
-    fogFar: 26,
-    plinthHex: '#B66F4B',
-    hemiSky: '#E6F1FC',
-    hemiGround: '#9E6142',
-    hemiIntensity: 1.0,
-    keyColor: '#FFF4DF',
-    keyIntensity: 2.25,
-    keyPos: [2.8, 2.4, 2.5],
-    fillColor: '#CFE2F7',
-    fillIntensity: 0.9,
-    rimColor: '#FFDDB0',
-    rimIntensity: 0.65,
-    exposure: 1.02,
-  },
-  sunlit_courtyard: {
-    id: 'sunlit_courtyard',
-    label: 'Sunlit Courtyard',
-    bgHex: '#B9D6EB',
-    fogNear: 10,
-    fogFar: 26,
-    plinthHex: '#A85232',
-    hemiSky: '#EBF5FF',
-    hemiGround: '#9D5333',
-    hemiIntensity: 1.05,
-    keyColor: '#FFF9EE',
-    keyIntensity: 2.55,
-    keyPos: [1.6, 4.4, 2.3],
-    fillColor: '#DCE9F7',
-    fillIntensity: 0.85,
-    rimColor: '#FFDFBA',
-    rimIntensity: 0.55,
-    exposure: 1.0,
-  },
-  golden_hour: {
-    id: 'golden_hour',
-    label: 'Golden Hour',
-    bgHex: '#5C3A2C',
-    fogNear: 8,
-    fogFar: 22,
-    plinthHex: '#8E4326',
-    hemiSky: '#FFD4B0',
-    hemiGround: '#6B3420',
-    hemiIntensity: 0.95,
-    keyColor: '#FFBC7B',
-    keyIntensity: 2.45,
-    keyPos: [3.2, 1.8, 2.1],
-    fillColor: '#B8C4E8',
-    fillIntensity: 0.82,
-    rimColor: '#FFA45B',
-    rimIntensity: 0.95,
-    exposure: 1.05,
-  },
-};
+const LIGHTING_PRESETS = STUDIO_LIGHTING_PRESETS;
 
 const EXPRESSION_OPTIONS: Array<{ id: FacialExpressionPreview; label: string }> = [
   { id: 'auto', label: 'Auto' },
@@ -371,7 +294,7 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
   const [lodMode, setLodMode] = useState<HybridLodMode>('auto');
   const [forceFallback, setForceFallback] = useState(false);
   const [lightingId, setLightingId] = useState<LightingPresetId>('studio_softbox');
-  const [activePreset, setActivePreset] = useState<CompareCameraPreset>('three_quarter');
+  const [activePreset, setActivePreset] = useState<CompareCameraPreset>('front');
   const [animClip, setAnimClip] = useState<LocomotionClipName>('idle');
   const [tossPose, setTossPose] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -383,9 +306,16 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
   const [legacyStats, setLegacyStats] = useState<HybridCharacterStats | null>(null);
   const [hybridStats, setHybridStats] = useState<HybridCharacterStats | null>(null);
   const [hybridFallbackReason, setHybridFallbackReason] = useState<string | null>(null);
-  const [renderInfo, setRenderInfo] = useState<{ calls: number; triangles: number }>({
+  const [renderInfo, setRenderInfo] = useState<{
+    calls: number;
+    triangles: number;
+    hybridDrawCalls: number;
+    legacyDrawCalls: number;
+  }>({
     calls: 0,
     triangles: 0,
+    hybridDrawCalls: 0,
+    legacyDrawCalls: 0,
   });
   const [lodTelemetry, setLodTelemetry] = useState<{
     activeTier: number;
@@ -419,8 +349,8 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
     target: THREE.Vector3;
   }>({
     active: false,
-    pos: new THREE.Vector3(...COMPARE_PRESETS.three_quarter.pos),
-    target: new THREE.Vector3(...COMPARE_PRESETS.three_quarter.target),
+    pos: new THREE.Vector3(...COMPARE_PRESETS.front.pos),
+    target: new THREE.Vector3(...COMPARE_PRESETS.front.target),
   });
 
   const ctxRef = useRef<{
@@ -537,10 +467,10 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
       0.08,
       45
     );
-    camera.position.set(...COMPARE_PRESETS.three_quarter.pos);
+    camera.position.set(...COMPARE_PRESETS.front.pos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(...COMPARE_PRESETS.three_quarter.target);
+    controls.target.set(...COMPARE_PRESETS.front.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
     controls.minDistance = 0.42;
@@ -756,7 +686,9 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
               clip === 'hop' ? 1.15 : 1.0
             );
           }
-          updateGLBMorphAndBreath(ctx.hybrid.morphState, elapsed, rawDt, emo, 0, expression);
+          updateGLBMorphAndBreath(ctx.hybrid.morphState, elapsed, rawDt, emo, 0, expression, {
+            restingSmile: ctx.hybrid.source === 'hybrid_glb' ? 0.16 : 0,
+          });
           if (manualMorphs) {
             applyHybridManualMorphs(ctx.hybrid, manualMorphs);
           }
@@ -772,6 +704,22 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
           telemetryAccum += rawDt;
           if (telemetryAccum >= 0.45 || lodChanged) {
             telemetryAccum = 0;
+            const countVisibleDraws = (root: THREE.Object3D | null | undefined) => {
+              if (!root) return 0;
+              let draws = 0;
+              root.traverse((obj) => {
+                const m = obj as THREE.Mesh;
+                if (!m.isMesh || !m.visible) return;
+                // Walk ancestors to skip hidden LOD groups (e.g. SonkoHairLOD1)
+                let cur: THREE.Object3D | null = m.parent;
+                while (cur && cur !== root) {
+                  if (!cur.visible) return;
+                  cur = cur.parent;
+                }
+                draws += Array.isArray(m.material) ? m.material.length : 1;
+              });
+              return draws;
+            };
             setLodTelemetry({
               activeTier: ctx.hybrid.activeLodTier,
               transitions: ctx.hybrid.lodTransitionCount,
@@ -780,6 +728,8 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
             setRenderInfo({
               calls: renderer.info.render.calls,
               triangles: renderer.info.render.triangles,
+              hybridDrawCalls: countVisibleDraws(ctx.hybrid.wrapper),
+              legacyDrawCalls: countVisibleDraws(ctx.legacy?.wrapper),
             });
             if (lodChanged) {
               setHybridStats({ ...ctx.hybrid.stats });
@@ -894,7 +844,7 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
     setForceFallback(false);
     setLodMode('auto');
     setLightingId('studio_softbox');
-    applyPreset('three_quarter');
+    applyPreset('front');
   };
 
   const activeOutfit = NAMUKASA_OUTFITS.find((o) => o.id === config.outfitId) ?? NAMUKASA_OUTFITS[0];
@@ -937,16 +887,16 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
         <div className="pointer-events-auto rounded-xl border border-[#FAF3E8]/18 bg-[#170B07]/95 px-4 py-2.5 shadow-xl max-w-xl">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-amber-400 tracking-wide">
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>SCE-02 Art Direction Review · Side-by-Side</span>
+            <span>SCE-02R Creative Review · Side-by-Side</span>
           </div>
           <h1 className="font-display text-base sm:text-lg font-extrabold text-[#FAF3E8] mt-0.5 leading-tight">
             Namukasa: Legacy Procedural vs Hybrid ({activeOutfit.shortLabel})
           </h1>
           <p className="text-[11px] text-[#E5D3BE]/85 mt-0.5 font-mono-num">
-            Legacy: {legacyStats?.triangleCount.toLocaleString() ?? '—'} tris · Hybrid:{' '}
+            Legacy: {legacyStats?.triangleCount.toLocaleString() ?? '—'} tris ({renderInfo.legacyDrawCalls || '—'} draws) · Hybrid:{' '}
             {hybridStats?.triangleCount.toLocaleString() ?? 'loading…'} tris
-            {hybridStats ? ` (hair ${hybridStats.hairTriangles.toLocaleString()})` : ''}
-            {` · draw calls ${renderInfo.calls}`}
+            {hybridStats ? ` (hair ${hybridStats.hairTriangles.toLocaleString()}, ${renderInfo.hybridDrawCalls || '—'} draws)` : ''}
+            {` · scene ${renderInfo.calls}`}
             {loadingHybrid && ' · Loading…'}
           </p>
           {hybridFallbackReason && (
@@ -1124,7 +1074,7 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="text-[#E5D3BE]/75">Quick Outfit:</span>
+                    <span className="text-[#E5D3BE]/75">Outfit:</span>
                     {NAMUKASA_OUTFITS.map((o) => (
                       <button
                         key={o.id}
@@ -1144,6 +1094,27 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
                         }`}
                       >
                         {o.shortLabel}
+                      </button>
+                    ))}
+                    <span className="text-[#E5D3BE]/40 mx-0.5">|</span>
+                    <span className="text-[#E5D3BE]/75">Hair:</span>
+                    {SONKO_AFRICAN_HAIRSTYLES.map((hs) => (
+                      <button
+                        key={hs.id}
+                        type="button"
+                        onClick={() =>
+                          setConfig((c) => ({
+                            ...c,
+                            hairstyle: hs.id as SonkoAfricanHairstyleId,
+                          }))
+                        }
+                        className={`px-2 py-1 rounded border cursor-pointer ${
+                          config.hairstyle === hs.id
+                            ? 'border-amber-400 bg-amber-500/20 text-amber-200 font-semibold'
+                            : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE]'
+                        }`}
+                      >
+                        {hs.label.replace('Natural ', '').replace('Braided ', '')}
                       </button>
                     ))}
                   </div>
@@ -1494,10 +1465,20 @@ export function HybridCharacterCompareView({ onExitCompare }: Props) {
                       </td>
                       <td>{hybridStats?.cacheHit ? 'warm hit' : `${hybridStats?.loadMs ?? '—'}ms`}</td>
                     </tr>
+                    <tr className="border-b border-[#FAF3E8]/5">
+                      <td className="py-1 pr-2 font-sans">Character Draw Calls</td>
+                      <td>{renderInfo.legacyDrawCalls || '—'} calls</td>
+                      <td>{renderInfo.hybridDrawCalls || '—'} calls (incl. hair LOD)</td>
+                      <td className="text-amber-300">
+                        {renderInfo.legacyDrawCalls > 0
+                          ? `${(((renderInfo.hybridDrawCalls - renderInfo.legacyDrawCalls) / renderInfo.legacyDrawCalls) * 100).toFixed(0)}%`
+                          : '—'}
+                      </td>
+                    </tr>
                     <tr>
-                      <td className="py-1 pr-2 font-sans">Live Scene Draw Calls</td>
+                      <td className="py-1 pr-2 font-sans">Full Compare Scene</td>
                       <td colSpan={2}>
-                        {renderInfo.calls} calls · {renderInfo.triangles.toLocaleString()} rendered tris (both actors + plinth)
+                        {renderInfo.calls} calls · {renderInfo.triangles.toLocaleString()} rendered tris (both actors + plinth + shadows)
                       </td>
                       <td className="text-amber-300">WebGL live</td>
                     </tr>

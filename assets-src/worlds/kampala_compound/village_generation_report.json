@@ -1,0 +1,32 @@
+{
+  "papaya-pawpaw-tree": {
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 4.0941,
+      "width": 4.4673,
+      "depth": 4.0925,
+      "height": 4.0941
+    },
+    "tiers": {
+      "lod0": {
+        "rawFile": "papaya-pawpaw-tree_lod0_raw.glb",
+        "rawBytes": 102908,
+        "triangles": 1061,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "papaya-pawpaw-tree_lod1_raw.glb",
+        "rawBytes": 94428,
+        "triangles": 688,
+        "decimateRatio": 0.65
+      },
+      "lod2": {
+        "rawFile": "papaya-pawpaw-tree_lod2_raw.glb",
+        "rawBytes": 90636,
+        "triangles": 521,
+        "decimateRatio": 0.45
+      }
+    },
+    "seconds": 0.44
+  }
+}

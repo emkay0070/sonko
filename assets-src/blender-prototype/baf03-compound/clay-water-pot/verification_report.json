@@ -1,0 +1,156 @@
+{
+  "milestone": "BAF-03",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T16:04:26.573Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 159672,
+      "rawKb": 155.9,
+      "optBytes": 16548,
+      "optKb": 16.2,
+      "compressionRatio": 0.104,
+      "optimizeMs": 23,
+      "parseMs": 2,
+      "texturesBefore": [
+        {
+          "name": "EnsuwaClayAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 85851
+        },
+        {
+          "name": "EnsuwaClayRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 43768
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "EnsuwaClayAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 2150
+        },
+        {
+          "name": "EnsuwaClayRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 842
+        }
+      ],
+      "threeStats": {
+        "meshCount": 3,
+        "totalTris": 1072,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "EnsuwaStrawRing",
+          "EnsuwaTerracotta",
+          "EnsuwaWoodLid"
+        ],
+        "materials": [
+          "EnsuwaStrawRing",
+          "EnsuwaTerracotta",
+          "EnsuwaWoodLid"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 0.665,
+          "width": 0.524,
+          "height": 0.665,
+          "depth": 0.524
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 56060,
+      "rawKb": 54.7,
+      "optBytes": 12184,
+      "optKb": 11.9,
+      "compressionRatio": 0.217,
+      "optimizeMs": 14,
+      "parseMs": 2,
+      "texturesBefore": [
+        {
+          "name": "EnsuwaClayAlbedo",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 23432
+        },
+        {
+          "name": "EnsuwaClayRough",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 11591
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "EnsuwaClayAlbedo",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 952
+        },
+        {
+          "name": "EnsuwaClayRough",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 320
+        }
+      ],
+      "threeStats": {
+        "meshCount": 3,
+        "totalTris": 692,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "EnsuwaStrawRing",
+          "EnsuwaTerracotta",
+          "EnsuwaWoodLid"
+        ],
+        "materials": [
+          "EnsuwaStrawRing",
+          "EnsuwaTerracotta",
+          "EnsuwaWoodLid"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 0.665,
+          "width": 0.524,
+          "height": 0.665,
+          "depth": 0.511
+        }
+      }
+    }
+  }
+}

@@ -7,16 +7,35 @@ import {
   type Point2D,
   type TraditionalHouseMarkingSpec,
 } from '../game/architecture/courtTopology';
-import { getStoneSpec, WorldPlaceId } from '../game/progression';
-import { CourtSize, CourtSquare, CourtVenueId, LandingPreviewMode, StencilId, StoneId, WeatherCondition } from '../game/types';
+import {
+  getStoneSpec,
+  WorldPlaceId,
+} from '../game/progression';
+import {
+  CourtSize,
+  CourtSquare,
+  CourtVenueId,
+  LandingPreviewMode,
+  normalizeVenueId,
+  StencilId,
+  StoneId,
+  WeatherCondition,
+} from '../game/types';
 import { WEATHER_SPECS } from '../game/weather';
+import {
+  type CourtSpatialContext,
+  DEFAULT_COURT_TRANSFORM,
+  normalizeCourtTransform,
+  projectCourtLocalToWorld,
+  projectCourtNormalizedToWorld,
+} from './locationDefinition';
 import { groundHeightAt } from './terrain';
 import { SHARED_TREE_WIND_STATE } from './treeWind';
 import { createWeatherTextureBundle, WeatherTextureBundle } from './weatherTextures';
 import { cloneObjectWithOwnedResources, disposeLoadedModel } from './modelLoader';
 
-export const COURT_WORLD_CENTER_X = 0.25;
-export const COURT_WORLD_CENTER_Z = 0.35;
+export const COURT_WORLD_CENTER_X = DEFAULT_COURT_TRANSFORM.centerX;
+export const COURT_WORLD_CENTER_Z = DEFAULT_COURT_TRANSFORM.centerZ;
 export const COURT_WORLD_WIDTH = 2.6;
 export const COURT_WORLD_LENGTH = 6.8;
 
@@ -227,6 +246,20 @@ export class SonkoCourt3D {
   private lastAimPreviewMode: LandingPreviewMode | '' = '';
   private lastAimArcFraction = Number.NaN;
 
+  // Injected spatial context (decoupled from Kampala world center & terrain)
+  private spatialContext: CourtSpatialContext = {
+    transform: { ...DEFAULT_COURT_TRANSFORM },
+    heightAt: groundHeightAt,
+  };
+  private padGeo: THREE.PlaneGeometry;
+  private rimGeo: THREE.PlaneGeometry;
+  private chalkGeo: THREE.PlaneGeometry;
+  private padLocalXZ: Float32Array;
+  private rimLocalXZ: Float32Array;
+  private chalkLocalXZ: Float32Array;
+  private lanternRigItems: Array<{ obj: THREE.Object3D; localX: number; localY: number; localZ: number }> = [];
+  private fireflyPoints: THREE.Points | null = null;
+
   // Phase 2 perf counters
   private syncCalls = 0;
   private boardKeySerializations = 0;
@@ -274,15 +307,19 @@ export class SonkoCourt3D {
     this.padAlphaTex = new THREE.CanvasTexture(padAlphaCanvas);
     this.padAlphaTex.needsUpdate = true;
 
-    const padGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH + 0.85, COURT_WORLD_LENGTH + 0.85, 24, 56);
-    padGeo.rotateX(-Math.PI / 2);
-    const pPos = padGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pPos.count; i++) {
-      const wx = pPos.getX(i) + COURT_WORLD_CENTER_X;
-      const wz = pPos.getZ(i) + COURT_WORLD_CENTER_Z;
-      pPos.setXYZ(i, wx, groundHeightAt(wx, wz) + 0.013, wz);
-    }
-    padGeo.computeVertexNormals();
+    const extractLocalXZ = (geo: THREE.PlaneGeometry): Float32Array => {
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      const out = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        out[i * 2] = pos.getX(i);
+        out[i * 2 + 1] = pos.getZ(i);
+      }
+      return out;
+    };
+
+    this.padGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH + 0.85, COURT_WORLD_LENGTH + 0.85, 24, 56);
+    this.padGeo.rotateX(-Math.PI / 2);
+    this.padLocalXZ = extractLocalXZ(this.padGeo);
 
     this.courtPadMat = new THREE.MeshStandardMaterial({
       map: this.padTex,
@@ -297,23 +334,17 @@ export class SonkoCourt3D {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    this.courtPadMesh = new THREE.Mesh(padGeo, this.courtPadMat);
+    this.courtPadMesh = new THREE.Mesh(this.padGeo, this.courtPadMat);
     this.courtPadMesh.name = 'CourtSurfacePad';
     this.courtPadMesh.receiveShadow = true;
     this.courtPadMesh.visible = false;
     this.group.add(this.courtPadMesh);
 
-    const rimGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH + 0.76, COURT_WORLD_LENGTH + 0.76, 16, 40);
-    rimGeo.rotateX(-Math.PI / 2);
-    const rimPos = rimGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < rimPos.count; i++) {
-      const wx = rimPos.getX(i) + COURT_WORLD_CENTER_X;
-      const wz = rimPos.getZ(i) + COURT_WORLD_CENTER_Z;
-      rimPos.setXYZ(i, wx, groundHeightAt(wx, wz) + 0.011, wz);
-    }
-    rimGeo.computeVertexNormals();
+    this.rimGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH + 0.76, COURT_WORLD_LENGTH + 0.76, 16, 40);
+    this.rimGeo.rotateX(-Math.PI / 2);
+    this.rimLocalXZ = extractLocalXZ(this.rimGeo);
     this.courtPadRimMesh = new THREE.Mesh(
-      rimGeo,
+      this.rimGeo,
       new THREE.MeshStandardMaterial({ color: '#40291b', roughness: 0.96, metalness: 0.0, visible: false })
     );
     this.courtPadRimMesh.name = 'CourtBorderFrame';
@@ -330,15 +361,9 @@ export class SonkoCourt3D {
     this.chalkTex.colorSpace = THREE.SRGBColorSpace;
     this.chalkTex.anisotropy = isSoftwareGl ? 1 : Math.min(8, Math.max(1, maxAnisotropy));
 
-    const chalkGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH, COURT_WORLD_LENGTH, 28, 64);
-    chalkGeo.rotateX(-Math.PI / 2);
-    const cPos = chalkGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < cPos.count; i++) {
-      const wx = cPos.getX(i) + COURT_WORLD_CENTER_X;
-      const wz = cPos.getZ(i) + COURT_WORLD_CENTER_Z;
-      cPos.setXYZ(i, wx, groundHeightAt(wx, wz) + 0.025, wz);
-    }
-    chalkGeo.computeVertexNormals();
+    this.chalkGeo = new THREE.PlaneGeometry(COURT_WORLD_WIDTH, COURT_WORLD_LENGTH, 28, 64);
+    this.chalkGeo.rotateX(-Math.PI / 2);
+    this.chalkLocalXZ = extractLocalXZ(this.chalkGeo);
 
     this.chalkMat = new THREE.MeshStandardMaterial({
       map: this.chalkTex,
@@ -351,7 +376,7 @@ export class SonkoCourt3D {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    this.chalkMesh = new THREE.Mesh(chalkGeo, this.chalkMat);
+    this.chalkMesh = new THREE.Mesh(this.chalkGeo, this.chalkMat);
     this.chalkMesh.name = 'DynamicChalkCourtMesh';
     this.chalkMesh.renderOrder = 3;
     this.chalkMesh.receiveShadow = true;
@@ -549,16 +574,17 @@ export class SonkoCourt3D {
     const poleGeo = new THREE.CylinderGeometry(0.022, 0.028, 1.55, 8);
     const bulbGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.14, 10);
 
-    lanternPositions.forEach(([lx, ly, lz], idx) => {
-      const gy = groundHeightAt(lx, lz);
+    lanternPositions.forEach(([wx, ly, wz], idx) => {
+      const localX = wx - DEFAULT_COURT_TRANSFORM.centerX;
+      const localZ = wz - DEFAULT_COURT_TRANSFORM.centerZ;
       if (idx < 3) {
         const pole = new THREE.Mesh(poleGeo, postMat);
-        pole.position.set(lx, gy + ly * 0.5, lz);
         this.nightLanternRigGroup.add(pole);
+        this.lanternRigItems.push({ obj: pole, localX, localY: ly * 0.5, localZ });
       }
       const bulb = new THREE.Mesh(bulbGeo, this.lanternBulbMat);
-      bulb.position.set(lx, gy + ly, lz);
       this.nightLanternRigGroup.add(bulb);
+      this.lanternRigItems.push({ obj: bulb, localX, localY: ly, localZ });
     });
 
     // 2 balanced warm PointLights cover the full court + surrounding yard cleanly
@@ -570,9 +596,14 @@ export class SonkoCourt3D {
     for (const lc of lightConfigs) {
       const ptLight = new THREE.PointLight('#ffb74d', lc.intensity, 13.5, 1.45);
       ptLight.castShadow = false;
-      ptLight.position.set(lc.x, groundHeightAt(lc.x, lc.z) + lc.yOffset, lc.z);
       this.nightLanternRigGroup.add(ptLight);
       this.lanternLights.push(ptLight);
+      this.lanternRigItems.push({
+        obj: ptLight,
+        localX: lc.x - DEFAULT_COURT_TRANSFORM.centerX,
+        localY: lc.yOffset,
+        localZ: lc.z - DEFAULT_COURT_TRANSFORM.centerZ,
+      });
     }
 
     this.fireflyGeo = new THREE.BufferGeometry();
@@ -591,7 +622,8 @@ export class SonkoCourt3D {
       opacity: 0.85,
       depthWrite: false,
     });
-    this.nightGroup.add(new THREE.Points(this.fireflyGeo, this.fireflyMat));
+    this.fireflyPoints = new THREE.Points(this.fireflyGeo, this.fireflyMat);
+    this.nightGroup.add(this.fireflyPoints);
     this.nightGroup.visible = false;
     this.group.add(this.nightGroup);
 
@@ -645,6 +677,67 @@ export class SonkoCourt3D {
     this.rainGroup.add(this.splashInstanced);
     this.rainGroup.visible = false;
     this.group.add(this.rainGroup);
+
+    this.reprojectSpatialGeometry();
+  }
+
+  public setSpatialContext(ctx: CourtSpatialContext): void {
+    this.spatialContext = {
+      transform: normalizeCourtTransform(ctx.transform),
+      heightAt: ctx.heightAt,
+    };
+    this.reprojectSpatialGeometry();
+  }
+
+  public getSpatialContext(): CourtSpatialContext {
+    return {
+      transform: { ...this.spatialContext.transform },
+      heightAt: this.spatialContext.heightAt,
+    };
+  }
+
+  private projectSurfaceGeometry(
+    geo: THREE.PlaneGeometry,
+    localXZ: Float32Array,
+    yOffset: number
+  ): void {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const { transform, heightAt } = this.spatialContext;
+    for (let i = 0; i < pos.count; i++) {
+      const lx = localXZ[i * 2];
+      const lz = localXZ[i * 2 + 1];
+      const w = projectCourtLocalToWorld(lx, lz, transform);
+      pos.setXYZ(i, w.x, heightAt(w.x, w.z) + yOffset, w.z);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+  }
+
+  private reprojectSpatialGeometry(): void {
+    const { transform, heightAt } = this.spatialContext;
+    this.projectSurfaceGeometry(this.padGeo, this.padLocalXZ, 0.013);
+    this.projectSurfaceGeometry(this.rimGeo, this.rimLocalXZ, 0.011);
+    this.projectSurfaceGeometry(this.chalkGeo, this.chalkLocalXZ, 0.025);
+
+    for (const item of this.lanternRigItems) {
+      const w = projectCourtLocalToWorld(item.localX, item.localZ, transform);
+      item.obj.position.set(w.x, heightAt(w.x, w.z) + item.localY, w.z);
+    }
+
+    const baseCenterY = heightAt(transform.centerX, transform.centerZ);
+    if (this.fireflyPoints) {
+      this.fireflyPoints.position.set(
+        transform.centerX - DEFAULT_COURT_TRANSFORM.centerX,
+        baseCenterY,
+        transform.centerZ - DEFAULT_COURT_TRANSFORM.centerZ
+      );
+    }
+    this.rainLines.position.set(transform.centerX, baseCenterY, transform.centerZ);
+
+    this.puddlesInitialized = false;
+    this.lastStonePoseValid = false;
+    this.lastAimValid = false;
   }
 
   public setDynamicWeatherEnabled(enabled: boolean) {
@@ -687,8 +780,8 @@ export class SonkoCourt3D {
   }
 
   public spawnBurst(nx: number, ny: number, count: number, colorHex: string) {
-    const world = courtNormalizedToWorld(nx, ny);
-    const gy = groundHeightAt(world.x, world.z);
+    const world = projectCourtNormalizedToWorld(nx, ny, this.spatialContext.transform);
+    const gy = this.spatialContext.heightAt(world.x, world.z);
     let spawned = 0;
     for (let i = 0; i < MAX_DUST && spawned < count; i++) {
       const p = this.dustParticles[i];
@@ -1396,13 +1489,17 @@ export class SonkoCourt3D {
     for (const id of puddleSquares) {
       const sq = squares.find((s) => s.id === id);
       if (!sq) continue;
-      const w = courtNormalizedToWorld(sq.x + sq.w * 0.5, sq.y + sq.h * 0.5);
+      const w = projectCourtNormalizedToWorld(
+        sq.x + sq.w * 0.5,
+        sq.y + sq.h * 0.5,
+        this.spatialContext.transform
+      );
       const puddle = new THREE.Mesh(this.puddleGeoCache, this.puddleMat);
       const rotSeed = ((id * 137.5) % 360) * (Math.PI / 180);
       const scaleW = 0.92 + ((id * 17) % 5) * 0.06;
       const scaleL = 0.85 + ((id * 29) % 5) * 0.06;
-      puddle.position.set(w.x, groundHeightAt(w.x, w.z) + 0.017, w.z);
-      puddle.rotation.y = rotSeed;
+      puddle.position.set(w.x, this.spatialContext.heightAt(w.x, w.z) + 0.017, w.z);
+      puddle.rotation.y = rotSeed + this.spatialContext.transform.yawRad;
       puddle.scale.set(scaleW, 1, scaleL);
       puddle.renderOrder = 2;
       this.puddlesGroup.add(puddle);
@@ -1443,7 +1540,8 @@ export class SonkoCourt3D {
   public sync(state: CourtRenderSyncState, elapsed: number, dt: number, camPos?: THREE.Vector3) {
     this.syncCalls++;
     const activeWeather =
-      state.weatherCondition ?? (state.venue === 'jinja_rain' ? 'storm_shower' : 'clear');
+      state.weatherCondition ??
+      (normalizeVenueId(state.venue) === 'trading_centre' ? 'storm_shower' : 'clear');
     const weatherSpec = WEATHER_SPECS[activeWeather] ?? WEATHER_SPECS.clear;
 
     // 1. Update Chalk Board & Puddles only when their respective dependencies change
@@ -1511,8 +1609,9 @@ export class SonkoCourt3D {
     }
 
     // 2. Venue Night Lanterns/Fireflies & Dynamic Weather Rain + Splash Rings
-    const camDx = camPos ? camPos.x - COURT_WORLD_CENTER_X : 0;
-    const camDz = camPos ? camPos.z - COURT_WORLD_CENTER_Z : 0;
+    const { transform, heightAt } = this.spatialContext;
+    const camDx = camPos ? camPos.x - transform.centerX : 0;
+    const camDz = camPos ? camPos.z - transform.centerZ : 0;
     const camDistToCourtSq = camPos ? camDx * camDx + camDz * camDz : 0;
 
     const isNightAtmosphere =
@@ -1614,9 +1713,14 @@ export class SonkoCourt3D {
         sp.age += dt;
         if (sp.age >= sp.maxAge) {
           sp.age = 0;
-          sp.x = (Math.random() - 0.5) * 6.5 + COURT_WORLD_CENTER_X;
-          sp.z = (Math.random() - 0.5) * 8.5 + COURT_WORLD_CENTER_Z;
-          sp.y = groundHeightAt(sp.x, sp.z) + 0.022;
+          const sw = projectCourtLocalToWorld(
+            (Math.random() - 0.5) * 6.5,
+            (Math.random() - 0.5) * 8.5,
+            transform
+          );
+          sp.x = sw.x;
+          sp.z = sw.z;
+          sp.y = heightAt(sp.x, sp.z) + 0.022;
           sp.scale = 0.7 + Math.random() * 0.85;
         }
         const t = sp.age / sp.maxAge;
@@ -1656,10 +1760,10 @@ export class SonkoCourt3D {
         this.lastStoneZLift = state.stoneZLift;
         this.lastStoneRot = state.stoneRot;
         this.lastStonePlace = this.activePlace;
-        const sw = courtNormalizedToWorld(state.stoneNx, state.stoneNy);
-        const gy = groundHeightAt(sw.x, sw.z);
+        const sw = projectCourtNormalizedToWorld(state.stoneNx, state.stoneNy, transform);
+        const gy = heightAt(sw.x, sw.z);
         this.stoneGroup.position.set(sw.x, gy + 0.042 + state.stoneZLift, sw.z);
-        this.stoneGroup.rotation.y = state.stoneRot;
+        this.stoneGroup.rotation.y = state.stoneRot + transform.yawRad;
         this.stoneShadowMesh.position.set(sw.x, gy + 0.027, sw.z);
         const sScale = Math.max(0.45, 1 - state.stoneZLift * 0.4);
         this.stoneShadowMesh.scale.setScalar(sScale);
@@ -1698,14 +1802,18 @@ export class SonkoCourt3D {
         this.lastAimArcFraction = arcFraction;
         this.aimArcRecomputes++;
 
-        const startW = courtNormalizedToWorld(state.aimStartNx, state.aimStartNy);
-        const landW = courtNormalizedToWorld(state.aimLandNx, state.aimLandNy);
-        const startGy = groundHeightAt(startW.x, startW.z) + 0.42;
-        const endGy = groundHeightAt(landW.x, landW.z) + 0.018;
+        const startW = projectCourtNormalizedToWorld(state.aimStartNx, state.aimStartNy, transform);
+        const landW = projectCourtNormalizedToWorld(state.aimLandNx, state.aimLandNy, transform);
+        const startGy = heightAt(startW.x, startW.z) + 0.42;
+        const endGy = heightAt(landW.x, landW.z) + 0.018;
 
         const dist = Math.hypot(landW.x - startW.x, landW.z - startW.z);
         const peakHeight = 0.55 + dist * 0.28;
-        const windWorldX = state.windX * 0.25 * COURT_WORLD_WIDTH;
+        const windLocalX = state.windX * 0.25 * COURT_WORLD_WIDTH;
+        const cosYaw = Math.cos(transform.yawRad);
+        const sinYaw = Math.sin(transform.yawRad);
+        const windWorldDx = windLocalX * cosYaw;
+        const windWorldDz = -windLocalX * sinYaw;
 
         const visibleBeads =
           previewMode === 'full'
@@ -1720,8 +1828,8 @@ export class SonkoCourt3D {
           }
           bead.visible = true;
           const u = (i + 1) / (AIM_ARC_SEGMENTS + 1);
-          const px = THREE.MathUtils.lerp(startW.x, landW.x, u) + windWorldX * u * u;
-          const pz = THREE.MathUtils.lerp(startW.z, landW.z, u);
+          const px = THREE.MathUtils.lerp(startW.x, landW.x, u) + windWorldDx * u * u;
+          const pz = THREE.MathUtils.lerp(startW.z, landW.z, u) + windWorldDz * u * u;
           const py = THREE.MathUtils.lerp(startGy, endGy, u) + Math.sin(u * Math.PI) * peakHeight;
           bead.position.set(px, py, pz);
           if (previewMode === 'full') {
@@ -1736,9 +1844,9 @@ export class SonkoCourt3D {
         this.targetRingMesh.visible = showRing;
         this.targetRingInnerMesh.visible = showRing;
         if (showRing) {
-          const ringX = landW.x + windWorldX;
-          const ringZ = landW.z;
-          const ringGy = groundHeightAt(ringX, ringZ) + 0.022;
+          const ringX = landW.x + windWorldDx;
+          const ringZ = landW.z + windWorldDz;
+          const ringGy = heightAt(ringX, ringZ) + 0.022;
           this.targetRingMesh.position.set(ringX, ringGy, ringZ);
           this.targetRingInnerMesh.position.set(ringX, ringGy + 0.002, ringZ);
 

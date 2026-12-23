@@ -383,10 +383,10 @@ export function LobbySectionDrawer({
                     Story · Uganda Tour
                   </div>
                 }
-                description="Conquer all 4 regional courtyards across Uganda"
+                description={`Conquer all ${COURT_VENUES.length} regional courtyards across Uganda`}
                 reward={
                   <span className={`${UI_TEXT.monoNum} text-xs font-bold text-amber-300`}>
-                    {venuesConquered}/4
+                    {venuesConquered}/{COURT_VENUES.length}
                   </span>
                 }
                 className="border-amber-400/30"

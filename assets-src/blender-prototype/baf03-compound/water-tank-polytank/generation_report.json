@@ -1,0 +1,144 @@
+{
+  "milestone": "BAF-03",
+  "method": "Modular bpy 4.2.23 LTS + Procedural PBR (BAF-03 Architecture & Props)",
+  "asset": "baf03_water_tank_polytank",
+  "displayName": "Polytank 1,000L Water Tank & Stand (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 2626.7,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/water-tank-polytank/water-tank-polytank_lod0_raw.glb",
+      "bytes": 354572,
+      "kb": 346.3,
+      "generationMs": 147.6,
+      "textureSize": 256,
+      "totalTriangles": 816,
+      "totalVertices": 458,
+      "meshCount": 6,
+      "meshes": [
+        {
+          "name": "BrickStand",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "ConcreteCap",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "PolytankDrum",
+          "triangles": 624,
+          "vertices": 336
+        },
+        {
+          "name": "PolytankLid",
+          "triangles": 144,
+          "vertices": 90
+        },
+        {
+          "name": "BrassSpigot",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "BrassSpout",
+          "triangles": 12,
+          "vertices": 8
+        }
+      ],
+      "materialCount": 5,
+      "materials": [
+        "PolytankGreen",
+        "PolytankLidDark",
+        "TankBrassTap",
+        "TankBrickStand",
+        "TankConcreteCap"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.64,
+          -0.64,
+          0.0
+        ],
+        "max": [
+          0.66,
+          0.64,
+          1.82
+        ],
+        "height": 1.82,
+        "width": 1.3,
+        "depth": 1.28
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/water-tank-polytank/water-tank-polytank_lod1_raw.glb",
+      "bytes": 104756,
+      "kb": 102.3,
+      "generationMs": 107.7,
+      "textureSize": 128,
+      "totalTriangles": 556,
+      "totalVertices": 318,
+      "meshCount": 6,
+      "meshes": [
+        {
+          "name": "BrickStand",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "ConcreteCap",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "PolytankDrum",
+          "triangles": 364,
+          "vertices": 196
+        },
+        {
+          "name": "PolytankLid",
+          "triangles": 144,
+          "vertices": 90
+        },
+        {
+          "name": "BrassSpigot",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "BrassSpout",
+          "triangles": 12,
+          "vertices": 8
+        }
+      ],
+      "materialCount": 5,
+      "materials": [
+        "PolytankGreen",
+        "PolytankLidDark",
+        "TankBrassTap",
+        "TankBrickStand",
+        "TankConcreteCap"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.64,
+          -0.64,
+          0.0
+        ],
+        "max": [
+          0.66,
+          0.64,
+          1.82
+        ],
+        "height": 1.82,
+        "width": 1.3,
+        "depth": 1.28
+      }
+    }
+  }
+}

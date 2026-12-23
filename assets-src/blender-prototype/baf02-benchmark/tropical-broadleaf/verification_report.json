@@ -1,0 +1,298 @@
+{
+  "milestone": "BAF-02",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T15:36:51.547Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 1747040,
+      "rawKb": 1706.1,
+      "optBytes": 253428,
+      "optKb": 247.5,
+      "compressionRatio": 0.145,
+      "optimizeMs": 187,
+      "parseMs": 3,
+      "texturesBefore": [
+        {
+          "name": "BroadleafBarkNormal",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 880134
+        },
+        {
+          "name": "BroadleafBarkAlbedo",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 355871
+        },
+        {
+          "name": "BroadleafBarkRough",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 211315
+        },
+        {
+          "name": "BroadleafSprigNormal",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 82820
+        },
+        {
+          "name": "BroadleafSprigAlbedo",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 90903
+        },
+        {
+          "name": "BroadleafSprigRough",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 36737
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "BroadleafBarkNormal",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 166572
+        },
+        {
+          "name": "BroadleafBarkAlbedo",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 8270
+        },
+        {
+          "name": "BroadleafBarkRough",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 5518
+        },
+        {
+          "name": "BroadleafSprigNormal",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 18880
+        },
+        {
+          "name": "BroadleafSprigAlbedo",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 8516
+        },
+        {
+          "name": "BroadleafSprigRough",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 4808
+        }
+      ],
+      "threeStats": {
+        "meshCount": 2,
+        "totalTris": 2173,
+        "nanPositions": 0,
+        "cutoutMats": 1,
+        "doubleSidedMats": 1,
+        "doubleSidedNames": [
+          "BroadleafFoliage"
+        ],
+        "singleSidedNames": [
+          "BroadleafBark"
+        ],
+        "materials": [
+          "BroadleafBark",
+          "BroadleafFoliage"
+        ],
+        "yUpBounds": {
+          "minY": -0.037,
+          "maxY": 7.133,
+          "width": 10.269,
+          "height": 7.17,
+          "depth": 10.306
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 483532,
+      "rawKb": 472.2,
+      "optBytes": 82880,
+      "optKb": 80.9,
+      "compressionRatio": 0.171,
+      "optimizeMs": 65,
+      "parseMs": 3,
+      "texturesBefore": [
+        {
+          "name": "BroadleafBarkNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 216604
+        },
+        {
+          "name": "BroadleafBarkAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 88964
+        },
+        {
+          "name": "BroadleafBarkRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 53490
+        },
+        {
+          "name": "BroadleafSprigNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 37893
+        },
+        {
+          "name": "BroadleafSprigAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 31174
+        },
+        {
+          "name": "BroadleafSprigRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 14430
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "BroadleafBarkNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 41302
+        },
+        {
+          "name": "BroadleafBarkAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 3436
+        },
+        {
+          "name": "BroadleafBarkRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 2440
+        },
+        {
+          "name": "BroadleafSprigNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 8714
+        },
+        {
+          "name": "BroadleafSprigAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 3984
+        },
+        {
+          "name": "BroadleafSprigRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 2056
+        }
+      ],
+      "threeStats": {
+        "meshCount": 2,
+        "totalTris": 977,
+        "nanPositions": 0,
+        "cutoutMats": 1,
+        "doubleSidedMats": 1,
+        "doubleSidedNames": [
+          "BroadleafFoliage"
+        ],
+        "singleSidedNames": [
+          "BroadleafBark"
+        ],
+        "materials": [
+          "BroadleafBark",
+          "BroadleafFoliage"
+        ],
+        "yUpBounds": {
+          "minY": -0.036,
+          "maxY": 6.508,
+          "width": 10.185,
+          "height": 6.544,
+          "depth": 10.271
+        }
+      }
+    }
+  }
+}

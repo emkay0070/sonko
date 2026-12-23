@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Grid,
+  Layers,
   Palette,
   Pause,
   Play,
@@ -43,6 +44,7 @@ import {
 import { isSharedResource } from '../scene3d/modelLoader';
 import { CompoundTextureLibrary, createCompoundTextures } from '../scene3d/pbrTextures';
 import { HybridCharacterCompareView } from '../components/HybridCharacterCompareView';
+import { AssetLibraryFile, AssetManager } from '../components/AssetManager';
 
 type StudioFocusMode = StudioCharacterArchetype | 'lineup';
 type StudioDockTab = 'cast' | 'style' | 'face' | 'camera';
@@ -224,6 +226,49 @@ export function CharacterStudioPage() {
     const qs = new URLSearchParams(window.location.search);
     return qs.get('compare') === 'namukasa' || qs.get('hybrid') === '1';
   });
+
+  const [libraryView, setLibraryView] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const qs = new URLSearchParams(window.location.search);
+    return qs.get('view') === 'library';
+  });
+  const [libraryAssetId, setLibraryAssetId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const qs = new URLSearchParams(window.location.search);
+    return qs.get('asset');
+  });
+  const [assetFolders, setAssetFolders] = useState<string[]>([]);
+  const [defaultAssetFolders, setDefaultAssetFolders] = useState<string[]>([]);
+  const [assetFiles, setAssetFiles] = useState<AssetLibraryFile[]>([]);
+  const [libraryRequiresKey, setLibraryRequiresKey] = useState(false);
+  const [libraryStudioKey, setLibraryStudioKey] = useState('');
+
+  useEffect(() => {
+    if (!libraryView) return;
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch('/api/assets');
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as {
+          folders?: string[];
+          defaultFolders?: string[];
+          files?: AssetLibraryFile[];
+          requiresKey?: boolean;
+        };
+        if (!active) return;
+        if (data.folders) setAssetFolders(data.folders);
+        if (data.defaultFolders) setDefaultAssetFolders(data.defaultFolders);
+        if (data.files) setAssetFiles(data.files);
+        setLibraryRequiresKey(Boolean(data.requiresKey));
+      } catch {
+        // Offline graceful fallback
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [libraryView]);
 
   const [focusMode, setFocusMode] = useState<StudioFocusMode>('reference');
   const [activeSlot, setActiveSlot] = useState<StudioCharacterArchetype>('reference');
@@ -759,6 +804,66 @@ export function CharacterStudioPage() {
 
   const activeInfo = SLOT_LABELS[activeSlot];
 
+  if (libraryView) {
+    return (
+      <AssetManager
+        isOpen={true}
+        fullPage={true}
+        initialTab="catalog"
+        initialAssetId={libraryAssetId}
+        onAssetSelect={(assetId) => {
+          setLibraryAssetId(assetId);
+          if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.set('view', 'library');
+            url.searchParams.set('asset', assetId);
+            window.history.replaceState(null, '', url.pathname + url.search);
+          }
+        }}
+        onClose={() => {
+          setLibraryView(false);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+        }}
+        folders={assetFolders}
+        files={assetFiles}
+        defaultFolders={defaultAssetFolders}
+        requiresKey={libraryRequiresKey}
+        studioKey={libraryStudioKey}
+        onStudioKeyChange={setLibraryStudioKey}
+        onLibraryUpdate={(nextFolders, nextFiles) => {
+          setAssetFolders(nextFolders);
+          setAssetFiles(nextFiles);
+        }}
+        headerExtra={
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setLibraryView(false);
+                if (typeof window !== 'undefined') {
+                  window.history.replaceState(null, '', window.location.pathname);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#28150E] hover:bg-[#3A1F14] border border-[#FAF3E8]/15 text-xs font-semibold text-[#FAF3E8] cursor-pointer"
+            >
+              <User className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+              <span>Character Studio</span>
+            </button>
+            <Link
+              to="/play"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] text-xs font-bold"
+            >
+              <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+              <span>Play Game</span>
+            </Link>
+          </div>
+        }
+      />
+    );
+  }
+
   if (compareNamukasa) {
     return (
       <HybridCharacterCompareView
@@ -815,6 +920,19 @@ export function CharacterStudioPage() {
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setLibraryView(true);
+              if (typeof window !== 'undefined') {
+                window.history.replaceState(null, '', `${window.location.pathname}?view=library`);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-emerald-400/45 bg-emerald-950/75 hover:bg-emerald-900/75 text-xs font-bold text-emerald-100 transition-colors whitespace-nowrap shadow-lg cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+            <span>SONKO Library</span>
+          </button>
           <button
             type="button"
             onClick={() => setCompareNamukasa(true)}

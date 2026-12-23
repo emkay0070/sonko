@@ -1,0 +1,577 @@
+{
+  "schemaVersion": "1.0.0",
+  "milestone": "WEF-02",
+  "packageId": "kampala_compound",
+  "version": "1.0.0",
+  "storageTier": "bundled_offline",
+  "assetPipeline": "blender_wef",
+  "estimatedDownloadMb": 0,
+  "generatedAt": "2026-12-23T20:46:57.515Z",
+  "polygonBudgets": {
+    "lod0MaxTris": 16000,
+    "lod1MaxTris": 6500,
+    "lod2MaxTris": 2400
+  },
+  "assets": [
+    {
+      "assetId": "broadleaf-canopy-b",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/broadleaf-canopy-b_lod0.glb",
+      "bytes": 74420,
+      "sha256": "41d1a450fbe52fa35908c17dc56660e6a91edbd7b32760d28d37534d4a3f2a62",
+      "triangles": 1139,
+      "boundsMinY": 0,
+      "boundsHeight": 7.147
+    },
+    {
+      "assetId": "broadleaf-canopy-b",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/broadleaf-canopy-b_lod1.glb",
+      "bytes": 39868,
+      "sha256": "434e44968e540cd8ca0fc9b03402adec9966d6abba6c3bbdd96c80deffcef0f7",
+      "triangles": 569,
+      "boundsMinY": 0.009,
+      "boundsHeight": 7.137
+    },
+    {
+      "assetId": "broadleaf-canopy-b",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/broadleaf-canopy-b_lod2.glb",
+      "bytes": 26576,
+      "sha256": "4299209bc82dd5f5c43e1d7ddff1b614f85687efe3739287e55f053b909047b6",
+      "triangles": 273,
+      "boundsMinY": 0.016,
+      "boundsHeight": 7.13
+    },
+    {
+      "assetId": "broadleaf-shade-a",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/broadleaf-shade-a_lod0.glb",
+      "bytes": 88724,
+      "sha256": "2305a467d027574c0b98d570d7abd57a96079f09b695c7ebfd65938881e314a0",
+      "triangles": 2173,
+      "boundsMinY": -0.051,
+      "boundsHeight": 7.349
+    },
+    {
+      "assetId": "broadleaf-shade-a",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/broadleaf-shade-a_lod1.glb",
+      "bytes": 38316,
+      "sha256": "2c725d07a45e93427ff877d600eea495a769dd81f881429c74f7f37b5ff2d87d",
+      "triangles": 977,
+      "boundsMinY": -0.049,
+      "boundsHeight": 6.975
+    },
+    {
+      "assetId": "cassava-shamba-patch",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/cassava-shamba-patch_lod0.glb",
+      "bytes": 51468,
+      "sha256": "ca5df7d6f7d11b1dc8408c22bc2a19cd1246af9846f489fe9ccf05c0ae54a656",
+      "triangles": 651,
+      "boundsMinY": 0,
+      "boundsHeight": 1.756
+    },
+    {
+      "assetId": "cassava-shamba-patch",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/cassava-shamba-patch_lod1.glb",
+      "bytes": 20096,
+      "sha256": "5ee14db99567d59fdfbfb206ed35ba30507d82fc6388735a93ea192648cc0cde",
+      "triangles": 337,
+      "boundsMinY": 0.058,
+      "boundsHeight": 1.695
+    },
+    {
+      "assetId": "cassava-shamba-patch",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/cassava-shamba-patch_lod2.glb",
+      "bytes": 18088,
+      "sha256": "a9c373af7ddf4e37dfbab7a058f55cec830455d72367a821052946f8ac47c56d",
+      "triangles": 166,
+      "boundsMinY": 0.057,
+      "boundsHeight": 1.696
+    },
+    {
+      "assetId": "chicken-coop-shed",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/chicken-coop-shed_lod0.glb",
+      "bytes": 86140,
+      "sha256": "362be580a14e6bc7907410f06d3fa9599b35b58724ca7e0a98b2c040272aaefe",
+      "triangles": 444,
+      "boundsMinY": 0,
+      "boundsHeight": 1.734
+    },
+    {
+      "assetId": "chicken-coop-shed",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/chicken-coop-shed_lod1.glb",
+      "bytes": 57152,
+      "sha256": "49fa368c4b9e0ad30fdc5c1ad689694006b3d6d89201c55dfe5d6e94272a4f38",
+      "triangles": 286,
+      "boundsMinY": 0,
+      "boundsHeight": 1.734
+    },
+    {
+      "assetId": "chicken-coop-shed",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/chicken-coop-shed_lod2.glb",
+      "bytes": 32684,
+      "sha256": "2cea2da8d884fef002d97e7ea144d37271d1eaf092de0361243d484a82c0a5d3",
+      "triangles": 190,
+      "boundsMinY": 0,
+      "boundsHeight": 1.734
+    },
+    {
+      "assetId": "clay-water-pot",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/clay-water-pot_lod0.glb",
+      "bytes": 16548,
+      "sha256": "ab02d5c8415656074888be34f8f2c69be482be4d219a99818aabcaa6f0556c98",
+      "triangles": 1072,
+      "boundsMinY": 0,
+      "boundsHeight": 0.665
+    },
+    {
+      "assetId": "clay-water-pot",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/clay-water-pot_lod1.glb",
+      "bytes": 12184,
+      "sha256": "efaf5e273c18672d67f70a3bc7c08c67c8d294e5d927198870c8b98a45ec0e9a",
+      "triangles": 692,
+      "boundsMinY": 0,
+      "boundsHeight": 0.665
+    },
+    {
+      "assetId": "community-borehole",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/community-borehole_lod0.glb",
+      "bytes": 49192,
+      "sha256": "c36ac151e616f9a3791209f4d1179152507b4ea4e744c5bf522a8dc06732708c",
+      "triangles": 432,
+      "boundsMinY": 0,
+      "boundsHeight": 1.705
+    },
+    {
+      "assetId": "community-borehole",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/community-borehole_lod1.glb",
+      "bytes": 27100,
+      "sha256": "9b7ee58fa55798558be2e82fd0430c44aeb69bd28d22f4c9c486cc615f0996ab",
+      "triangles": 286,
+      "boundsMinY": 0,
+      "boundsHeight": 1.705
+    },
+    {
+      "assetId": "community-borehole",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/community-borehole_lod2.glb",
+      "bytes": 21360,
+      "sha256": "62a22d4af46c3065e249eb10de7ce8aadc2d795daf32a6c2fd7163ae455c44cb",
+      "triangles": 208,
+      "boundsMinY": 0,
+      "boundsHeight": 1.708
+    },
+    {
+      "assetId": "granary-crib",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/granary-crib_lod0.glb",
+      "bytes": 59404,
+      "sha256": "436c2c3a7efd9cbe66a06ddb94d31eed1386a371a176a2fb6052d8f3da8d0b48",
+      "triangles": 412,
+      "boundsMinY": 0,
+      "boundsHeight": 3.435
+    },
+    {
+      "assetId": "granary-crib",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/granary-crib_lod1.glb",
+      "bytes": 21976,
+      "sha256": "c05fab47e65c4ee7b39190084ee0997524d3d8c6112431b1685a764deda26105",
+      "triangles": 248,
+      "boundsMinY": 0,
+      "boundsHeight": 3.44
+    },
+    {
+      "assetId": "granary-crib",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/granary-crib_lod2.glb",
+      "bytes": 15168,
+      "sha256": "a760a7eafaa8b7f0dcc6c6c51f1cbc9e560cf11fc3b020a6ecf0fc0f3fbb12a8",
+      "triangles": 158,
+      "boundsMinY": 0,
+      "boundsHeight": 3.448
+    },
+    {
+      "assetId": "homestead-house",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/homestead-house_lod0.glb",
+      "bytes": 143060,
+      "sha256": "bff45e2cecab19163d18e3549d4881d465a3daebda9894fdebc3a86570a7c101",
+      "triangles": 744,
+      "boundsMinY": 0,
+      "boundsHeight": 4.56
+    },
+    {
+      "assetId": "homestead-house",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/homestead-house_lod1.glb",
+      "bytes": 67400,
+      "sha256": "eab714ec70e7bd91c432f2630159dc2cee44532986a132a114fe872cbf50ce30",
+      "triangles": 636,
+      "boundsMinY": 0,
+      "boundsHeight": 4.56
+    },
+    {
+      "assetId": "jerrycan-pair",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/jerrycan-pair_lod0.glb",
+      "bytes": 15380,
+      "sha256": "500583a2ef0a58242e262a8e7869d4b745024812ca42fb04f9e7efe134458885",
+      "triangles": 552,
+      "boundsMinY": 0,
+      "boundsHeight": 0.444
+    },
+    {
+      "assetId": "jerrycan-pair",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/jerrycan-pair_lod1.glb",
+      "bytes": 8104,
+      "sha256": "b50066232658c88c47e326c9964cb9e6ebe96ac78c5f4413803f4156fede078f",
+      "triangles": 168,
+      "boundsMinY": 0,
+      "boundsHeight": 0.444
+    },
+    {
+      "assetId": "lusuku-grove-patch",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/lusuku-grove-patch_lod0.glb",
+      "bytes": 121932,
+      "sha256": "c26b53d57966d836b5b800daf67c46eeddf15b3ce0f049761876f6c5c6c79fab",
+      "triangles": 4156,
+      "boundsMinY": 0,
+      "boundsHeight": 4.576
+    },
+    {
+      "assetId": "lusuku-grove-patch",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/lusuku-grove-patch_lod1.glb",
+      "bytes": 67524,
+      "sha256": "314a2a55139b0f36cda7574efcbf31ccb8d8f977f349e062a76720c37ae5a3a2",
+      "triangles": 2076,
+      "boundsMinY": 0,
+      "boundsHeight": 4.573
+    },
+    {
+      "assetId": "lusuku-grove-patch",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/lusuku-grove-patch_lod2.glb",
+      "bytes": 45780,
+      "sha256": "31283db1c073fb48ce14f454851ef4a830273a3b949ac6bd1bb3f4f432869c80",
+      "triangles": 994,
+      "boundsMinY": 0,
+      "boundsHeight": 4.555
+    },
+    {
+      "assetId": "matooke-clump-a",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/matooke-clump-a_lod0.glb",
+      "bytes": 131476,
+      "sha256": "1c62699ee0aed515f6ad53f847c38c634a14a77888b35648464e1b33b5a33409",
+      "triangles": 4995,
+      "boundsMinY": -0.007,
+      "boundsHeight": 5.099
+    },
+    {
+      "assetId": "matooke-clump-a",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/matooke-clump-a_lod1.glb",
+      "bytes": 50936,
+      "sha256": "c9b3cdb04e8500f0692f349101c1d3cde574e62e303016e53a1a0cbd4602ab56",
+      "triangles": 1607,
+      "boundsMinY": -0.008,
+      "boundsHeight": 4.894
+    },
+    {
+      "assetId": "matooke-clump-b",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/matooke-clump-b_lod0.glb",
+      "bytes": 112828,
+      "sha256": "292594ef7c91a98e134d6065848c20edbb3b308f4e54350d34f5b9c73972a038",
+      "triangles": 3211,
+      "boundsMinY": -0.009,
+      "boundsHeight": 4.219
+    },
+    {
+      "assetId": "matooke-clump-b",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/matooke-clump-b_lod1.glb",
+      "bytes": 47948,
+      "sha256": "6846b27c235970c32072e9a8bc5cd1a54c7ca4e8f3a8ad49def6204d6176c57d",
+      "triangles": 1338,
+      "boundsMinY": -0.012,
+      "boundsHeight": 4.252
+    },
+    {
+      "assetId": "papaya-pawpaw-tree",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/papaya-pawpaw-tree_lod0.glb",
+      "bytes": 35848,
+      "sha256": "10c85f3ea6218721f47d2971a06d751b7c156410af635b97674df6e35f211ed2",
+      "triangles": 1061,
+      "boundsMinY": 0,
+      "boundsHeight": 4.094
+    },
+    {
+      "assetId": "papaya-pawpaw-tree",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/papaya-pawpaw-tree_lod1.glb",
+      "bytes": 25868,
+      "sha256": "6a7decc732caca7399fb7df9a0a5e8f3abad6159874fb71b185deebc3e6cb39e",
+      "triangles": 688,
+      "boundsMinY": 0,
+      "boundsHeight": 4.004
+    },
+    {
+      "assetId": "papaya-pawpaw-tree",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/papaya-pawpaw-tree_lod2.glb",
+      "bytes": 24116,
+      "sha256": "53074d6397466cc9d82ae3917591e5353b35a99a3172599400facb99295d6244",
+      "triangles": 521,
+      "boundsMinY": 0,
+      "boundsHeight": 4.004
+    },
+    {
+      "assetId": "timber-fence-module",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/timber-fence-module_lod0.glb",
+      "bytes": 62308,
+      "sha256": "86b9fbfe2e83ec1801469318a7b966f582428f1ae0ee042ba51ca883afa317be",
+      "triangles": 312,
+      "boundsMinY": 0,
+      "boundsHeight": 1.48
+    },
+    {
+      "assetId": "timber-fence-module",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/timber-fence-module_lod1.glb",
+      "bytes": 28200,
+      "sha256": "87a9a1596b2101f73e709b7d5984a4192b5c1e0e295e0539a28884fd10eca576",
+      "triangles": 216,
+      "boundsMinY": 0,
+      "boundsHeight": 1.48
+    },
+    {
+      "assetId": "tropical-grass-cluster",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/tropical-grass-cluster_lod0.glb",
+      "bytes": 19656,
+      "sha256": "de53ec4459d242911428a55d406c5331c39348f35ef540c34a6569dbb74c4c18",
+      "triangles": 742,
+      "boundsMinY": -0.005,
+      "boundsHeight": 0.534
+    },
+    {
+      "assetId": "tropical-grass-cluster",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/tropical-grass-cluster_lod1.glb",
+      "bytes": 6908,
+      "sha256": "7da6b45f438cefd062555e9610e9441aef97384ada34319aef9f60c8fbb7a6ff",
+      "triangles": 175,
+      "boundsMinY": 0,
+      "boundsHeight": 0.529
+    },
+    {
+      "assetId": "village-boundary-hedge",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-boundary-hedge_lod0.glb",
+      "bytes": 60220,
+      "sha256": "a8cdee0ccdc73efb45f081ef9dc93095b49b2e7a68b0f2d078aa1ece4d022d48",
+      "triangles": 166,
+      "boundsMinY": 0,
+      "boundsHeight": 1.841
+    },
+    {
+      "assetId": "village-boundary-hedge",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-boundary-hedge_lod1.glb",
+      "bytes": 26172,
+      "sha256": "45b6a209daf04d6e5ba13f3090eea29983ffcc1aebbb97ac3cc6ec3036162965",
+      "triangles": 90,
+      "boundsMinY": 0,
+      "boundsHeight": 1.841
+    },
+    {
+      "assetId": "village-boundary-hedge",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-boundary-hedge_lod2.glb",
+      "bytes": 23832,
+      "sha256": "3cedb1d1f60b2db9e0862a681b8a94b0e1bd862a3133014c4615e99ac12fa273",
+      "triangles": 44,
+      "boundsMinY": 0.044,
+      "boundsHeight": 1.775
+    },
+    {
+      "assetId": "village-hen",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-hen_lod0.glb",
+      "bytes": 21092,
+      "sha256": "adedc593ea7dbaa7a02ea3825c854d1a37a1b55b9be1a6269a5bc99083478608",
+      "triangles": 1266,
+      "boundsMinY": 0,
+      "boundsHeight": 0.425
+    },
+    {
+      "assetId": "village-hen",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-hen_lod1.glb",
+      "bytes": 16484,
+      "sha256": "a847f093a383a5ac00a1f5230e121f66b479142ed988cc6745fdf078b31a7562",
+      "triangles": 694,
+      "boundsMinY": 0,
+      "boundsHeight": 0.425
+    },
+    {
+      "assetId": "village-hen",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-hen_lod2.glb",
+      "bytes": 13404,
+      "sha256": "0576ba772a2c4e6754387790f6dc68ce657e57778af7b1c3389782a8af215004",
+      "triangles": 402,
+      "boundsMinY": 0,
+      "boundsHeight": 0.425
+    },
+    {
+      "assetId": "village-homestead-b",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-homestead-b_lod0.glb",
+      "bytes": 145740,
+      "sha256": "be4016b4fdecc48ba31986eed55d7e3d360050be839d7a3a0307a160d4fe6bed",
+      "triangles": 744,
+      "boundsMinY": 0,
+      "boundsHeight": 4.39
+    },
+    {
+      "assetId": "village-homestead-b",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-homestead-b_lod1.glb",
+      "bytes": 50680,
+      "sha256": "f8144608e584a5d38b01dee9c7d05308749dc57d656a34985a77210d02a2cbb8",
+      "triangles": 442,
+      "boundsMinY": 0,
+      "boundsHeight": 4.39
+    },
+    {
+      "assetId": "village-homestead-b",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-homestead-b_lod2.glb",
+      "bytes": 35540,
+      "sha256": "c602a907550dca5718e19e1b5a30f712868338bab317e7b50205a3e212421b1b",
+      "triangles": 268,
+      "boundsMinY": 0.027,
+      "boundsHeight": 4.337
+    },
+    {
+      "assetId": "village-homestead-c",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-homestead-c_lod0.glb",
+      "bytes": 114468,
+      "sha256": "b4438c705b9cfe79819315c2dc2a6b92459005f201a35ece9b419bf77e3fcb60",
+      "triangles": 624,
+      "boundsMinY": 0,
+      "boundsHeight": 4.43
+    },
+    {
+      "assetId": "village-homestead-c",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-homestead-c_lod1.glb",
+      "bytes": 46188,
+      "sha256": "67c218a0ab970f2bac1164654967538373c47972193adc259b6459abb41bff4e",
+      "triangles": 394,
+      "boundsMinY": 0,
+      "boundsHeight": 4.43
+    },
+    {
+      "assetId": "village-homestead-c",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-homestead-c_lod2.glb",
+      "bytes": 34804,
+      "sha256": "9188b45243fbd208b850f4e56044315e81316090501ff6d84675c55c74c72f2c",
+      "triangles": 262,
+      "boundsMinY": 0,
+      "boundsHeight": 4.406
+    },
+    {
+      "assetId": "village-trading-kiosk",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-trading-kiosk_lod0.glb",
+      "bytes": 138836,
+      "sha256": "30a15403e2dff1630bf87cb63b1485cf0264945d281f5d3e77ae0d8183897d95",
+      "triangles": 470,
+      "boundsMinY": 0,
+      "boundsHeight": 3.163
+    },
+    {
+      "assetId": "village-trading-kiosk",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-trading-kiosk_lod1.glb",
+      "bytes": 53300,
+      "sha256": "8e42864702481cd5edd29b57a15c42edd9b66afe3b3fe8a14108a7898f68bf9c",
+      "triangles": 342,
+      "boundsMinY": 0,
+      "boundsHeight": 3.163
+    },
+    {
+      "assetId": "village-trading-kiosk",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/kampala_compound/village-trading-kiosk_lod2.glb",
+      "bytes": 38588,
+      "sha256": "6b32e1c112b2bfbba0df1bb1522e644ddda269f2dd614636462c19bde43d89d2",
+      "triangles": 264,
+      "boundsMinY": 0,
+      "boundsHeight": 3.163
+    },
+    {
+      "assetId": "water-tank-polytank",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/water-tank-polytank_lod0.glb",
+      "bytes": 50860,
+      "sha256": "137f3ef9eb5191a51bfb71e779900ddffd15eb6ce30c99734e3e996ef964742e",
+      "triangles": 816,
+      "boundsMinY": 0,
+      "boundsHeight": 1.82
+    },
+    {
+      "assetId": "water-tank-polytank",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/water-tank-polytank_lod1.glb",
+      "bytes": 25488,
+      "sha256": "59d9c3cfeeb91700c4e37bfb99e2f1ef67c197655da82ab1531d7cb428b6cb7f",
+      "triangles": 556,
+      "boundsMinY": 0,
+      "boundsHeight": 1.82
+    },
+    {
+      "assetId": "wooden-bench",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/kampala_compound/wooden-bench_lod0.glb",
+      "bytes": 27028,
+      "sha256": "2f9ba090ba61f05ebbc62959ca641886dad3d904310a5d775f7d49d9c1f18289",
+      "triangles": 440,
+      "boundsMinY": -0.001,
+      "boundsHeight": 0.462
+    },
+    {
+      "assetId": "wooden-bench",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/kampala_compound/wooden-bench_lod1.glb",
+      "bytes": 9996,
+      "sha256": "20b2371443f1317d14cae3c9b29d2208c74dcae7a6ca9bce86635fafcbdb0f08",
+      "triangles": 120,
+      "boundsMinY": -0.002,
+      "boundsHeight": 0.463
+    }
+  ]
+}

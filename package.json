@@ -15,7 +15,8 @@
     "test:ready": "tsx tests/traditionalReadyGameplay.test.ts",
     "test:match": "tsx tests/traditionalMatchLifecycle.test.ts",
     "test:experience": "tsx tests/traditionalExperiencePhase09F.test.ts",
-    "test:digital": "tsx tests/digitalGameplay.test.ts"
+    "test:digital": "tsx tests/digitalGameplay.test.ts",
+    "test:wef": "tsx tests/wefFoundation.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

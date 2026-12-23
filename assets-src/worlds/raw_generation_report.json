@@ -1,0 +1,529 @@
+[
+  {
+    "assetId": "village-homestead-b",
+    "tiers": {
+      "lod0": {
+        "rawFile": "village-homestead-b_lod0_raw.glb",
+        "rawBytes": 251444,
+        "triangles": 216,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "village-homestead-b_lod1_raw.glb",
+        "rawBytes": 249624,
+        "triangles": 180,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "village-homestead-b_lod2_raw.glb",
+        "rawBytes": 248028,
+        "triangles": 160,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 3.6448,
+      "width": 5.5348,
+      "depth": 6.95,
+      "height": 3.6448
+    }
+  },
+  {
+    "assetId": "village-homestead-c",
+    "tiers": {
+      "lod0": {
+        "rawFile": "village-homestead-c_lod0_raw.glb",
+        "rawBytes": 260436,
+        "triangles": 240,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "village-homestead-c_lod1_raw.glb",
+        "rawBytes": 258616,
+        "triangles": 204,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "village-homestead-c_lod2_raw.glb",
+        "rawBytes": 257024,
+        "triangles": 184,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 3.6448,
+      "width": 6.1736,
+      "depth": 8.3,
+      "height": 3.6448
+    }
+  },
+  {
+    "assetId": "village-trading-kiosk",
+    "tiers": {
+      "lod0": {
+        "rawFile": "village-trading-kiosk_lod0_raw.glb",
+        "rawBytes": 122104,
+        "triangles": 168,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "village-trading-kiosk_lod1_raw.glb",
+        "rawBytes": 119512,
+        "triangles": 120,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "village-trading-kiosk_lod2_raw.glb",
+        "rawBytes": 117624,
+        "triangles": 94,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 2.652,
+      "width": 3.04,
+      "depth": 3.35,
+      "height": 2.652
+    }
+  },
+  {
+    "assetId": "community-borehole",
+    "tiers": {
+      "lod0": {
+        "rawFile": "community-borehole_lod0_raw.glb",
+        "rawBytes": 20200,
+        "triangles": 264,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "community-borehole_lod1_raw.glb",
+        "rawBytes": 19484,
+        "triangles": 204,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "community-borehole_lod2_raw.glb",
+        "rawBytes": 15824,
+        "triangles": 168,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 1.48,
+      "width": 3.256,
+      "depth": 2.5,
+      "height": 1.48
+    }
+  },
+  {
+    "assetId": "lusuku-grove-patch",
+    "tiers": {
+      "lod0": {
+        "rawFile": "lusuku-grove-patch_lod0_raw.glb",
+        "rawBytes": 45124,
+        "triangles": 312,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "lusuku-grove-patch_lod1_raw.glb",
+        "rawBytes": 40992,
+        "triangles": 183,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "lusuku-grove-patch_lod2_raw.glb",
+        "rawBytes": 33540,
+        "triangles": 110,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 3.9825,
+      "width": 5.6088,
+      "depth": 5.1514,
+      "height": 3.9825
+    }
+  },
+  {
+    "assetId": "cassava-shamba-patch",
+    "tiers": {
+      "lod0": {
+        "rawFile": "cassava-shamba-patch_lod0_raw.glb",
+        "rawBytes": 23752,
+        "triangles": 200,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "cassava-shamba-patch_lod1_raw.glb",
+        "rawBytes": 22032,
+        "triangles": 138,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "cassava-shamba-patch_lod2_raw.glb",
+        "rawBytes": 18352,
+        "triangles": 102,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 1.6198,
+      "width": 2.8196,
+      "depth": 3.3751,
+      "height": 1.6198
+    }
+  },
+  {
+    "assetId": "papaya-pawpaw-tree",
+    "tiers": {
+      "lod0": {
+        "rawFile": "papaya-pawpaw-tree_lod0_raw.glb",
+        "rawBytes": 19644,
+        "triangles": 146,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "papaya-pawpaw-tree_lod1_raw.glb",
+        "rawBytes": 18588,
+        "triangles": 98,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "papaya-pawpaw-tree_lod2_raw.glb",
+        "rawBytes": 15724,
+        "triangles": 70,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 3.92,
+      "width": 2.3752,
+      "depth": 2.4119,
+      "height": 3.92
+    }
+  },
+  {
+    "assetId": "broadleaf-canopy-b",
+    "tiers": {
+      "lod0": {
+        "rawFile": "broadleaf-canopy-b_lod0_raw.glb",
+        "rawBytes": 18664,
+        "triangles": 140,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "broadleaf-canopy-b_lod1_raw.glb",
+        "rawBytes": 15204,
+        "triangles": 71,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "broadleaf-canopy-b_lod2_raw.glb",
+        "rawBytes": 12236,
+        "triangles": 33,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 6.5507,
+      "width": 7.1893,
+      "depth": 7.9532,
+      "height": 6.5507
+    }
+  },
+  {
+    "assetId": "chicken-coop-shed",
+    "tiers": {
+      "lod0": {
+        "rawFile": "chicken-coop-shed_lod0_raw.glb",
+        "rawBytes": 110644,
+        "triangles": 168,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "chicken-coop-shed_lod1_raw.glb",
+        "rawBytes": 106652,
+        "triangles": 90,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "chicken-coop-shed_lod2_raw.glb",
+        "rawBytes": 103308,
+        "triangles": 48,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "kampala_compound",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 1.4169,
+      "width": 1.84,
+      "depth": 1.7513,
+      "height": 1.4169
+    }
+  },
+  {
+    "assetId": "school-bell-stand",
+    "tiers": {
+      "lod0": {
+        "rawFile": "school-bell-stand_lod0_raw.glb",
+        "rawBytes": 10904,
+        "triangles": 124,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "school-bell-stand_lod1_raw.glb",
+        "rawBytes": 9544,
+        "triangles": 90,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "school-bell-stand_lod2_raw.glb",
+        "rawBytes": 8280,
+        "triangles": 72,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "primary_schoolyard",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 2.44,
+      "width": 1.15,
+      "depth": 0.38,
+      "height": 2.44
+    }
+  },
+  {
+    "assetId": "school-veranda-bench",
+    "tiers": {
+      "lod0": {
+        "rawFile": "school-veranda-bench_lod0_raw.glb",
+        "rawBytes": 40752,
+        "triangles": 96,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "school-veranda-bench_lod1_raw.glb",
+        "rawBytes": 39188,
+        "triangles": 60,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "school-veranda-bench_lod2_raw.glb",
+        "rawBytes": 37336,
+        "triangles": 40,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "primary_schoolyard",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 0.89,
+      "width": 1.85,
+      "depth": 0.435,
+      "height": 0.89
+    }
+  },
+  {
+    "assetId": "lakeside-fishing-canoe",
+    "tiers": {
+      "lod0": {
+        "rawFile": "lakeside-fishing-canoe_lod0_raw.glb",
+        "rawBytes": 45072,
+        "triangles": 144,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "lakeside-fishing-canoe_lod1_raw.glb",
+        "rawBytes": 42492,
+        "triangles": 78,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "lakeside-fishing-canoe_lod2_raw.glb",
+        "rawBytes": 39000,
+        "triangles": 42,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "entebbe_lakeside",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 0.6599,
+      "width": 4.5173,
+      "depth": 1.1576,
+      "height": 0.6599
+    }
+  },
+  {
+    "assetId": "papyrus-reed-clump",
+    "tiers": {
+      "lod0": {
+        "rawFile": "papyrus-reed-clump_lod0_raw.glb",
+        "rawBytes": 26068,
+        "triangles": 252,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "papyrus-reed-clump_lod1_raw.glb",
+        "rawBytes": 23116,
+        "triangles": 144,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "papyrus-reed-clump_lod2_raw.glb",
+        "rawBytes": 16580,
+        "triangles": 80,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "entebbe_lakeside",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 2.2644,
+      "width": 1.3117,
+      "depth": 1.2994,
+      "height": 2.2644
+    }
+  },
+  {
+    "assetId": "market-awning-stall",
+    "tiers": {
+      "lod0": {
+        "rawFile": "market-awning-stall_lod0_raw.glb",
+        "rawBytes": 106292,
+        "triangles": 180,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "market-awning-stall_lod1_raw.glb",
+        "rawBytes": 104324,
+        "triangles": 98,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "market-awning-stall_lod2_raw.glb",
+        "rawBytes": 99544,
+        "triangles": 50,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "trading_centre",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 2.4062,
+      "width": 2.75,
+      "depth": 1.7307,
+      "height": 2.4062
+    }
+  },
+  {
+    "assetId": "boda-shade-shelter",
+    "tiers": {
+      "lod0": {
+        "rawFile": "boda-shade-shelter_lod0_raw.glb",
+        "rawBytes": 116852,
+        "triangles": 84,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "boda-shade-shelter_lod1_raw.glb",
+        "rawBytes": 115580,
+        "triangles": 54,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "boda-shade-shelter_lod2_raw.glb",
+        "rawBytes": 114068,
+        "triangles": 38,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "trading_centre",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 2.4517,
+      "width": 3.45,
+      "depth": 2.2364,
+      "height": 2.4517
+    }
+  },
+  {
+    "assetId": "ndere-thatch-rondavel",
+    "tiers": {
+      "lod0": {
+        "rawFile": "ndere-thatch-rondavel_lod0_raw.glb",
+        "rawBytes": 225324,
+        "triangles": 340,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "ndere-thatch-rondavel_lod1_raw.glb",
+        "rawBytes": 222676,
+        "triangles": 240,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "ndere-thatch-rondavel_lod2_raw.glb",
+        "rawBytes": 218232,
+        "triangles": 180,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "ndere_festival",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 5.075,
+      "width": 5.84,
+      "depth": 5.84,
+      "height": 5.075
+    }
+  },
+  {
+    "assetId": "ngoma-drum-set",
+    "tiers": {
+      "lod0": {
+        "rawFile": "ngoma-drum-set_lod0_raw.glb",
+        "rawBytes": 162312,
+        "triangles": 540,
+        "decimateRatio": 1.0
+      },
+      "lod1": {
+        "rawFile": "ngoma-drum-set_lod1_raw.glb",
+        "rawBytes": 156216,
+        "triangles": 308,
+        "decimateRatio": 0.52
+      },
+      "lod2": {
+        "rawFile": "ngoma-drum-set_lod2_raw.glb",
+        "rawBytes": 143916,
+        "triangles": 170,
+        "decimateRatio": 0.24
+      }
+    },
+    "placeId": "ndere_festival",
+    "bounds": {
+      "minZ": 0.0,
+      "maxZ": 0.885,
+      "width": 2.36,
+      "depth": 2.36,
+      "height": 0.885
+    }
+  }
+]

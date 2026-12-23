@@ -1,0 +1,152 @@
+{
+  "milestone": "BAF-02",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T15:36:51.810Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 94088,
+      "rawKb": 91.9,
+      "optBytes": 20320,
+      "optKb": 19.8,
+      "compressionRatio": 0.216,
+      "optimizeMs": 22,
+      "parseMs": 2,
+      "texturesBefore": [
+        {
+          "name": "GrassBladeAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 40005
+        },
+        {
+          "name": "GrassBladeRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 14564
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "GrassBladeAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 886
+        },
+        {
+          "name": "GrassBladeRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 946
+        }
+      ],
+      "threeStats": {
+        "meshCount": 3,
+        "totalTris": 810,
+        "nanPositions": 0,
+        "cutoutMats": 2,
+        "doubleSidedMats": 3,
+        "doubleSidedNames": [
+          "UndergrowthGrassBlade",
+          "UndergrowthHerbLeaf",
+          "UndergrowthWildBloom"
+        ],
+        "singleSidedNames": [],
+        "materials": [
+          "UndergrowthGrassBlade",
+          "UndergrowthHerbLeaf",
+          "UndergrowthWildBloom"
+        ],
+        "yUpBounds": {
+          "minY": -0.005,
+          "maxY": 0.618,
+          "width": 1.92,
+          "height": 0.623,
+          "depth": 1.75
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 25564,
+      "rawKb": 25,
+      "optBytes": 6388,
+      "optKb": 6.2,
+      "compressionRatio": 0.25,
+      "optimizeMs": 11,
+      "parseMs": 2,
+      "texturesBefore": [
+        {
+          "name": "GrassBladeAlbedo",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 12326
+        },
+        {
+          "name": "GrassBladeRough",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 4564
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "GrassBladeAlbedo",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 400
+        },
+        {
+          "name": "GrassBladeRough",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 364
+        }
+      ],
+      "threeStats": {
+        "meshCount": 1,
+        "totalTris": 140,
+        "nanPositions": 0,
+        "cutoutMats": 1,
+        "doubleSidedMats": 1,
+        "doubleSidedNames": [
+          "UndergrowthGrassBlade"
+        ],
+        "singleSidedNames": [],
+        "materials": [
+          "UndergrowthGrassBlade"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 0.616,
+          "width": 2.033,
+          "height": 0.616,
+          "depth": 1.691
+        }
+      }
+    }
+  }
+}

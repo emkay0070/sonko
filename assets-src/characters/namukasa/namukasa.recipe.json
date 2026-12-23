@@ -14,7 +14,7 @@
     "caucasian": 0.02,
     "skin": "young_african_female",
     "skinTint": "#ffffff",
-    "eyes": "blackbrown",
+    "eyes": "darkbrown",
     "eyebrows": "eyebrow010",
     "eyelashes": "eyelashes01",
     "hair": "none",
@@ -29,18 +29,17 @@
     "teeth": "teeth_shape01",
     "tongue": true,
     "animations": false,
-    "top": "peplum_top",
-    "bottom": "pencil_skirt_midi",
+    "top": "school_shirt",
+    "bottom": "wrapper_knee",
     "garmentStyles": {
-      "peplum_top": {
-        "pattern": "ankara_floral",
-        "color": "#1756CC",
-        "color2": "#FACC15"
+      "school_shirt": {
+        "pattern": "solid",
+        "color": "#FAF3E8"
       },
-      "pencil_skirt_midi": {
-        "pattern": "ankara_floral",
+      "wrapper_knee": {
+        "pattern": "ankara",
         "color": "#1756CC",
-        "color2": "#FACC15"
+        "color2": "#F59E0B"
       }
     },
     "shoes": "sandals"

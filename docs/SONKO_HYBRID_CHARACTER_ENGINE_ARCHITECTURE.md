@@ -97,3 +97,24 @@ Before extending to `Ssemakula` (`279,224` legacy hair tris / `13.19 s`), `Kato`
 6. **Age & Proportion Calibration:**
    - `ara3d` enforces minimum `ageYears: 12`. Combined with `proportions: 0.42`, subtle muscle softening, and runtime scaling to `1.31 m` courtyard height while preserving Namukasa's approved anatomical identity.
 
+---
+
+## 7. SCE-02R Creative Corrections & Scalable Wardrobe Asset Strategy
+
+### 7.1 Focused Fixes Implemented (`SCE-02R`, Namukasa ONLY)
+- **Hair Fitting Root Cause & Fix (`src/scene3d/sonkoHairSystem.ts`):** Replaced the oversized miscentered ellipsoid (`center=(0,0.068,+0.016)`, `r=(0.081,0.086,0.095)`) and broken spherical `phi` cornrow parameterization (which wrapped braids across `+Z` face/eyes) with a measured `SKULL_PROFILE` derived directly from `namukasa_gameplay_src.glb` `Head`-local vertices (`LeftEye/RightEye=[±0.0239, 0.0361, +0.0592]`, hairline `y≈0.096`, crown `y≈0.131`). Hard clearance ensures **0 vertices** cross `z > 0.025 && y < 0.080` across all 4 hairstyles (`LOD0` and `LOD1`).
+- **Afro Puff & Surface Refinement:** Upgraded `afro_puffs` from smooth single spheres to multi-lobe organically displaced coil clusters with tapered root-stem transitions, coordinated fabric cuffs, parted textured crown ridges, higher matte roughness (`0.90–0.93`), and restrained `envMapIntensity` (`0.12–0.18`).
+- **Youthful Modern Kitenge Redesign:** Replaced bulky `peplum_top` + `pencil_skirt_midi` + long lace sleeves with `school_shirt` (crisp cream `#FAF3E8` short-sleeve collared top) + `wrapper_knee` (`ankara` bold cobalt `#1756CC` / gold `#F59E0B` geometric wrap skirt ending cleanly at the knee) + flat `sandals`. Reduced Outfit A `gameplay` triangles to **`16,113`** (`975 KB`).
+- **Eyes, Expression & Head Orientation:** Exported `eyes: 'darkbrown'` across all 6 GLBs, added subtle linear iris readability lift + crisp cornea catchlight (`roughness: 0.10`, `envMapIntensity: 0.95`), softened lash/brow alpha edges, nudged idle head pitch slightly upward for natural eye-line, and added optional subtle `restingSmile: 0.16` for Hybrid Namukasa only (preserving legacy procedural characters untouched).
+
+### 7.2 Scalable Wardrobe Asset Strategy *(Architecture Plan — No Packaging Refactor in SCE-02R)*
+Currently, each outfit variant (`modern_kitenge`, `contemporary_casual`, `courtyard_active`) ships as a self-contained GLB (`~0.98–1.57 MB`). That is ideal for **1 reference character × 3 outfits**, keeping loading single-request and deterministic. However, multiplying full body meshes + 34 morphs + 1024px skin maps across `4+` characters × `6+` outfits would scale disk/VRAM linearly as `O(N_chars × N_outfits)`.
+
+**Target Future Architecture (for SCE-03+ when migrating additional cast/wardrobe):**
+1. **Shared Anatomical Base Body GLB (`characters/<id>/base_{gameplay,studio}.glb`):** Stores skeleton (`game_lite`, 29 bones), base body skin mesh, eyes/brows/lashes/simplified teeth/tongue, all 34 facial morph targets, and skin/facial WebP textures **once per character**.
+2. **Modular Skin-Bound Garment GLBs (`wardrobe/<slot>/<garment_id>.glb`):** Separate lightweight Meshopt GLBs bound to the identical Mixamo `game_lite` joint names/bind matrices, containing *only* the garment mesh + WebP pattern/normal maps (`~80–250 KB` per garment). Runtime rebinds garment `SkinnedMesh` instances directly onto the base body's `Skeleton` object (zero duplicate bone updates!).
+3. **Runtime Hair & Footwear Sub-Assets:** Continue using `sonkoHairSystem.ts` attached to `Head` and lightweight shoe sub-meshes bound to foot/toe bones.
+4. **Material-Slot / Region Masking:** Base body exports vertex-group or region mask metadata (`torso_covered`, `thighs_covered`) so occluded skin triangles can be culled or hidden under opaque outfits, preventing poke-through and saving fragment shading on mobile.
+5. **Caching Benefit:** Swapping shirts, skirts, shoes, or hairstyles loads only the small delta asset, keeping memory bounded inside the existing LRU cache while enabling true mix-and-match Courtyard Stall customization across all playable characters.
+
+

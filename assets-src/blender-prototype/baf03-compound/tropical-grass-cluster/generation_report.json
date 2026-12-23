@@ -1,0 +1,100 @@
+{
+  "milestone": "BAF-03",
+  "method": "Method B \u2014 bpy 4.2.23 LTS + Geometry Nodes + Procedural PBR (BAF-03 Refined)",
+  "asset": "baf03_tropical_grass_cluster",
+  "displayName": "Compound Grass & Weed Cluster (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 2240.1,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/tropical-grass-cluster/tropical-grass-cluster_lod0_raw.glb",
+      "bytes": 88612,
+      "kb": 86.5,
+      "generationMs": 210.9,
+      "textureSize": 256,
+      "totalTriangles": 742,
+      "totalVertices": 1104,
+      "meshCount": 3,
+      "meshes": [
+        {
+          "name": "GrassCluster",
+          "triangles": 560,
+          "vertices": 880
+        },
+        {
+          "name": "GrassWeedStems",
+          "triangles": 112,
+          "vertices": 84
+        },
+        {
+          "name": "GrassWildFlowers",
+          "triangles": 70,
+          "vertices": 140
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "CompoundGrassBlade",
+        "CompoundWeedStem",
+        "CompoundWildFlower"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.729,
+          -0.976,
+          -0.005
+        ],
+        "max": [
+          0.944,
+          0.852,
+          0.529
+        ],
+        "height": 0.534,
+        "width": 1.673,
+        "depth": 1.827
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/tropical-grass-cluster/tropical-grass-cluster_lod1_raw.glb",
+      "bytes": 27024,
+      "kb": 26.4,
+      "generationMs": 76.3,
+      "textureSize": 128,
+      "totalTriangles": 175,
+      "totalVertices": 315,
+      "meshCount": 1,
+      "meshes": [
+        {
+          "name": "GrassCluster",
+          "triangles": 175,
+          "vertices": 315
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "CompoundGrassBlade",
+        "CompoundWeedStem",
+        "CompoundWildFlower"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.808,
+          -0.801,
+          0.0
+        ],
+        "max": [
+          0.806,
+          0.679,
+          0.529
+        ],
+        "height": 0.529,
+        "width": 1.614,
+        "depth": 1.479
+      }
+    }
+  }
+}

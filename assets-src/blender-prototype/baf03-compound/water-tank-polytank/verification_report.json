@@ -1,0 +1,202 @@
+{
+  "milestone": "BAF-03",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T16:04:26.396Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 354572,
+      "rawKb": 346.3,
+      "optBytes": 50860,
+      "optKb": 49.7,
+      "compressionRatio": 0.143,
+      "optimizeMs": 55,
+      "parseMs": 3,
+      "texturesBefore": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 188322
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 89358
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 48710
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 27654
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 5632
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 4276
+        }
+      ],
+      "threeStats": {
+        "meshCount": 6,
+        "totalTris": 816,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "TankBrickStand",
+          "TankConcreteCap",
+          "PolytankGreen",
+          "PolytankLidDark",
+          "TankBrassTap",
+          "TankBrassTap"
+        ],
+        "materials": [
+          "TankBrickStand",
+          "TankConcreteCap",
+          "PolytankGreen",
+          "PolytankLidDark",
+          "TankBrassTap"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 1.82,
+          "width": 1.3,
+          "height": 1.82,
+          "depth": 1.28
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 104756,
+      "rawKb": 102.3,
+      "optBytes": 25488,
+      "optKb": 24.9,
+      "compressionRatio": 0.243,
+      "optimizeMs": 23,
+      "parseMs": 2,
+      "texturesBefore": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 45802
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 23571
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 13263
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 8446
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 3156
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 2008
+        }
+      ],
+      "threeStats": {
+        "meshCount": 6,
+        "totalTris": 556,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "TankBrickStand",
+          "TankConcreteCap",
+          "PolytankGreen",
+          "PolytankLidDark",
+          "TankBrassTap",
+          "TankBrassTap"
+        ],
+        "materials": [
+          "TankBrickStand",
+          "TankConcreteCap",
+          "PolytankGreen",
+          "PolytankLidDark",
+          "TankBrassTap"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 1.82,
+          "width": 1.3,
+          "height": 1.82,
+          "depth": 1.28
+        }
+      }
+    }
+  }
+}

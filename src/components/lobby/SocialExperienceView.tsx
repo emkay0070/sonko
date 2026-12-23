@@ -329,7 +329,7 @@ export function SocialExperienceView({
                   <span aria-hidden="true" className="mx-1.5 text-[#F5ECDD]/35">
                     ·
                   </span>
-                  <span>{venuesConquered}/4 Tour Stamps</span>
+                  <span>{venuesConquered}/{COURT_VENUES.length} Tour Stamps</span>
                 </p>
               </div>
 

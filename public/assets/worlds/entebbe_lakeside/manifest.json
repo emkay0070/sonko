@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0.0",
+  "milestone": "WEF-02",
+  "packageId": "entebbe_lakeside",
+  "version": "1.0.0",
+  "storageTier": "on_demand_cached",
+  "assetPipeline": "blender_wef",
+  "estimatedDownloadMb": 0.05,
+  "generatedAt": "2026-12-23T20:46:57.529Z",
+  "polygonBudgets": {
+    "lod0MaxTris": 16000,
+    "lod1MaxTris": 6500,
+    "lod2MaxTris": 2400
+  },
+  "assets": [
+    {
+      "assetId": "lakeside-fishing-canoe",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/entebbe_lakeside/lakeside-fishing-canoe_lod0.glb",
+      "bytes": 9232,
+      "sha256": "c9e2af7988c40c05e16cac02965072d28123c14a6172b785232140600fe55078",
+      "triangles": 144,
+      "boundsMinY": 0,
+      "boundsHeight": 0.66
+    },
+    {
+      "assetId": "lakeside-fishing-canoe",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/entebbe_lakeside/lakeside-fishing-canoe_lod1.glb",
+      "bytes": 8868,
+      "sha256": "d9011ae64e4c22670a4b6fd3ac9d94673b346ba97d04fb4c22a6309fa8008b2b",
+      "triangles": 78,
+      "boundsMinY": -0.008,
+      "boundsHeight": 0.664
+    },
+    {
+      "assetId": "lakeside-fishing-canoe",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/entebbe_lakeside/lakeside-fishing-canoe_lod2.glb",
+      "bytes": 6968,
+      "sha256": "22f34ae13221ed94e4ec4de0de378adefe0ed9e9b4268ab26fe28c5c003fcc2a",
+      "triangles": 42,
+      "boundsMinY": -0.008,
+      "boundsHeight": 0.562
+    },
+    {
+      "assetId": "papyrus-reed-clump",
+      "tier": "lod0",
+      "relativeUrl": "/assets/worlds/entebbe_lakeside/papyrus-reed-clump_lod0.glb",
+      "bytes": 10036,
+      "sha256": "f055ec73435ac3a301dc4c96bc193f19540290392f22cbec791454931ac8cffa",
+      "triangles": 252,
+      "boundsMinY": 0,
+      "boundsHeight": 2.264
+    },
+    {
+      "assetId": "papyrus-reed-clump",
+      "tier": "lod1",
+      "relativeUrl": "/assets/worlds/entebbe_lakeside/papyrus-reed-clump_lod1.glb",
+      "bytes": 9620,
+      "sha256": "0789a865abd6bc9d69671784fcca95acd3257eb27684e65466d77e34fbe9a47a",
+      "triangles": 144,
+      "boundsMinY": 0,
+      "boundsHeight": 2.264
+    },
+    {
+      "assetId": "papyrus-reed-clump",
+      "tier": "lod2",
+      "relativeUrl": "/assets/worlds/entebbe_lakeside/papyrus-reed-clump_lod2.glb",
+      "bytes": 10164,
+      "sha256": "9c10d5fbaf2eefb03901b531ddd2ec50a5c008fa94b553bac8f8dd8a1e840947",
+      "triangles": 80,
+      "boundsMinY": 0,
+      "boundsHeight": 2.264
+    }
+  ]
+}

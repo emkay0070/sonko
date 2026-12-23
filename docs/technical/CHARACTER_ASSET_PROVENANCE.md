@@ -58,3 +58,22 @@ All SCE-02 assets remain generated strictly offline from pinned local `ara3d@0.3
 - **Runtime African Hair System:** `src/scene3d/sonkoHairSystem.ts` (original procedural geometry + canvas PBR bump/mask maps, zero third-party downloads).
 - **Runtime Skin Material System:** `src/scene3d/sonkoSkinMaterial.ts` (calibrated PBR + lightweight wrapped-diffuse shader).
 
+---
+
+## 5. SCE-02R Updated Asset Manifest (Namukasa ONLY — `eyes: 'darkbrown'`, Redesigned Outfit A)
+
+All 6 GLBs were regenerated offline from local `ara3d@0.31.0` + `ara3d-data@1.4.0` with `eyes: 'darkbrown'`, `skinTint: '#ffffff'`, `hair: 'none'`, `animations: false`, simplified `Teeth`, and Outfit A redesigned to youthful `school_shirt` + `wrapper_knee` (`ankara`, cobalt `#1756CC` / gold `#F59E0B`) + `sandals`:
+
+| Asset Path (`public/assets/characters/namukasa/`) | Outfit | Tier | Optimized Size | Body Tris | Teeth (Before→After) | Prims / Morphs / Bones | Skin Factor |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| `namukasa_gameplay.glb` | Modern Kitenge (`school_shirt` + `wrapper_knee`) | `gameplay` | `975 KB` | `16,113` | `7,120 → 1,209` | `20 / 34 / 29` | `[1,1,1,1]` |
+| `namukasa_studio.glb` | Modern Kitenge (`school_shirt` + `wrapper_knee`) | `studio` | `1,524 KB` | `38,390` | `7,120 → 1,210` | `21 / 34 / 29` | `[1,1,1,1]` |
+| `namukasa_casual_gameplay.glb` | Contemporary Casual | `gameplay` | `1,047 KB` | `28,833` | `7,120 → 1,209` | `18 / 34 / 29` | `[1,1,1,1]` |
+| `namukasa_casual_studio.glb` | Contemporary Casual | `studio` | `1,574 KB` | `44,113` | `7,120 → 1,209` | `19 / 34 / 29` | `[1,1,1,1]` |
+| `namukasa_active_gameplay.glb` | Courtyard Active | `gameplay` | `981 KB` | `25,298` | `7,120 → 1,210` | `20 / 34 / 29` | `[1,1,1,1]` |
+| `namukasa_active_studio.glb` | Courtyard Active | `studio` | `1,409 KB` | `42,241` | `7,120 → 1,209` | `21 / 34 / 29` | `[1,1,1,1]` |
+
+- **Total optional lazy-loaded character payload (all 6 GLBs):** `~7.33 MB` (excluded from Workbox initial precache).
+- **Bundle Hygiene:** `ara3d-data` and `assets-src/` remain strictly outside `public/` and `dist/`.
+
+

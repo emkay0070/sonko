@@ -20,11 +20,48 @@ export type LandingPreviewMode = 'full' | 'partial' | 'none';
 
 export type CourtSize = 5 | 10;
 
+export type LegacyCourtVenueId = 'jinja_rain';
+
 export type CourtVenueId =
   | 'kampala_murram'
+  | 'primary_schoolyard'
   | 'entebbe_sand'
-  | 'jinja_rain'
+  | 'trading_centre'
   | 'ndere_night';
+
+export type CourtVenueInput = CourtVenueId | LegacyCourtVenueId;
+
+export const CANONICAL_COURT_VENUES: readonly CourtVenueId[] = [
+  'kampala_murram',
+  'primary_schoolyard',
+  'entebbe_sand',
+  'trading_centre',
+  'ndere_night',
+] as const;
+
+export const LEGACY_VENUE_ALIASES: Record<string, CourtVenueId> = {
+  jinja_rain: 'trading_centre',
+};
+
+export function normalizeVenueId(
+  raw: unknown,
+  fallback: CourtVenueId = 'kampala_murram'
+): CourtVenueId {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if ((CANONICAL_COURT_VENUES as readonly string[]).includes(trimmed)) {
+    return trimmed as CourtVenueId;
+  }
+  return LEGACY_VENUE_ALIASES[trimmed] ?? fallback;
+}
+
+export function isValidVenueInput(raw: unknown): raw is CourtVenueInput {
+  return (
+    typeof raw === 'string' &&
+    ((CANONICAL_COURT_VENUES as readonly string[]).includes(raw.trim()) ||
+      raw.trim() in LEGACY_VENUE_ALIASES)
+  );
+}
 
 export type StoneId =
   | 'river_pebble'

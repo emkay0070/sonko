@@ -1,0 +1,110 @@
+{
+  "milestone": "BAF-03",
+  "method": "Modular bpy 4.2.23 LTS + Procedural PBR (BAF-03 Architecture & Props)",
+  "asset": "baf03_clay_water_pot",
+  "displayName": "Ensuwa Clay Water Pot (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 3159.3,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/clay-water-pot/clay-water-pot_lod0_raw.glb",
+      "bytes": 159672,
+      "kb": 155.9,
+      "generationMs": 114.4,
+      "textureSize": 256,
+      "totalTriangles": 1072,
+      "totalVertices": 600,
+      "meshCount": 3,
+      "meshes": [
+        {
+          "name": "StrawBaseRing",
+          "triangles": 192,
+          "vertices": 120
+        },
+        {
+          "name": "EnsuwaClayPot",
+          "triangles": 720,
+          "vertices": 384
+        },
+        {
+          "name": "WoodenCoverLid",
+          "triangles": 160,
+          "vertices": 96
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "EnsuwaStrawRing",
+        "EnsuwaTerracotta",
+        "EnsuwaWoodLid"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.262,
+          -0.262,
+          0.0
+        ],
+        "max": [
+          0.262,
+          0.262,
+          0.665
+        ],
+        "height": 0.665,
+        "width": 0.524,
+        "depth": 0.524
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/clay-water-pot/clay-water-pot_lod1_raw.glb",
+      "bytes": 56060,
+      "kb": 54.7,
+      "generationMs": 87.1,
+      "textureSize": 128,
+      "totalTriangles": 692,
+      "totalVertices": 390,
+      "meshCount": 3,
+      "meshes": [
+        {
+          "name": "StrawBaseRing",
+          "triangles": 112,
+          "vertices": 70
+        },
+        {
+          "name": "EnsuwaClayPot",
+          "triangles": 420,
+          "vertices": 224
+        },
+        {
+          "name": "WoodenCoverLid",
+          "triangles": 160,
+          "vertices": 96
+        }
+      ],
+      "materialCount": 3,
+      "materials": [
+        "EnsuwaStrawRing",
+        "EnsuwaTerracotta",
+        "EnsuwaWoodLid"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -0.262,
+          -0.255,
+          0.0
+        ],
+        "max": [
+          0.262,
+          0.255,
+          0.665
+        ],
+        "height": 0.665,
+        "width": 0.524,
+        "depth": 0.511
+      }
+    }
+  }
+}

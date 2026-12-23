@@ -81,16 +81,16 @@ async function run() {
   await test('Manifest v2 reconciles primitiveCount vs morphTargetCount and documents age limit', () => {
     assert.ok(fs.existsSync(MANIFEST_PATH), 'manifest.json must exist');
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
-    assert.strictEqual(manifest.milestone, 'SCE-02');
+    assert.strictEqual(manifest.milestone, 'SCE-02R');
     assert.strictEqual(manifest.skinCalibration.exportedSkinTint, '#ffffff');
     assert.strictEqual(manifest.skinCalibration.baseColorFactorWhite, true);
     assert.strictEqual(manifest.hairSystem.embeddedInGlb, false);
     assert.strictEqual(manifest.ageSchemaLimit.araMinimumAgeYears, 12);
     assert.strictEqual(manifest.generator.cmuAnimationsIncluded, false);
     assert.strictEqual(manifest.generator.speechComponentsIncluded, false);
-    assert.strictEqual(manifest.tiers.gameplay.primitiveCount, 14);
+    assert.strictEqual(manifest.tiers.gameplay.primitiveCount, 20);
     assert.strictEqual(manifest.tiers.gameplay.morphTargetCount, 34);
-    assert.strictEqual(manifest.tiers.studio.primitiveCount, 15);
+    assert.strictEqual(manifest.tiers.studio.primitiveCount, 21);
     assert.strictEqual(manifest.tiers.studio.morphTargetCount, 34);
     assert.strictEqual(Object.keys(manifest.outfits).length, 3);
   });
@@ -170,7 +170,8 @@ async function run() {
 
     const eyeMat = new THREE.MeshStandardMaterial({ name: 'Eyes', map: tex });
     applySonkoFacialSupportMaterials(eyeMat);
-    assert.ok(eyeMat.roughness <= 0.2);
+    assert.ok(eyeMat.roughness <= 0.14);
+    assert.ok(eyeMat.color.r > 1.0, 'eye material should apply gentle iris readability lift');
 
     const teethMat = new THREE.MeshStandardMaterial({ name: 'Teeth' });
     applySonkoFacialSupportMaterials(teethMat);
@@ -220,6 +221,47 @@ async function run() {
       // Dispose removes container & owned mats cleanly
       disposeSonkoHair(hair.container);
       assert.strictEqual(head.getObjectByName('SonkoAfricanHairContainer'), undefined);
+    }
+  });
+
+  await test('SCE-02R: Zero vertices of ANY hairstyle (LOD0 & LOD1) enter the face/eye/brow zone', () => {
+    const head = new THREE.Bone();
+    head.name = 'Head';
+    const top = new THREE.Bone();
+    top.name = 'HeadTop_End';
+    top.position.set(0, 0.1083, 0);
+    head.add(top);
+
+    const v = new THREE.Vector3();
+    for (const style of SONKO_AFRICAN_HAIRSTYLES) {
+      const hair = attachSonkoHairstyle(head, style.id);
+      for (const [tierName, grp] of [
+        ['LOD0', hair.lod0],
+        ['LOD1', hair.lod1],
+      ] as const) {
+        grp.updateMatrixWorld(true);
+        let faceViolations = 0;
+        let frontLowY = Infinity;
+        grp.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (!m.isMesh || !m.geometry) return;
+          const pos = m.geometry.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+            // Measured LeftEye/RightEye: [±0.024, 0.036, +0.059], brow ridge: y≈0.058..0.068
+            if (v.z > 0.025) {
+              if (v.y < frontLowY) frontLowY = v.y;
+              if (v.y < 0.080) faceViolations += 1;
+            }
+          }
+        });
+        assert.strictEqual(
+          faceViolations,
+          0,
+          `${style.id} ${tierName} has ${faceViolations} vertices obstructing the face/eyes (minY=${frontLowY.toFixed(4)})`
+        );
+      }
+      disposeSonkoHair(hair.container);
     }
   });
 
@@ -301,10 +343,10 @@ async function run() {
     assert.notStrictEqual(hBase, hashHybridConfig({ ...hyb, hairstyle: 'afro_puffs' }));
     assert.notStrictEqual(hBase, hashHybridConfig({ ...hyb, sonkoSkinTone: 'caramel_warm' }));
 
-    // Verify material matching across all 3 outfits
+    // Verify material matching across all 3 outfits (including redesigned SCE-02R modern_kitenge)
     const g = new THREE.Group();
     const mats = [
-      'Peplum top', 'Lace sleeves', 'Pencil skirt',
+      'Fitted uniform shirt', 'Fitted uniform collar', 'Wrapper',
       'Oversized tee', 'Tee rib', 'Baggy jeans',
       'Football shirt', 'Football shirt collar and cuffs',
     ].map((name) => {
@@ -312,6 +354,17 @@ async function run() {
       g.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), m));
       return m;
     });
+
+    const kitCfg = {
+      ...createDefaultHybridConfig('namukasa'),
+      outfitId: 'modern_kitenge' as const,
+      primaryColor: '#1756CC',
+      accentColor: '#FAF3E8',
+    };
+    applyHybridCharacterAppearance(g, kitCfg, { enableSkinSSS: false });
+    assert.strictEqual(mats[0].color.getHexString(), 'faf3e8'); // Uniform shirt stays crisp cream accent
+    assert.strictEqual(mats[1].color.getHexString(), 'faf3e8'); // Uniform collar stays crisp cream accent
+    assert.strictEqual(mats[2].color.getHexString(), '1756cc'); // Wrapper skirt takes primary color
 
     const cfg = {
       ...createDefaultHybridConfig('namukasa'),

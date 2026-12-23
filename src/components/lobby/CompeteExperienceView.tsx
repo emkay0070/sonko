@@ -237,7 +237,7 @@ export function CompeteExperienceView({
         id: 'LEGACY',
         title: 'Legacy',
         kicker: 'Trophy & Honor Gallery',
-        meta: `${unlockedCount}/${totalBadges} Honors · ${venuesConquered}/4 Tour Stamps`,
+        meta: `${unlockedCount}/${totalBadges} Honors · ${venuesConquered}/${COURT_VENUES.length} Tour Stamps`,
         description:
           'Browse earned Courtyard honors, Uganda Tour stamps, unlocked emblems, and your competitive track record.',
         image: ndereWorldImg,
@@ -294,9 +294,9 @@ export function CompeteExperienceView({
         id: 'uganda_tour',
         title: 'Uganda Tour Circuit',
         kicker: 'Regional Championship',
-        meta: `${venuesConquered}/4 Courts Conquered · Up to 1.5x`,
+        meta: `${venuesConquered}/${COURT_VENUES.length} Courts Conquered · Up to 1.5x`,
         description:
-          'Open the 4-stop regional championship map across Kampala, Entebbe, Jinja, and Ndere.',
+          `Open the ${COURT_VENUES.length}-stop regional championship map across Kampala, Primary Schoolyard, Entebbe, Trading Centre, and Ndere.`,
         image: compoundBackdropImg,
         actionLabel: 'Open Tour Map',
       },
@@ -426,7 +426,7 @@ export function CompeteExperienceView({
                 <span aria-hidden="true" className="text-[#F5ECDD]/35">
                   ·
                 </span>
-                <span className="text-[#A7C29B]">{venuesConquered}/4 Tour Stamps</span>
+                <span className="text-[#A7C29B]">{venuesConquered}/{COURT_VENUES.length} Tour Stamps</span>
               </div>
             </div>
 
@@ -1253,7 +1253,7 @@ export function CompeteExperienceView({
                       : `${dailyMission.progress}/${dailySpec.target} ${dailySpec.unitLabel}`
                   }`}
                 {viewState === 'LEADERBOARDS' &&
-                  `${progression.stats.matchesWon} Wins · ${progression.stats.onlineWins} Online · ${venuesConquered}/4 Tour Courts`}
+                  `${progression.stats.matchesWon} Wins · ${progression.stats.onlineWins} Online · ${venuesConquered}/${COURT_VENUES.length} Tour Courts`}
                 {viewState === 'LEGACY' &&
                   `${unlockedCount}/${totalBadges} Honors · +${activeLegacyItem.cowrieReward} Cowries`}
               </div>

@@ -84,7 +84,7 @@ async function run() {
 
   await test('Manifest provenance excludes CMU mocap & LGPL/speech bundles', () => {
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
-    assert.ok(manifest.milestone === 'SCE-01' || manifest.milestone === 'SCE-02');
+    assert.ok(['SCE-01', 'SCE-02', 'SCE-02R'].includes(manifest.milestone));
     assert.strictEqual(manifest.characterId, 'namukasa');
     assert.strictEqual(manifest.generator.package, 'ara3d');
     assert.strictEqual(manifest.generator.version, '0.31.0');

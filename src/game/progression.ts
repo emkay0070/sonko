@@ -1,9 +1,11 @@
 import {
   ChallengeModifiers,
   CourtVenueId,
+  CourtVenueInput,
   Difficulty,
   HairStyle,
   MatchRewardSummary,
+  normalizeVenueId,
   OutfitId,
   PlayMode,
   PlayerState,
@@ -57,6 +59,18 @@ export const COURT_VENUES: CourtVenueSpec[] = [
     accentHex: '#F59E0B',
   },
   {
+    id: 'primary_schoolyard',
+    name: 'Primary Schoolyard',
+    shortName: 'Schoolyard',
+    region: 'UPE School Courtyard',
+    mechanicTag: 'Crisp Murram',
+    description: 'Sun-baked red-murram school quadrangle framed by brick classrooms and mango shade.',
+    cowrieMultiplier: 1.1,
+    swatchTop: '#7E3A20',
+    swatchBottom: '#5B7A3E',
+    accentHex: '#F59E0B',
+  },
+  {
     id: 'entebbe_sand',
     name: 'Entebbe Lakeside',
     shortName: 'Entebbe',
@@ -69,10 +83,10 @@ export const COURT_VENUES: CourtVenueSpec[] = [
     accentHex: '#38BDF8',
   },
   {
-    id: 'jinja_rain',
-    name: 'Jinja Rainy Yard',
-    shortName: 'Jinja',
-    region: 'Nile Mist Grounds',
+    id: 'trading_centre',
+    name: 'Trading Centre',
+    shortName: 'Trading Centre',
+    region: 'Market Square',
     mechanicTag: 'Slick Puddles',
     description: 'Standing rain puddles cause stone skids and test single-foot balance.',
     cowrieMultiplier: 1.35,
@@ -94,8 +108,9 @@ export const COURT_VENUES: CourtVenueSpec[] = [
   },
 ];
 
-export function getVenueSpec(id: CourtVenueId): CourtVenueSpec {
-  return COURT_VENUES.find((v) => v.id === id) ?? COURT_VENUES[0];
+export function getVenueSpec(id: CourtVenueInput | string): CourtVenueSpec {
+  const normalized = normalizeVenueId(id);
+  return COURT_VENUES.find((v) => v.id === normalized) ?? COURT_VENUES[0];
 }
 
 export type WorldPlaceId =
@@ -133,7 +148,7 @@ export const WORLD_PLACES: WorldPlaceSpec[] = [
     name: 'Primary Schoolyard',
     shortName: 'Schoolyard',
     region: 'UPE School Courtyard',
-    venueId: 'kampala_murram',
+    venueId: 'primary_schoolyard',
     defaultPeriod: 'morning',
     tag: 'Crisp Murram',
     description: 'Red-murram Ugandan primary school courtyard framed by brick classrooms, verandas, and mango shade.',
@@ -153,7 +168,7 @@ export const WORLD_PLACES: WorldPlaceSpec[] = [
     name: 'Trading Centre',
     shortName: 'Trading Centre',
     region: 'Market Square',
-    venueId: 'jinja_rain',
+    venueId: 'trading_centre',
     defaultPeriod: 'midday',
     tag: 'Slick Puddles',
     description: 'Lively market court with standing puddles that test balance and skids.',
@@ -386,8 +401,9 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const DEFAULT_TOUR_WINS: Record<CourtVenueId, number> = {
   kampala_murram: 0,
+  primary_schoolyard: 0,
   entebbe_sand: 0,
-  jinja_rain: 0,
+  trading_centre: 0,
   ndere_night: 0,
 };
 
@@ -548,8 +564,12 @@ export function loadProgression(): ProgressionData {
       },
       tourWins: {
         kampala_murram: parsed.tourWins?.kampala_murram ?? 0,
+        primary_schoolyard: parsed.tourWins?.primary_schoolyard ?? 0,
         entebbe_sand: parsed.tourWins?.entebbe_sand ?? 0,
-        jinja_rain: parsed.tourWins?.jinja_rain ?? 0,
+        trading_centre: Math.max(
+          parsed.tourWins?.trading_centre ?? 0,
+          (parsed.tourWins as Record<string, number | undefined> | undefined)?.jinja_rain ?? 0
+        ),
         ndere_night: parsed.tourWins?.ndere_night ?? 0,
       },
       unlockedAchievements,
@@ -622,13 +642,14 @@ export function computeMatchRewards(
   won: boolean,
   mode: PlayMode,
   difficulty: Difficulty,
-  venue: CourtVenueId,
+  venue: CourtVenueInput,
   modifiers?: Partial<ChallengeModifiers>
 ): MatchRewardSummary {
-  const rules = resolveEffectiveGameplayRules(difficulty, modifiers, venue);
+  const canonicalVenue = normalizeVenueId(venue);
+  const rules = resolveEffectiveGameplayRules(difficulty, modifiers, canonicalVenue);
   const diffMult = mode === 'TWO_PLAYER' ? 1 : rules.cowrieMultiplier;
   const modMult = mode === 'TWO_PLAYER' ? 1 : rules.modifierBonusMultiplier;
-  const venueSpec = getVenueSpec(venue);
+  const venueSpec = getVenueSpec(canonicalVenue);
   const mult = diffMult * modMult * venueSpec.cowrieMultiplier;
   const cleanTossCowries = Math.round(humanPlayer.roundsCleared * 4 * mult);
   const bullseyeCowries = Math.round(humanPlayer.perfectTosses * 10 * mult);

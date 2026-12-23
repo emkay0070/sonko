@@ -23,12 +23,18 @@ import {
   sanitizeChallengeModifiers,
   sanitizeDifficulty,
 } from './src/game/difficulty.ts';
-import type { ChallengeModifiers, Difficulty } from './src/game/types.ts';
+import {
+  CANONICAL_COURT_VENUES,
+  type ChallengeModifiers,
+  type CourtVenueId,
+  type Difficulty,
+  isValidVenueInput,
+  normalizeVenueId,
+} from './src/game/types.ts';
 import { normalizePathname } from './src/seo/routeMeta.ts';
 import { applyRouteSeoToHtml } from './src/seo/staticPrerender.ts';
 
 type CourtSize = 5 | 10;
-type CourtVenueId = 'kampala_murram' | 'entebbe_sand' | 'jinja_rain' | 'ndere_night';
 type WorldPlaceId =
   | 'kampala_compound'
   | 'primary_schoolyard'
@@ -41,17 +47,19 @@ type StencilId = 'basket_weave' | 'sunburst' | 'royal_drums' | 'crested_crown';
 
 const PLACE_TO_VENUE: Record<WorldPlaceId, CourtVenueId> = {
   kampala_compound: 'kampala_murram',
-  primary_schoolyard: 'kampala_murram',
+  primary_schoolyard: 'primary_schoolyard',
   entebbe_lakeside: 'entebbe_sand',
-  trading_centre: 'jinja_rain',
+  trading_centre: 'trading_centre',
   ndere_festival: 'ndere_night',
 };
 
 function defaultPlaceForVenue(venue: CourtVenueId): WorldPlaceId {
-  switch (venue) {
+  switch (normalizeVenueId(venue)) {
+    case 'primary_schoolyard':
+      return 'primary_schoolyard';
     case 'entebbe_sand':
       return 'entebbe_lakeside';
-    case 'jinja_rain':
+    case 'trading_centre':
       return 'trading_centre';
     case 'ndere_night':
       return 'ndere_festival';
@@ -213,10 +221,11 @@ function rollVenueWind(
   difficulty: Difficulty,
   modifiers: ChallengeModifiers
 ): number {
-  const rules = resolveEffectiveGameplayRules(difficulty, modifiers, venue);
+  const canonical = normalizeVenueId(venue);
+  const rules = resolveEffectiveGameplayRules(difficulty, modifiers, canonical);
   const weatherWind =
-    rules.forcedWeather === 'storm_shower' ? 0.9 : venue === 'jinja_rain' ? 0.5 : 0;
-  const baseRaw = (venue === 'entebbe_sand' ? 0.04 : 0) + weatherWind * 0.07;
+    rules.forcedWeather === 'storm_shower' ? 0.9 : canonical === 'trading_centre' ? 0.5 : 0;
+  const baseRaw = (canonical === 'entebbe_sand' ? 0.04 : 0) + weatherWind * 0.07;
   const scaledBase = baseRaw * rules.windScale;
   if (scaledBase <= 0 && rules.minWindMagnitude <= 0) return 0;
   const dir = Math.random() > 0.5 ? 1 : -1;
@@ -229,7 +238,8 @@ function getVenuePuddles(
   courtSize: CourtSize,
   modifiers: ChallengeModifiers
 ): number[] {
-  if (venue !== 'jinja_rain' && !modifiers.storm_night) return [];
+  const canonical = normalizeVenueId(venue);
+  if (canonical !== 'trading_centre' && !modifiers.storm_night) return [];
   return courtSize === 10 ? [2, 5, 8] : [2, 4];
 }
 
@@ -312,12 +322,7 @@ async function startServer() {
   const leaderboardDataDir = path.resolve(__dirname, 'data');
   const leaderboardFilePath = path.resolve(leaderboardDataDir, 'leaderboard.json');
   const LEADERBOARD_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
-  const VALID_VENUES = new Set<CourtVenueId>([
-    'kampala_murram',
-    'entebbe_sand',
-    'jinja_rain',
-    'ndere_night',
-  ]);
+  const VALID_VENUES = new Set<CourtVenueId>(CANONICAL_COURT_VENUES);
   const VALID_MODES = new Set<LeaderboardMode>([
     'SOLO',
     'VS_BOT',
@@ -355,8 +360,8 @@ async function startServer() {
         if (typeof row.bestScore !== 'number' || !Number.isFinite(row.bestScore) || row.bestScore < 1) {
           continue;
         }
-        const venue: CourtVenueId = VALID_VENUES.has(row.venue as CourtVenueId)
-          ? (row.venue as CourtVenueId)
+        const venue: CourtVenueId = isValidVenueInput(row.venue)
+          ? normalizeVenueId(row.venue)
           : 'kampala_murram';
         const mode: LeaderboardMode = VALID_MODES.has(row.mode as LeaderboardMode)
           ? (row.mode as LeaderboardMode)
@@ -478,8 +483,13 @@ async function startServer() {
       return;
     }
 
-    const venueRaw = String(body.venue ?? 'kampala_murram') as CourtVenueId;
-    if (!VALID_VENUES.has(venueRaw)) {
+    const venueInput = String(body.venue ?? 'kampala_murram');
+    if (!isValidVenueInput(venueInput)) {
+      res.status(400).json({ error: 'Invalid venue identifier.' });
+      return;
+    }
+    const venueNormalized = normalizeVenueId(venueInput);
+    if (!VALID_VENUES.has(venueNormalized)) {
       res.status(400).json({ error: 'Invalid venue identifier.' });
       return;
     }
@@ -499,7 +509,7 @@ async function startServer() {
       playerId,
       name: sanitizePlayerName(body.name),
       score: Math.floor(rawScore),
-      venue: venueRaw,
+      venue: venueNormalized,
       mode: modeRaw,
       wins: clampStat(body.wins, 10000),
       bullseyes: clampStat(body.bullseyes, 100000),
@@ -1288,7 +1298,12 @@ async function startServer() {
     'worlds/trading_centre',
     'worlds/ndere_festival',
     'characters',
+    'hairstyles',
+    'clothing',
+    'vegetation',
+    'architecture',
     'props',
+    'materials',
     'vehicles',
     'textures',
     'audio',
@@ -1448,6 +1463,332 @@ async function startServer() {
       defaultFolders: DEFAULT_ASSET_FOLDERS,
       requiresKey: isProd || hasProdKey,
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // BAF-01/02 — Dev-only Blender Asset Factory Prototype Endpoints
+  // Strictly excluded from production & Android builds (returns 404/empty in prod).
+  // Validates generation_report.json + verification_report.json + GLB integrity
+  // so failed or incomplete exports can never be registered as verified assets.
+  // ---------------------------------------------------------------------------
+  const blenderProtoRoot = path.resolve(__dirname, 'assets-src', 'blender-prototype');
+
+  const isDevPrototypeEndpointEnabled = () => process.env.NODE_ENV !== 'production';
+
+  const friendlyProtoMeta: Record<string, { name: string; category: string; description: string; tags: string[] }> = {
+    'banana-tree': {
+      name: 'Ugandan Banana Tree (BAF-00 Baseline)',
+      category: 'vegetation',
+      description: 'Preserved BAF-00/01 baseline matooke banana tree prototype (Method A — pure bpy). Kept for direct visual and budget comparison against BAF-02.',
+      tags: ['blender-factory', 'dev-only', 'baf-00', 'baseline', 'method-a', 'meshopt', 'webp'],
+    },
+    'baf02-benchmark/matooke-mature': {
+      name: 'Matooke Plant — Mature',
+      category: 'vegetation',
+      description: 'BAF-02 Method B mature Ugandan matooke clump with curved split leaves, two base suckers, hugging fibrous dry sheaths, plump hanging bunch, maroon flower heart (empumumpu), and procedural PBR albedo/roughness/normal maps.',
+      tags: ['blender-factory', 'dev-only', 'baf-02', 'method-b', 'matooke', 'meshopt', 'webp'],
+    },
+    'baf02-benchmark/matooke-young': {
+      name: 'Banana Plant — Young Sucker',
+      category: 'vegetation',
+      description: 'BAF-02 Method B young banana shoot with slender tapered pseudostem, bright sunlit emerald blades, emerging central cigar leaf, and procedural PBR normal/roughness maps.',
+      tags: ['blender-factory', 'dev-only', 'baf-02', 'method-b', 'matooke', 'young', 'meshopt', 'webp'],
+    },
+    'baf02-benchmark/tropical-broadleaf': {
+      name: 'Tropical Broadleaf Shade Tree',
+      category: 'vegetation',
+      description: 'BAF-02 Method B umbrella shade tree built with flared buttress roots, sinuous recursive branching, and Blender Geometry Nodes scattering curved multi-leaf alpha-cutout sprig cards.',
+      tags: ['blender-factory', 'dev-only', 'baf-02', 'method-b', 'geometry-nodes', 'shade-tree', 'meshopt', 'webp'],
+    },
+    'baf02-benchmark/tropical-undergrowth': {
+      name: 'Tropical Grass & Undergrowth',
+      category: 'vegetation',
+      description: 'BAF-02 Method B lush arched grass tuft cluster with earthy root collars, bright emerald blade gradients, and tiny 5-petal lavender wildflower blooms on curved stems.',
+      tags: ['blender-factory', 'dev-only', 'baf-02', 'method-b', 'undergrowth', 'grass', 'meshopt', 'webp'],
+    },
+    'baf03-compound/matooke-clump-a': {
+      name: 'Matooke Clump A (Fruiting Mature)',
+      category: 'vegetation',
+      description: 'BAF-03 refined fruiting Ugandan matooke clump with curved split leaves, hugging dry sheaths, two base suckers, plump hanging bunch, and maroon empumumpu flower heart.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'matooke', 'meshopt', 'webp'],
+    },
+    'baf03-compound/matooke-clump-b': {
+      name: 'Matooke Clump B (Developing Variant)',
+      category: 'vegetation',
+      description: 'BAF-03 distinct deterministic matooke clump variant with taller leaner stem, staggered leaf silhouette, base shoot, and developing fruit fingers.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'matooke', 'variant', 'meshopt', 'webp'],
+    },
+    'baf03-compound/broadleaf-shade-a': {
+      name: 'Broadleaf Shade Tree (BAF-03)',
+      category: 'vegetation',
+      description: 'BAF-03 multi-tier East African umbrella shade tree with flared buttress roots, sinuous branching, and Geometry Nodes alpha-cutout foliage sprigs.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'geometry-nodes', 'shade-tree', 'meshopt', 'webp'],
+    },
+    'baf03-compound/tropical-grass-cluster': {
+      name: 'Tropical Grass & Weed Cluster (BAF-03)',
+      category: 'vegetation',
+      description: 'BAF-03 compound perimeter grass and undergrowth cluster with varied arched blade widths, earthy base gradient, and tiny lavender wildflowers.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'grass', 'undergrowth', 'meshopt', 'webp'],
+    },
+    'baf03-compound/homestead-house': {
+      name: 'Ugandan Homestead House & Veranda',
+      category: 'architecture',
+      description: 'BAF-03 modular Ugandan homestead matching Village Compound reference dimensions: cream limewash plaster, terracotta brick dado & pilasters, corrugated mabati roofs, rainwater gutter/downpipe, timber veranda posts, recessed door, and iron-barred windows.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'architecture', 'homestead', 'meshopt', 'webp'],
+    },
+    'baf03-compound/timber-fence-module': {
+      name: 'Timber Paling Fence Module (3.2m)',
+      category: 'architecture',
+      description: 'BAF-03 reusable 3.2m eucalyptus paling boundary fence on a weathered terracotta brick curb with stout posts, horizontal rails, and irregular rural palings.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'architecture', 'fence', 'meshopt', 'webp'],
+    },
+    'baf03-compound/water-tank-polytank': {
+      name: 'Polytank 1,000L Water Tank & Stand',
+      category: 'props',
+      description: 'BAF-03 iconic ribbed green Ugandan Polytank water storage drum resting on a terracotta brick masonry stand and concrete cap with molded lid and brass tap.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'prop', 'polytank', 'meshopt', 'webp'],
+    },
+    'baf03-compound/jerrycan-pair': {
+      name: '20L Yellow Jerrycan Pair',
+      category: 'props',
+      description: 'BAF-03 pair of iconic Ugandan yellow 20-litre water jerrycans with clean/weathered finish variation, molded ribs, closed carry handles, and black screw caps.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'prop', 'jerrycan', 'meshopt', 'webp'],
+    },
+    'baf03-compound/wooden-bench': {
+      name: 'Courtyard Timber Bench',
+      category: 'props',
+      description: 'BAF-03 hand-joined 3-plank courtyard wooden bench with beveled seat edges, side aprons, splayed legs, and lower stretcher brace.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'prop', 'bench', 'meshopt', 'webp'],
+    },
+    'baf03-compound/clay-water-pot': {
+      name: 'Ensuwa Clay Water Pot',
+      category: 'props',
+      description: 'BAF-03 traditional Ugandan terracotta drinking-water pot (ensuwa) with incised geometric soot band, woven straw base stabilizer ring, and wooden cover lid.',
+      tags: ['blender-factory', 'dev-only', 'baf-03', 'compound', 'prop', 'ensuwa', 'meshopt', 'webp'],
+    },
+  };
+
+  app.get('/api/dev/blender-prototypes', (_req: Request, res: Response) => {
+    if (!isDevPrototypeEndpointEnabled()) {
+      res.json({ enabled: false, prototypes: [], rejected: [] });
+      return;
+    }
+    if (!fs.existsSync(blenderProtoRoot)) {
+      res.json({ enabled: true, prototypes: [], rejected: [] });
+      return;
+    }
+
+    const prototypes: Array<Record<string, unknown>> = [];
+    const rejected: Array<{ assetDir: string; reason: string }> = [];
+
+    // Collect top-level prototype dirs plus 1-level nested collection dirs (e.g. baf02-benchmark/*)
+    const candidateDirs: Array<{ relKey: string; absDir: string }> = [];
+    const topDirs = fs
+      .readdirSync(blenderProtoRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith('.'));
+
+    for (const d of topDirs) {
+      const abs = path.join(blenderProtoRoot, d.name);
+      if (fs.existsSync(path.join(abs, 'generation_report.json'))) {
+        candidateDirs.push({ relKey: d.name, absDir: abs });
+      } else {
+        const subDirs = fs
+          .readdirSync(abs, { withFileTypes: true })
+          .filter((s) => s.isDirectory() && !s.name.startsWith('.'));
+        for (const s of subDirs) {
+          candidateDirs.push({ relKey: `${d.name}/${s.name}`, absDir: path.join(abs, s.name) });
+        }
+      }
+    }
+
+    for (const entry of candidateDirs) {
+      const assetDir = entry.absDir;
+      const relKey = entry.relKey;
+      const encodedPrefix = relKey.split('/').map(encodeURIComponent).join('/');
+      const genPath = path.join(assetDir, 'generation_report.json');
+      const verPath = path.join(assetDir, 'verification_report.json');
+
+      if (!fs.existsSync(genPath) || !fs.existsSync(verPath)) {
+        rejected.push({ assetDir: relKey, reason: 'Missing generation or verification report.' });
+        continue;
+      }
+
+      try {
+        const gen = JSON.parse(fs.readFileSync(genPath, 'utf8')) as {
+          milestone?: string;
+          method?: string;
+          asset?: string;
+          displayName?: string;
+          blenderVersion?: string;
+          buildHash?: string;
+          thumbnail?: string;
+          tiers?: Record<string, {
+            outputPath?: string;
+            bytes?: number;
+            generationMs?: number;
+            textureSize?: number;
+            totalTriangles?: number;
+            totalVertices?: number;
+            meshCount?: number;
+            materialCount?: number;
+            blenderZUpBoundsMeters?: { height?: number };
+          }>;
+        };
+        const ver = JSON.parse(fs.readFileSync(verPath, 'utf8')) as {
+          milestone?: string;
+          status?: string;
+          verifiedAt?: string;
+          tiers?: Record<string, {
+            rawBytes?: number;
+            optBytes?: number;
+            optimizeMs?: number;
+            parseMs?: number;
+            texturesAfter?: Array<{ name?: string; mime?: string; size?: [number, number]; bytes?: number }>;
+            threeStats?: {
+              meshCount?: number;
+              totalTris?: number;
+              nanPositions?: number;
+              cutoutMats?: number;
+              doubleSidedMats?: number;
+              doubleSidedNames?: string[];
+              singleSidedNames?: string[];
+              materials?: string[];
+              yUpBounds?: { minY?: number; maxY?: number; height?: number };
+            };
+          }>;
+        };
+
+        if (ver.status && ver.status !== 'verified') {
+          rejected.push({ assetDir: relKey, reason: `Verification status is ${ver.status}.` });
+          continue;
+        }
+
+        const lods: Array<Record<string, unknown>> = [];
+        let lodError: string | null = null;
+
+        for (const lodId of ['lod0', 'lod1'] as const) {
+          const gTier = gen.tiers?.[lodId];
+          const vTier = ver.tiers?.[lodId];
+          if (!gTier || !vTier || !vTier.threeStats) {
+            continue;
+          }
+          if ((vTier.threeStats.nanPositions ?? 0) > 0) {
+            lodError = `${lodId} contains NaN vertex positions.`;
+            break;
+          }
+          const optFileName = path.basename(gTier.outputPath || '').replace(/_raw\.glb$/i, '_opt.glb');
+          if (!optFileName || !optFileName.endsWith('.glb')) {
+            lodError = `${lodId} missing optimized GLB filename.`;
+            break;
+          }
+          const optFilePath = path.resolve(assetDir, optFileName);
+          if (!optFilePath.startsWith(assetDir + path.sep) || !fs.existsSync(optFilePath)) {
+            lodError = `${lodId} optimized GLB not found (${optFileName}).`;
+            break;
+          }
+          const stat = fs.statSync(optFilePath);
+          if (stat.size < 16) {
+            lodError = `${lodId} optimized GLB is empty or corrupt.`;
+            break;
+          }
+
+          lods.push({
+            id: lodId,
+            label: lodId === 'lod0' ? 'LOD0 (Hero)' : 'LOD1 (Mid/Far)',
+            url: `/api/dev/blender-prototype/${encodedPrefix}/${encodeURIComponent(optFileName)}`,
+            rawBytes: vTier.rawBytes ?? gTier.bytes ?? 0,
+            optBytes: stat.size,
+            triangles: vTier.threeStats.totalTris ?? gTier.totalTriangles ?? 0,
+            vertices: gTier.totalVertices ?? 0,
+            meshCount: vTier.threeStats.meshCount ?? gTier.meshCount ?? 0,
+            materialCount: vTier.threeStats.materials?.length ?? gTier.materialCount ?? 0,
+            doubleSidedCount: vTier.threeStats.doubleSidedMats ?? 0,
+            singleSidedCount: vTier.threeStats.singleSidedNames?.length ?? 0,
+            doubleSidedNames: vTier.threeStats.doubleSidedNames ?? [],
+            cutoutCount: vTier.threeStats.cutoutMats ?? 0,
+            heightMeters: vTier.threeStats.yUpBounds?.height ?? gTier.blenderZUpBoundsMeters?.height ?? 0,
+            minYMeters: vTier.threeStats.yUpBounds?.minY ?? 0,
+            generationMs: gTier.generationMs,
+            optimizeMs: vTier.optimizeMs,
+            textures: (vTier.texturesAfter ?? []).map((t) => ({
+              name: t.name || 'texture',
+              mime: t.mime || 'image/webp',
+              width: t.size?.[0] ?? 0,
+              height: t.size?.[1] ?? 0,
+              bytes: t.bytes ?? 0,
+            })),
+          });
+        }
+
+        if (lodError || lods.length === 0) {
+          rejected.push({ assetDir: relKey, reason: lodError || 'No verified LOD tiers found.' });
+          continue;
+        }
+
+        const thumbFile = gen.thumbnail || 'thumb.png';
+        const thumbPath = path.resolve(assetDir, thumbFile);
+        const hasThumb = thumbPath.startsWith(assetDir + path.sep) && fs.existsSync(thumbPath);
+        const meta = friendlyProtoMeta[relKey];
+
+        prototypes.push({
+          id: gen.asset || `blender_${relKey.replace(/\//g, '_')}`,
+          name: meta?.name || gen.displayName || path.basename(relKey).replace(/[-_]/g, ' '),
+          category: meta?.category || 'props',
+          source: 'blender_python',
+          generationMethod: gen.method || `Headless bpy ${gen.blenderVersion || '4.2.23 LTS'} + @gltf-transform WebP/Meshopt`,
+          license: 'SONKO internal asset (exported GLB free of Blender GPL-3.0)',
+          provenance: `assets-src/blender-prototype/${relKey}/ (build ${gen.buildHash || 'local'})`,
+          reviewStatus: 'prototype',
+          description: meta?.description || `Dev-only Blender Python prototype from ${relKey}.`,
+          devOnly: true,
+          verifiedAt: ver.verifiedAt,
+          thumbnailUrl: hasThumb ? `/api/dev/blender-prototype/${encodedPrefix}/${encodeURIComponent(thumbFile)}` : undefined,
+          lods,
+          tags: meta?.tags || ['blender-factory', 'dev-only', 'meshopt', 'webp'],
+        });
+      } catch (err) {
+        rejected.push({
+          assetDir: relKey,
+          reason: err instanceof Error ? err.message : 'Failed to parse report JSON.',
+        });
+      }
+    }
+
+    res.json({ enabled: true, prototypes, rejected });
+  });
+
+  const servePrototypeFile = (segments: string[], fileRaw: string, res: Response) => {
+    if (!isDevPrototypeEndpointEnabled()) {
+      res.status(404).json({ error: 'Not found' });
+      return;
+    }
+    const cleanSegments = segments
+      .map((s) => String(s || '').replace(/[^a-zA-Z0-9_-]/g, ''))
+      .filter(Boolean);
+    const fileName = path.basename(String(fileRaw || '')).replace(/[^a-zA-Z0-9._-]/g, '');
+    const lower = fileName.toLowerCase();
+    const isGlb = lower.endsWith('.glb');
+    const isPng = lower.endsWith('.png');
+    if (cleanSegments.length === 0 || !fileName || (!isGlb && !isPng)) {
+      res.status(400).json({ error: 'Invalid prototype asset path.' });
+      return;
+    }
+    const target = path.resolve(blenderProtoRoot, ...cleanSegments, fileName);
+    if (!target.startsWith(blenderProtoRoot + path.sep) || !fs.existsSync(target)) {
+      res.status(404).json({ error: 'Prototype file not found.' });
+      return;
+    }
+    res.setHeader('Content-Type', isGlb ? 'model/gltf-binary' : 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(target);
+  };
+
+  app.get('/api/dev/blender-prototype/:asset/:file', (req: Request, res: Response) => {
+    servePrototypeFile([String(req.params.asset || '')], String(req.params.file || ''), res);
+  });
+
+  app.get('/api/dev/blender-prototype/:group/:asset/:file', (req: Request, res: Response) => {
+    servePrototypeFile([String(req.params.group || ''), String(req.params.asset || '')], String(req.params.file || ''), res);
   });
 
   // Verify creator authorization without exposing SONKO_STUDIO_KEY
@@ -2616,10 +2957,9 @@ async function startServer() {
         const isPublic = type === 'room:quickmatch';
         const playerName = String(msg.playerName ?? 'Host');
         const courtSize: CourtSize = msg.courtSize === 5 ? 5 : 10;
-        const venueRaw = String(msg.venue ?? 'kampala_murram') as CourtVenueId;
-        const venue: CourtVenueId = ['kampala_murram', 'entebbe_sand', 'jinja_rain', 'ndere_night'].includes(venueRaw)
-          ? venueRaw
-          : 'kampala_murram';
+        const venue = normalizeVenueId(
+          typeof msg.venue === 'string' && isValidVenueInput(msg.venue) ? msg.venue : 'kampala_murram'
+        );
         const place = sanitizeRoomPlace(msg.place, venue);
         const difficulty = sanitizeDifficulty(msg.difficulty);
         const modifiers = sanitizeChallengeModifiers(msg.modifiers);

@@ -189,13 +189,13 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
   },
   {
     id: 'tour_jinja',
-    title: 'Rainy Yard Dancer',
-    description: 'Win through the slick puddles of Jinja Rainy Yard.',
+    title: 'Trading Centre Puddles',
+    description: 'Win through the slick puddles of Trading Centre.',
     category: 'TOUR',
     cowrieReward: 35,
     icon: 'droplets',
-    getProgress: (p) => ({ current: Math.min(1, p.tourWins.jinja_rain), target: 1 }),
-    isEarned: (p) => p.tourWins.jinja_rain >= 1,
+    getProgress: (p) => ({ current: Math.min(1, p.tourWins.trading_centre ?? 0), target: 1 }),
+    isEarned: (p) => (p.tourWins.trading_centre ?? 0) >= 1,
   },
   {
     id: 'tour_ndere',
@@ -210,11 +210,11 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
   {
     id: 'tour_all_4',
     title: 'Uganda Tour Champion',
-    description: 'Stamp your Tour card with victories at all 4 regional venues.',
+    description: 'Stamp your Tour card with victories at 4 or more regional venues.',
     category: 'TOUR',
     cowrieReward: 80,
     icon: 'award',
-    getProgress: (p) => ({ current: venuesConqueredCount(p), target: 4 }),
+    getProgress: (p) => ({ current: Math.min(4, venuesConqueredCount(p)), target: 4 }),
     isEarned: (p) => venuesConqueredCount(p) >= 4,
   },
   {

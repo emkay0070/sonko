@@ -82,10 +82,7 @@ export function CourtyardCarousel({
           const venue = getVenueSpec(place.venueId);
           const wins = progression.tourWins[place.venueId] ?? 0;
           const isSelected = place.id === selectedPlace;
-          const isNextTour =
-            nextTourVenue.id === place.venueId &&
-            wins === 0 &&
-            place.id !== 'primary_schoolyard';
+          const isNextTour = nextTourVenue.id === place.venueId && wins === 0;
           const imgSrc = getWorldPlaceImage(place.id);
           const multText = `${venue.cowrieMultiplier.toFixed(2).replace(/\.00$/, '.0')}x Cowries`;
 

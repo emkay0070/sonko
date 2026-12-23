@@ -188,3 +188,7 @@ No PF-02 optimization milestone is accepted without repeating real multi-second 
    - Verify `lifecycle.sceneDisposeCount === 3`, steady-state `renderer.info.memory.geometries` and `textures` return to baseline across cycles (within `<= +2` cached variance, zero upward sawtooth leak), JS heap stabilizes after GC, and `0` console warnings/errors (including `normalMap` / WebGL / context loss).
 5. **Pre-Hybrid & Pre-Capacitor Readiness Sign-Off:**
    - All exported JSON reports saved alongside `docs/technical/benchmarks/` for direct before/after comparison when implementing the **Hybrid Procedural Character Engine** and **Android Capacitor** wrapper.
+6. **SCE-02R Character Telemetry & Wardrobe Scalability Note:**
+   - `/studio?compare=namukasa` now separates **character-only draw calls** from full comparison scene draw calls (`both actors + plinth + shadows`).
+   - Future multi-outfit / multi-character expansion (SCE-03+) should transition from duplicated full-body outfit GLBs to shared anatomical base-body GLBs + modular skin-bound garment sub-assets (documented in `docs/SONKO_HYBRID_CHARACTER_ENGINE_ARCHITECTURE.md` §7.2).
+

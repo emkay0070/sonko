@@ -1,0 +1,144 @@
+{
+  "milestone": "BAF-00",
+  "asset": "ugandan_banana_tree_matooke",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 718.1,
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/banana-tree/banana_tree_lod0_raw.glb",
+      "bytes": 727660,
+      "kb": 710.6,
+      "generationMs": 570.1,
+      "textureSize": 512,
+      "totalTriangles": 1812,
+      "totalVertices": 1185,
+      "meshCount": 7,
+      "meshes": [
+        {
+          "name": "BananaFlowerBud",
+          "triangles": 80,
+          "vertices": 42
+        },
+        {
+          "name": "BananaLeaves",
+          "triangles": 770,
+          "vertices": 530
+        },
+        {
+          "name": "BananaPetioles",
+          "triangles": 240,
+          "vertices": 160
+        },
+        {
+          "name": "DrySheathCollars",
+          "triangles": 48,
+          "vertices": 32
+        },
+        {
+          "name": "MatookeBananas",
+          "triangles": 432,
+          "vertices": 288
+        },
+        {
+          "name": "Pseudostem",
+          "triangles": 202,
+          "vertices": 108
+        },
+        {
+          "name": "RachisStalk",
+          "triangles": 40,
+          "vertices": 25
+        }
+      ],
+      "materialCount": 6,
+      "materials": [
+        "BananaDrySheath",
+        "BananaFlowerHeart",
+        "BananaLeafFoliage",
+        "BananaPseudostem",
+        "BananaStalk",
+        "MatookeGreenFruit"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -2.021,
+          -2.583,
+          0.0
+        ],
+        "max": [
+          3.043,
+          2.126,
+          4.184
+        ],
+        "height": 4.184
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/banana-tree/banana_tree_lod1_raw.glb",
+      "bytes": 213248,
+      "kb": 208.2,
+      "generationMs": 147.9,
+      "textureSize": 256,
+      "totalTriangles": 708,
+      "totalVertices": 479,
+      "meshCount": 6,
+      "meshes": [
+        {
+          "name": "BananaFlowerBud",
+          "triangles": 80,
+          "vertices": 42
+        },
+        {
+          "name": "BananaLeaves",
+          "triangles": 190,
+          "vertices": 156
+        },
+        {
+          "name": "BananaPetioles",
+          "triangles": 168,
+          "vertices": 112
+        },
+        {
+          "name": "MatookeBananas",
+          "triangles": 144,
+          "vertices": 96
+        },
+        {
+          "name": "Pseudostem",
+          "triangles": 86,
+          "vertices": 48
+        },
+        {
+          "name": "RachisStalk",
+          "triangles": 40,
+          "vertices": 25
+        }
+      ],
+      "materialCount": 6,
+      "materials": [
+        "BananaDrySheath",
+        "BananaFlowerHeart",
+        "BananaLeafFoliage",
+        "BananaPseudostem",
+        "BananaStalk",
+        "MatookeGreenFruit"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -1.853,
+          -2.452,
+          0.0
+        ],
+        "max": [
+          3.043,
+          2.083,
+          4.18
+        ],
+        "height": 4.18
+      }
+    }
+  }
+}

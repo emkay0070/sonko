@@ -1,0 +1,264 @@
+{
+  "milestone": "BAF-01",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T15:36:53.639Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 727660,
+      "rawKb": 710.6,
+      "optBytes": 56400,
+      "optKb": 55.1,
+      "compressionRatio": 0.078,
+      "optimizeMs": 192,
+      "texturesBefore": [
+        {
+          "name": "BananaStemAlbedo",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 357640
+        },
+        {
+          "name": "BananaStemRoughness",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 173952
+        },
+        {
+          "name": "BananaLeafAlbedo",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 119902
+        },
+        {
+          "name": "BananaLeafRoughness",
+          "mime": "image/png",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 20286
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "BananaStemAlbedo",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 11434
+        },
+        {
+          "name": "BananaStemRoughness",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 4276
+        },
+        {
+          "name": "BananaLeafAlbedo",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 8292
+        },
+        {
+          "name": "BananaLeafRoughness",
+          "mime": "image/webp",
+          "size": [
+            512,
+            512
+          ],
+          "bytes": 2096
+        }
+      ],
+      "threeStats": {
+        "meshCount": 7,
+        "totalTris": 1812,
+        "nanPositions": 0,
+        "cutoutMats": 1,
+        "doubleSidedMats": 1,
+        "doubleSidedNames": [
+          "BananaLeafFoliage"
+        ],
+        "singleSidedNames": [
+          "BananaPseudostem",
+          "BananaDrySheath",
+          "BananaStalk",
+          "BananaStalk",
+          "MatookeGreenFruit",
+          "BananaFlowerHeart"
+        ],
+        "materials": [
+          "BananaPseudostem",
+          "BananaDrySheath",
+          "BananaLeafFoliage",
+          "BananaStalk",
+          "MatookeGreenFruit",
+          "BananaFlowerHeart"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 4.184,
+          "width": 5.064,
+          "height": 4.184,
+          "depth": 4.709
+        },
+        "texDims": [
+          {
+            "mat": "BananaPseudostem",
+            "w": 512,
+            "h": 512
+          },
+          {
+            "mat": "BananaLeafFoliage",
+            "w": 512,
+            "h": 512
+          }
+        ]
+      }
+    },
+    "lod1": {
+      "rawBytes": 213248,
+      "rawKb": 208.3,
+      "optBytes": 29356,
+      "optKb": 28.7,
+      "compressionRatio": 0.138,
+      "optimizeMs": 70,
+      "texturesBefore": [
+        {
+          "name": "BananaStemAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 94823
+        },
+        {
+          "name": "BananaStemRoughness",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 44269
+        },
+        {
+          "name": "BananaLeafAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 42352
+        },
+        {
+          "name": "BananaLeafRoughness",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 7144
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "BananaStemAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 5376
+        },
+        {
+          "name": "BananaStemRoughness",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 1798
+        },
+        {
+          "name": "BananaLeafAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 3800
+        },
+        {
+          "name": "BananaLeafRoughness",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 948
+        }
+      ],
+      "threeStats": {
+        "meshCount": 6,
+        "totalTris": 708,
+        "nanPositions": 0,
+        "cutoutMats": 1,
+        "doubleSidedMats": 1,
+        "doubleSidedNames": [
+          "BananaLeafFoliage"
+        ],
+        "singleSidedNames": [
+          "BananaPseudostem",
+          "BananaStalk",
+          "BananaStalk",
+          "MatookeGreenFruit",
+          "BananaFlowerHeart"
+        ],
+        "materials": [
+          "BananaPseudostem",
+          "BananaLeafFoliage",
+          "BananaStalk",
+          "MatookeGreenFruit",
+          "BananaFlowerHeart"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 4.18,
+          "width": 4.896,
+          "height": 4.18,
+          "depth": 4.535
+        },
+        "texDims": [
+          {
+            "mat": "BananaPseudostem",
+            "w": 512,
+            "h": 512
+          },
+          {
+            "mat": "BananaLeafFoliage",
+            "w": 512,
+            "h": 512
+          }
+        ]
+      }
+    }
+  }
+}

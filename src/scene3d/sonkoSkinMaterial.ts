@@ -279,9 +279,11 @@ export function applySonkoFacialSupportMaterials(mat: THREE.MeshStandardMaterial
 
   if (name === 'eyes' || name === 'eye') {
     if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
-    mat.roughness = 0.14;
+    // Gentle linear lift keeps warm dark-brown irises readable without white-out glare
+    mat.color.setRGB(1.08, 1.05, 1.02);
+    mat.roughness = 0.10;
     mat.metalness = 0.0;
-    mat.envMapIntensity = 0.85;
+    mat.envMapIntensity = 0.95;
     mat.needsUpdate = true;
     return;
   }
@@ -290,11 +292,12 @@ export function applySonkoFacialSupportMaterials(mat: THREE.MeshStandardMaterial
     if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
     mat.side = THREE.DoubleSide;
     mat.transparent = true;
-    mat.alphaTest = name === 'eyelashes' ? 0.12 : 0.10;
+    mat.alphaTest = name === 'eyelashes' ? 0.16 : 0.12;
     mat.depthWrite = false;
-    mat.roughness = 0.72;
+    mat.color.set(name === 'eyelashes' ? '#1A1210' : '#261914');
+    mat.roughness = 0.78;
     mat.metalness = 0.0;
-    mat.envMapIntensity = 0.25;
+    mat.envMapIntensity = 0.18;
     mat.needsUpdate = true;
     return;
   }

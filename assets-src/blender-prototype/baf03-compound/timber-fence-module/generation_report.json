@@ -1,0 +1,98 @@
+{
+  "milestone": "BAF-03",
+  "method": "Modular bpy 4.2.23 LTS + Procedural PBR (BAF-03 Architecture & Props)",
+  "asset": "baf03_timber_fence_module",
+  "displayName": "Timber Paling Fence Module (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 3885.3,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/timber-fence-module/timber-fence-module_lod0_raw.glb",
+      "bytes": 616368,
+      "kb": 601.9,
+      "generationMs": 197.9,
+      "textureSize": 256,
+      "totalTriangles": 312,
+      "totalVertices": 208,
+      "meshCount": 2,
+      "meshes": [
+        {
+          "name": "FenceCurb",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "TimberFencePalings",
+          "triangles": 300,
+          "vertices": 200
+        }
+      ],
+      "materialCount": 2,
+      "materials": [
+        "FenceBrickCurb",
+        "FenceTimber"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -1.6,
+          -0.11,
+          0.0
+        ],
+        "max": [
+          1.6,
+          0.11,
+          1.48
+        ],
+        "height": 1.48,
+        "width": 3.2,
+        "depth": 0.22
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/timber-fence-module/timber-fence-module_lod1_raw.glb",
+      "bytes": 169276,
+      "kb": 165.3,
+      "generationMs": 109.6,
+      "textureSize": 128,
+      "totalTriangles": 216,
+      "totalVertices": 144,
+      "meshCount": 2,
+      "meshes": [
+        {
+          "name": "FenceCurb",
+          "triangles": 12,
+          "vertices": 8
+        },
+        {
+          "name": "TimberFencePalings",
+          "triangles": 204,
+          "vertices": 136
+        }
+      ],
+      "materialCount": 2,
+      "materials": [
+        "FenceBrickCurb",
+        "FenceTimber"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -1.6,
+          -0.11,
+          0.0
+        ],
+        "max": [
+          1.6,
+          0.11,
+          1.48
+        ],
+        "height": 1.48,
+        "width": 3.2,
+        "depth": 0.22
+      }
+    }
+  }
+}

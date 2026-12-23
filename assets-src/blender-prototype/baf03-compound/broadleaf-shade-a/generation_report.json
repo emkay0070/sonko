@@ -1,0 +1,98 @@
+{
+  "milestone": "BAF-03",
+  "method": "Method B \u2014 bpy 4.2.23 LTS + Geometry Nodes + Procedural PBR (BAF-03 Refined)",
+  "asset": "baf03_broadleaf_shade_a",
+  "displayName": "Broadleaf Shade Tree (BAF-03)",
+  "blenderVersion": "4.2.23 LTS",
+  "buildHash": "d0cbe84903e8",
+  "totalRunMs": 4770.2,
+  "thumbnail": "thumb.png",
+  "tiers": {
+    "lod0": {
+      "tier": "lod0",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/broadleaf-shade-a/broadleaf-shade-a_lod0_raw.glb",
+      "bytes": 1674520,
+      "kb": 1635.3,
+      "generationMs": 836.9,
+      "textureSize": 512,
+      "totalTriangles": 2173,
+      "totalVertices": 2060,
+      "meshCount": 2,
+      "meshes": [
+        {
+          "name": "BroadleafTrunkBranches",
+          "triangles": 773,
+          "vertices": 485
+        },
+        {
+          "name": "BroadleafCanopy",
+          "triangles": 1400,
+          "vertices": 1575
+        }
+      ],
+      "materialCount": 2,
+      "materials": [
+        "BroadleafBark",
+        "BroadleafFoliage"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -5.422,
+          -6.565,
+          -0.051
+        ],
+        "max": [
+          5.212,
+          5.139,
+          7.299
+        ],
+        "height": 7.349,
+        "width": 10.634,
+        "depth": 11.705
+      }
+    },
+    "lod1": {
+      "tier": "lod1",
+      "outputPath": "/app/applet/assets-src/blender-prototype/baf03-compound/broadleaf-shade-a/broadleaf-shade-a_lod1_raw.glb",
+      "bytes": 464248,
+      "kb": 453.4,
+      "generationMs": 349.3,
+      "textureSize": 256,
+      "totalTriangles": 977,
+      "totalVertices": 851,
+      "meshCount": 2,
+      "meshes": [
+        {
+          "name": "BroadleafTrunkBranches",
+          "triangles": 497,
+          "vertices": 311
+        },
+        {
+          "name": "BroadleafCanopy",
+          "triangles": 480,
+          "vertices": 540
+        }
+      ],
+      "materialCount": 2,
+      "materials": [
+        "BroadleafBark",
+        "BroadleafFoliage"
+      ],
+      "blenderZUpBoundsMeters": {
+        "min": [
+          -5.482,
+          -5.696,
+          -0.049
+        ],
+        "max": [
+          6.659,
+          5.073,
+          6.925
+        ],
+        "height": 6.974,
+        "width": 12.141,
+        "depth": 10.769
+      }
+    }
+  }
+}

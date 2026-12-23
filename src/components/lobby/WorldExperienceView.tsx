@@ -262,11 +262,11 @@ export function WorldExperienceView({
     if (selectedWeatherMode !== 'auto') {
       return WEATHER_SPECS[selectedWeatherMode];
     }
-    if (activePlaceSpec.venueId === 'entebbe_sand') return WEATHER_SPECS.breezy;
-    if (activePlaceSpec.venueId === 'jinja_rain') return WEATHER_SPECS.light_rain;
-    if (activePlaceSpec.venueId === 'ndere_night') return WEATHER_SPECS.misty_dew;
+    if (activeVenueSpec.id === 'entebbe_sand') return WEATHER_SPECS.breezy;
+    if (activeVenueSpec.id === 'trading_centre') return WEATHER_SPECS.light_rain;
+    if (activeVenueSpec.id === 'ndere_night') return WEATHER_SPECS.misty_dew;
     return WEATHER_SPECS.clear;
-  }, [selectedWeatherMode, activePlaceSpec.venueId, activeWeatherOpt.label, activeWeatherOpt.hint]);
+  }, [selectedWeatherMode, activeVenueSpec.id, activeWeatherOpt.label, activeWeatherOpt.hint]);
 
   const activeVista = useMemo(
     () => SCENIC_VISTAS.find((v) => v.id === cameraPreset) ?? SCENIC_VISTAS[0],

@@ -1,10 +1,11 @@
-import type {
-  ChallengeModifierId,
-  ChallengeModifiers,
-  CourtVenueId,
-  Difficulty,
-  LandingPreviewMode,
-  WeatherCondition,
+import {
+  normalizeVenueId,
+  type ChallengeModifierId,
+  type ChallengeModifiers,
+  type CourtVenueInput,
+  type Difficulty,
+  type LandingPreviewMode,
+  type WeatherCondition,
 } from './types';
 
 export type ScoopMode = 'instant' | 'timed_sweetspot';
@@ -397,14 +398,15 @@ export interface EffectiveGameplayRules extends DifficultyProfile {
 export function resolveEffectiveGameplayRules(
   difficulty: Difficulty,
   modifiers: Partial<ChallengeModifiers> | undefined,
-  venue: CourtVenueId = 'kampala_murram'
+  venue: CourtVenueInput = 'kampala_murram'
 ): EffectiveGameplayRules {
   const cleanDiff = sanitizeDifficulty(difficulty);
+  const canonicalVenue = normalizeVenueId(venue);
   const mods = sanitizeChallengeModifiers(modifiers);
   const base = DIFFICULTY_PROFILES[cleanDiff];
 
   // Venue chalk adjustment: Ndere night festival court already has tighter margins
-  let lineTolerance = base.lineTolerance + (venue === 'ndere_night' ? 0.003 : 0);
+  let lineTolerance = base.lineTolerance + (canonicalVenue === 'ndere_night' ? 0.003 : 0);
 
   let landingPreviewMode = base.landingPreviewMode;
   let previewArcFraction = base.previewArcFraction;

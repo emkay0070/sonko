@@ -1,0 +1,296 @@
+{
+  "milestone": "BAF-03",
+  "status": "verified",
+  "verifiedAt": "2026-12-22T16:04:26.301Z",
+  "sharpAvailable": true,
+  "tiers": {
+    "lod0": {
+      "rawBytes": 616368,
+      "rawKb": 601.9,
+      "optBytes": 62308,
+      "optKb": 60.8,
+      "compressionRatio": 0.101,
+      "optimizeMs": 56,
+      "parseMs": 3,
+      "texturesBefore": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 188322
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 89358
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 48710
+        },
+        {
+          "name": "TimberNormal",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 160230
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 65569
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/png",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 39182
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 27654
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 5632
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 4276
+        },
+        {
+          "name": "TimberNormal",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 9576
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 878
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/webp",
+          "size": [
+            256,
+            256
+          ],
+          "bytes": 1116
+        }
+      ],
+      "threeStats": {
+        "meshCount": 2,
+        "totalTris": 312,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "FenceBrickCurb",
+          "FenceTimber"
+        ],
+        "materials": [
+          "FenceBrickCurb",
+          "FenceTimber"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 1.48,
+          "width": 3.2,
+          "height": 1.48,
+          "depth": 0.22
+        }
+      }
+    },
+    "lod1": {
+      "rawBytes": 169276,
+      "rawKb": 165.3,
+      "optBytes": 28200,
+      "optKb": 27.5,
+      "compressionRatio": 0.167,
+      "optimizeMs": 30,
+      "parseMs": 3,
+      "texturesBefore": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 45802
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 23571
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 13263
+        },
+        {
+          "name": "TimberNormal",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 41119
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 16912
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/png",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 10346
+        }
+      ],
+      "texturesAfter": [
+        {
+          "name": "TerracottaBrickNormal",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 8446
+        },
+        {
+          "name": "TerracottaBrickAlbedo",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 3156
+        },
+        {
+          "name": "TerracottaBrickRough",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 2008
+        },
+        {
+          "name": "TimberNormal",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 3078
+        },
+        {
+          "name": "TimberAlbedo",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 370
+        },
+        {
+          "name": "TimberRough",
+          "mime": "image/webp",
+          "size": [
+            128,
+            128
+          ],
+          "bytes": 478
+        }
+      ],
+      "threeStats": {
+        "meshCount": 2,
+        "totalTris": 216,
+        "nanPositions": 0,
+        "cutoutMats": 0,
+        "doubleSidedMats": 0,
+        "doubleSidedNames": [],
+        "singleSidedNames": [
+          "FenceBrickCurb",
+          "FenceTimber"
+        ],
+        "materials": [
+          "FenceBrickCurb",
+          "FenceTimber"
+        ],
+        "yUpBounds": {
+          "minY": 0,
+          "maxY": 1.48,
+          "width": 3.2,
+          "height": 1.48,
+          "depth": 0.22
+        }
+      }
+    }
+  }
+}

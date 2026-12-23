@@ -236,9 +236,9 @@ export function PlayExperienceView({
         id: 'uganda_tour',
         title: 'Uganda Tour',
         kicker: 'Regional Circuit',
-        meta: `${venuesConquered}/4 Stamps · Next: ${nextTourVenue.shortName}`,
+        meta: `${venuesConquered}/${COURT_VENUES.length} Stamps · Next: ${nextTourVenue.shortName}`,
         description:
-          'Play Kampala, Entebbe, Jinja, and Ndere courtyards with either Traditional 9-Class X-Court or Digital rules.',
+          'Play Kampala, Primary Schoolyard, Entebbe, Trading Centre, and Ndere courtyards with either Traditional 9-Class X-Court or Digital rules.',
         image: compoundBackdropImg,
         mode: 'VS_BOT',
         launchLabel: `Play ${nextTourVenue.shortName}`,
@@ -823,7 +823,7 @@ export function PlayExperienceView({
                               Next: {nextTourVenue.name}
                             </div>
                             <div className={`text-[11px] text-[#E5D3BE] ${UI_TEXT.monoNum}`}>
-                              {venuesConquered}/4 Stamps Earned · {nextTourVenue.cowrieMultiplier}x
+                              {venuesConquered}/{COURT_VENUES.length} Stamps Earned · {nextTourVenue.cowrieMultiplier}x
                             </div>
                           </div>
                           <Trophy className="w-4 h-4 text-[#EFB342] shrink-0" aria-hidden="true" />

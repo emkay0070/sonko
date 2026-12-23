@@ -5,6 +5,7 @@ import {
   Globe,
   Home,
   Settings,
+  Sparkles,
   Swords,
   Trophy,
   User,
@@ -109,6 +110,15 @@ export function LobbyTopBar({
           >
             <Globe className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
             <span>Website</span>
+          </Link>
+
+          <Link
+            to="/studio"
+            title="Open Character Studio & SONKO Library"
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-[#EFB342] hover:text-[#F5ECDD] bg-[#18251F]/55 hover:bg-[#18251F]/85 border border-[#EFB342]/30 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#EFB342]" aria-hidden="true" />
+            <span>Studio</span>
           </Link>
         </div>
 

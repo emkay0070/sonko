@@ -118,7 +118,7 @@ const NAMUKASA_BASE_PARAMS: Record<string, unknown> = {
   // CRITICAL (SCE-02): Export neutral white multiplier so native melanin albedo
   // is never double-darkened inside the GLB. Runtime tones are calibrated by sonkoSkinMaterial.ts.
   skinTint: '#ffffff',
-  eyes: 'blackbrown',
+  eyes: 'darkbrown',
   eyebrows: 'eyebrow010',
   eyelashes: 'eyelashes01',
   // CRITICAL (SCE-02): Hair attaches dynamically via `sonkoHairSystem.ts` (4 selectable African styles).
@@ -142,20 +142,19 @@ const OUTFIT_SPECS: OutfitRecipeSpec[] = [
     label: 'Modern Kitenge',
     filePrefix: 'namukasa',
     description:
-      'Contemporary tailored peplum top and knee-length pencil skirt in cobalt/gold Ankara floral with flat sandals.',
+      'Youthful tailored short-sleeve collared cream top paired with a knee-length cobalt/gold geometric Ankara wrap skirt and flat sandals.',
     garmentParams: {
-      top: 'peplum_top',
-      bottom: 'pencil_skirt_midi',
+      top: 'school_shirt',
+      bottom: 'wrapper_knee',
       garmentStyles: {
-        peplum_top: {
-          pattern: 'ankara_floral',
-          color: '#1756CC',
-          color2: '#FACC15',
+        school_shirt: {
+          pattern: 'solid',
+          color: '#FAF3E8',
         },
-        pencil_skirt_midi: {
-          pattern: 'ankara_floral',
+        wrapper_knee: {
+          pattern: 'ankara',
           color: '#1756CC',
-          color2: '#FACC15',
+          color2: '#F59E0B',
         },
       },
       shoes: 'sandals',
@@ -627,8 +626,8 @@ async function main() {
 
   const defaultOutfit = outfitManifest.modern_kitenge;
   const manifest = {
-    schemaVersion: '2.0.0',
-    milestone: 'SCE-02',
+    schemaVersion: '2.1.0',
+    milestone: 'SCE-02R',
     characterId: 'namukasa',
     displayName: 'Namukasa',
     targetHeightMeters: 1.31,
