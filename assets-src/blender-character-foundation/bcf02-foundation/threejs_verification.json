@@ -1,0 +1,772 @@
+{
+  "milestone": "BCF-05 Multi-LOD Verification",
+  "generatedAt": "2026-12-24T08:15:38.526Z",
+  "variants": {
+    "lod0StudioBlend": {
+      "key": "lod0StudioBlend",
+      "label": "LOD0 Studio (Hair BLEND)",
+      "rawGlbBytes": 4781624,
+      "optGlbBytes": 962448,
+      "optGlbKb": 939.9,
+      "compressionRatioPercent": 79.9,
+      "heightMeters": 1.3427,
+      "widthMeters": 0.4078,
+      "depthMeters": 0.311,
+      "boundsMinYMeters": -0.00002,
+      "groundedWithin2mm": true,
+      "meshPrimitives": 8,
+      "skinnedMeshes": 8,
+      "materialCount": 8,
+      "totalVertices": 29003,
+      "totalTriangles": 47880,
+      "hairTriangles": 2880,
+      "bodyAndOutfitTriangles": 45000,
+      "totalBonesFound": 29,
+      "mappedRigBones": 19,
+      "coreSonkoBonesMatched": "19/19",
+      "hipsRestYMeters": 0.6796,
+      "morphTargetCount": 28,
+      "morphBoundMeshes": 4,
+      "morphMatchesExpected": true,
+      "hairAlpha": {
+        "name": "Mat_BCF02_HairCards_namukasa_ref",
+        "alphaMode": "BLEND",
+        "alphaCutoff": 0.5
+      },
+      "hairAlphaMatchesExpected": true,
+      "runtimeClipsVerified": {
+        "idle": true,
+        "walk": true,
+        "hop": true,
+        "hop_right": true,
+        "bend": true
+      },
+      "allClipsFinite": true,
+      "estimatedTextureVramMbWithMipmaps": 11.33,
+      "textures": [
+        {
+          "name": "tex_bcf_skin_namukasa_ref_albedo",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "encodedBytes": 13696,
+          "estimatedRgbaVramMb": 5.332
+        },
+        {
+          "name": "tex_bcf_skin_namukasa_ref_rough",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 262,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "eyebrows_eyebrow003",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 26388,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "eyelashes_eyelashes01",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 34326,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_eyes",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 5110,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_coily_card",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 256,
+          "encodedBytes": 103926,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "teeth_teeth_base",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 19322,
+          "estimatedRgbaVramMb": 0.333
+        }
+      ],
+      "meshes": [
+        {
+          "name": "BCF02_Body",
+          "tris": 26756,
+          "verts": 14517,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_CottonTop",
+          "tris": 7168,
+          "verts": 3580,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyebrows",
+          "tris": 192,
+          "verts": 124,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyelashes",
+          "tris": 368,
+          "verts": 250,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyes",
+          "tris": 1060,
+          "verts": 552,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_HairCards",
+          "tris": 2880,
+          "verts": 4320,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Shorts",
+          "tris": 2336,
+          "verts": 1166,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Teeth",
+          "tris": 7120,
+          "verts": 4494,
+          "morphs": 28,
+          "skinned": true
+        }
+      ]
+    },
+    "lod0StudioMask": {
+      "key": "lod0StudioMask",
+      "label": "LOD0 Studio (Hair MASK)",
+      "rawGlbBytes": 4781624,
+      "optGlbBytes": 962468,
+      "optGlbKb": 939.9,
+      "compressionRatioPercent": 79.9,
+      "heightMeters": 1.3427,
+      "widthMeters": 0.4078,
+      "depthMeters": 0.311,
+      "boundsMinYMeters": -0.00002,
+      "groundedWithin2mm": true,
+      "meshPrimitives": 8,
+      "skinnedMeshes": 8,
+      "materialCount": 8,
+      "totalVertices": 29003,
+      "totalTriangles": 47880,
+      "hairTriangles": 2880,
+      "bodyAndOutfitTriangles": 45000,
+      "totalBonesFound": 29,
+      "mappedRigBones": 19,
+      "coreSonkoBonesMatched": "19/19",
+      "hipsRestYMeters": 0.6796,
+      "morphTargetCount": 28,
+      "morphBoundMeshes": 4,
+      "morphMatchesExpected": true,
+      "hairAlpha": {
+        "name": "Mat_BCF02_HairCards_namukasa_ref",
+        "alphaMode": "MASK",
+        "alphaCutoff": 0.36
+      },
+      "hairAlphaMatchesExpected": true,
+      "runtimeClipsVerified": {
+        "idle": true,
+        "walk": true,
+        "hop": true,
+        "hop_right": true,
+        "bend": true
+      },
+      "allClipsFinite": true,
+      "estimatedTextureVramMbWithMipmaps": 11.33,
+      "textures": [
+        {
+          "name": "tex_bcf_skin_namukasa_ref_albedo",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "encodedBytes": 13696,
+          "estimatedRgbaVramMb": 5.332
+        },
+        {
+          "name": "tex_bcf_skin_namukasa_ref_rough",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 262,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "eyebrows_eyebrow003",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 26388,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "eyelashes_eyelashes01",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 34326,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_eyes",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 5110,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_coily_card",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 256,
+          "encodedBytes": 103926,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "teeth_teeth_base",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 19322,
+          "estimatedRgbaVramMb": 0.333
+        }
+      ],
+      "meshes": [
+        {
+          "name": "BCF02_Body",
+          "tris": 26756,
+          "verts": 14517,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_CottonTop",
+          "tris": 7168,
+          "verts": 3580,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyebrows",
+          "tris": 192,
+          "verts": 124,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyelashes",
+          "tris": 368,
+          "verts": 250,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyes",
+          "tris": 1060,
+          "verts": 552,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_HairCards",
+          "tris": 2880,
+          "verts": 4320,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Shorts",
+          "tris": 2336,
+          "verts": 1166,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Teeth",
+          "tris": 7120,
+          "verts": 4494,
+          "morphs": 28,
+          "skinned": true
+        }
+      ]
+    },
+    "lod1GameplayBlend": {
+      "key": "lod1GameplayBlend",
+      "label": "LOD1 Gameplay (Hair BLEND)",
+      "rawGlbBytes": 3164764,
+      "optGlbBytes": 401792,
+      "optGlbKb": 392.4,
+      "compressionRatioPercent": 87.3,
+      "heightMeters": 1.3428,
+      "widthMeters": 0.4083,
+      "depthMeters": 0.3117,
+      "boundsMinYMeters": -0.00007,
+      "groundedWithin2mm": true,
+      "meshPrimitives": 8,
+      "skinnedMeshes": 8,
+      "materialCount": 8,
+      "totalVertices": 10280,
+      "totalTriangles": 13690,
+      "hairTriangles": 1958,
+      "bodyAndOutfitTriangles": 11732,
+      "totalBonesFound": 29,
+      "mappedRigBones": 19,
+      "coreSonkoBonesMatched": "19/19",
+      "hipsRestYMeters": 0.6796,
+      "morphTargetCount": 28,
+      "morphBoundMeshes": 4,
+      "morphMatchesExpected": true,
+      "hairAlpha": {
+        "name": "Mat_BCF02_HairCards_namukasa_ref",
+        "alphaMode": "BLEND",
+        "alphaCutoff": 0.5
+      },
+      "hairAlphaMatchesExpected": true,
+      "runtimeClipsVerified": {
+        "idle": true,
+        "walk": true,
+        "hop": true,
+        "hop_right": true,
+        "bend": true
+      },
+      "allClipsFinite": true,
+      "estimatedTextureVramMbWithMipmaps": 3.831,
+      "textures": [
+        {
+          "name": "tex_bcf_skin_namukasa_ref_albedo",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 5030,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_skin_namukasa_ref_rough",
+          "mimeType": "image/webp",
+          "width": 128,
+          "height": 128,
+          "encodedBytes": 148,
+          "estimatedRgbaVramMb": 0.083
+        },
+        {
+          "name": "eyebrows_eyebrow003",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 9950,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "eyelashes_eyelashes01",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 16980,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "tex_bcf_eyes",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 5110,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_coily_card",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 128,
+          "encodedBytes": 36720,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "teeth_teeth_base",
+          "mimeType": "image/webp",
+          "width": 128,
+          "height": 128,
+          "encodedBytes": 8200,
+          "estimatedRgbaVramMb": 0.083
+        }
+      ],
+      "meshes": [
+        {
+          "name": "BCF02_Body_LOD1",
+          "tris": 6688,
+          "verts": 3813,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_CottonTop_LOD1",
+          "tris": 2292,
+          "verts": 1142,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyebrows",
+          "tris": 192,
+          "verts": 124,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyelashes",
+          "tris": 368,
+          "verts": 250,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyes_LOD1",
+          "tris": 402,
+          "verts": 223,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_HairCards_LOD1",
+          "tris": 1958,
+          "verts": 3398,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Shorts_LOD1",
+          "tris": 794,
+          "verts": 395,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Teeth_LOD1",
+          "tris": 996,
+          "verts": 935,
+          "morphs": 28,
+          "skinned": true
+        }
+      ]
+    },
+    "lod1GameplayMask": {
+      "key": "lod1GameplayMask",
+      "label": "LOD1 Gameplay (Hair MASK)",
+      "rawGlbBytes": 3164764,
+      "optGlbBytes": 401808,
+      "optGlbKb": 392.4,
+      "compressionRatioPercent": 87.3,
+      "heightMeters": 1.3428,
+      "widthMeters": 0.4083,
+      "depthMeters": 0.3117,
+      "boundsMinYMeters": -0.00007,
+      "groundedWithin2mm": true,
+      "meshPrimitives": 8,
+      "skinnedMeshes": 8,
+      "materialCount": 8,
+      "totalVertices": 10280,
+      "totalTriangles": 13690,
+      "hairTriangles": 1958,
+      "bodyAndOutfitTriangles": 11732,
+      "totalBonesFound": 29,
+      "mappedRigBones": 19,
+      "coreSonkoBonesMatched": "19/19",
+      "hipsRestYMeters": 0.6796,
+      "morphTargetCount": 28,
+      "morphBoundMeshes": 4,
+      "morphMatchesExpected": true,
+      "hairAlpha": {
+        "name": "Mat_BCF02_HairCards_namukasa_ref",
+        "alphaMode": "MASK",
+        "alphaCutoff": 0.36
+      },
+      "hairAlphaMatchesExpected": true,
+      "runtimeClipsVerified": {
+        "idle": true,
+        "walk": true,
+        "hop": true,
+        "hop_right": true,
+        "bend": true
+      },
+      "allClipsFinite": true,
+      "estimatedTextureVramMbWithMipmaps": 3.831,
+      "textures": [
+        {
+          "name": "tex_bcf_skin_namukasa_ref_albedo",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 5030,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_skin_namukasa_ref_rough",
+          "mimeType": "image/webp",
+          "width": 128,
+          "height": 128,
+          "encodedBytes": 148,
+          "estimatedRgbaVramMb": 0.083
+        },
+        {
+          "name": "eyebrows_eyebrow003",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 9950,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "eyelashes_eyelashes01",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 16980,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "tex_bcf_eyes",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "encodedBytes": 5110,
+          "estimatedRgbaVramMb": 1.333
+        },
+        {
+          "name": "tex_bcf_coily_card",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 128,
+          "encodedBytes": 36720,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "teeth_teeth_base",
+          "mimeType": "image/webp",
+          "width": 128,
+          "height": 128,
+          "encodedBytes": 8200,
+          "estimatedRgbaVramMb": 0.083
+        }
+      ],
+      "meshes": [
+        {
+          "name": "BCF02_Body_LOD1",
+          "tris": 6688,
+          "verts": 3813,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_CottonTop_LOD1",
+          "tris": 2292,
+          "verts": 1142,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyebrows",
+          "tris": 192,
+          "verts": 124,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyelashes",
+          "tris": 368,
+          "verts": 250,
+          "morphs": 28,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Eyes_LOD1",
+          "tris": 402,
+          "verts": 223,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_HairCards_LOD1",
+          "tris": 1958,
+          "verts": 3398,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Shorts_LOD1",
+          "tris": 794,
+          "verts": 395,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Teeth_LOD1",
+          "tris": 996,
+          "verts": 935,
+          "morphs": 28,
+          "skinned": true
+        }
+      ]
+    },
+    "lod2Far": {
+      "key": "lod2Far",
+      "label": "LOD2 Far / Crowd (Hair MASK)",
+      "rawGlbBytes": 1654540,
+      "optGlbBytes": 105340,
+      "optGlbKb": 102.9,
+      "compressionRatioPercent": 93.6,
+      "heightMeters": 1.3435,
+      "widthMeters": 0.4081,
+      "depthMeters": 0.3123,
+      "boundsMinYMeters": -0.00052,
+      "groundedWithin2mm": true,
+      "meshPrimitives": 4,
+      "skinnedMeshes": 4,
+      "materialCount": 4,
+      "totalVertices": 3904,
+      "totalTriangles": 4305,
+      "hairTriangles": 979,
+      "bodyAndOutfitTriangles": 3326,
+      "totalBonesFound": 29,
+      "mappedRigBones": 19,
+      "coreSonkoBonesMatched": "19/19",
+      "hipsRestYMeters": 0.6796,
+      "morphTargetCount": 0,
+      "morphBoundMeshes": 0,
+      "morphMatchesExpected": true,
+      "hairAlpha": {
+        "name": "Mat_BCF02_HairCards_namukasa_ref",
+        "alphaMode": "MASK",
+        "alphaCutoff": 0.36
+      },
+      "hairAlphaMatchesExpected": true,
+      "runtimeClipsVerified": {
+        "idle": true,
+        "walk": true,
+        "hop": true,
+        "hop_right": true,
+        "bend": true
+      },
+      "allClipsFinite": true,
+      "estimatedTextureVramMbWithMipmaps": 0.749,
+      "textures": [
+        {
+          "name": "tex_bcf_skin_namukasa_ref_albedo",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 1892,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "tex_bcf_skin_namukasa_ref_rough",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 256,
+          "encodedBytes": 268,
+          "estimatedRgbaVramMb": 0.333
+        },
+        {
+          "name": "tex_bcf_coily_card",
+          "mimeType": "image/webp",
+          "width": 256,
+          "height": 64,
+          "encodedBytes": 11030,
+          "estimatedRgbaVramMb": 0.083
+        }
+      ],
+      "meshes": [
+        {
+          "name": "BCF02_Body_LOD2",
+          "tris": 2140,
+          "verts": 1344,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_CottonTop_LOD2",
+          "tris": 860,
+          "verts": 426,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_HairCards_LOD2",
+          "tris": 979,
+          "verts": 1973,
+          "morphs": 0,
+          "skinned": true
+        },
+        {
+          "name": "BCF02_Shorts_LOD2",
+          "tris": 326,
+          "verts": 161,
+          "morphs": 0,
+          "skinned": true
+        }
+      ]
+    }
+  },
+  "pf02bComparison": {
+    "sce02rBaseline": {
+      "trisBodyOnly": 16113,
+      "glbKb": 975,
+      "primitives": 20,
+      "materials": 14,
+      "vramMbEstimate": 16
+    },
+    "bcf05Lod1Gameplay": {
+      "trisTotalIncludingHairAndOutfit": 13690,
+      "trisBodyAndOutfit": 11732,
+      "trisHair": 1958,
+      "glbKb": 392.4,
+      "primitives": 8,
+      "materials": 8,
+      "vramMbEstimate": 3.831,
+      "allCoreBonesMatched": true,
+      "allClipsVerified": true,
+      "morphTargetCount": 28
+    },
+    "alphaEvaluation": {
+      "blendLod1Kb": 392.4,
+      "maskLod1Kb": 392.4,
+      "blendMode": {
+        "name": "Mat_BCF02_HairCards_namukasa_ref",
+        "alphaMode": "BLEND",
+        "alphaCutoff": 0.5
+      },
+      "maskMode": {
+        "name": "Mat_BCF02_HairCards_namukasa_ref",
+        "alphaMode": "MASK",
+        "alphaCutoff": 0.36
+      },
+      "recommendation": "Use MASK (alphaCutoff=0.36) on LOD1 gameplay & LOD2 crowd for single-pass depth-tested zero-sort overhead across 4+ courtyard characters; keep BLEND on LOD0 Studio close-up portrait when soft wispy edge feathering is prioritized."
+    }
+  }
+}

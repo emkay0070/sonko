@@ -5,7 +5,7 @@ import {
   load3DModelFromUrl,
 } from './modelLoader';
 import { StoneCatalogItem, WorldPlaceId } from '../game/progression';
-import { SpeechState } from '../game/types';
+import { HairStyle, SpeechState } from '../game/types';
 import { CHARACTER_SLOTS, ChildStyle } from './characters';
 import {
   AnimatedGLBMorphState,
@@ -18,28 +18,23 @@ import {
 } from './glbAppearance';
 import { autoRigHumanoidIfNeeded } from './humanoidAutoRig';
 import { CompoundTextureLibrary } from './pbrTextures';
-import { createProceduralChildCharacter } from './proceduralCharacter';
 import {
   CharacterAnimationRig,
   createCharacterAnimationRig,
   LocomotionClipName,
+  MappedRigBones,
   stepCharacterAnimationRig,
 } from './characterAnimations';
 import { activeGroundHeightAt } from './terrain';
 import { readBuiltInAppearances } from '../game/modelPersistence';
 import { perfStore } from './perfInstrumentation';
 import {
-  appearanceToHybridConfig,
-  createAraAnimationRig,
-  isHybridModeEnabledByQuery,
-  isHybridSlotSupported,
-} from './hybridCharacterAdapter';
-import {
-  AttachedSonkoHair,
-  attachSonkoHairstyle,
-  disposeSonkoHair,
-  setSonkoHairLOD,
-} from './sonkoHairSystem';
+  extractSonkoRigBones,
+  getCharacterGlbUrl,
+  getCharacterSpec,
+  getHairGlbUrl,
+} from './blenderCharacterRegistry';
+import { applySonkoFacialSupportMaterials } from './sonkoSkinMaterial';
 
 export type ModelSlotId = ChildStyle | 'prop' | 'stone' | 'surface';
 
@@ -93,34 +88,15 @@ export interface CharacterPoseCommand {
   visible?: boolean;
 }
 
-interface MappedBones {
-  hips?: THREE.Bone;
-  spine?: THREE.Bone;
-  chest?: THREE.Bone;
-  neck?: THREE.Bone;
-  head?: THREE.Bone;
-  shoulderL?: THREE.Bone;
-  upperArmL?: THREE.Bone;
-  foreArmL?: THREE.Bone;
-  handL?: THREE.Bone;
-  shoulderR?: THREE.Bone;
-  upperArmR?: THREE.Bone;
-  foreArmR?: THREE.Bone;
-  handR?: THREE.Bone;
-  thighL?: THREE.Bone;
-  shinL?: THREE.Bone;
-  footL?: THREE.Bone;
-  thighR?: THREE.Bone;
-  shinR?: THREE.Bone;
-  footR?: THREE.Bone;
-}
-
 interface LoadedGLBSlot {
   slot: ModelSlotId;
   wrapper: THREE.Group;
   model: THREE.Object3D;
-  bones: MappedBones;
+  bones: MappedRigBones;
   bindQuats: Map<THREE.Bone, THREE.Quaternion>;
+  bindWorldQuats: Map<THREE.Bone, THREE.Quaternion>;
+  armRestTuckRad: number;
+  isSonkoRig: boolean;
   hipsRestY: number;
   mixer?: THREE.AnimationMixer;
   animRig?: CharacterAnimationRig;
@@ -129,6 +105,8 @@ interface LoadedGLBSlot {
   handStoneMesh: THREE.Mesh;
   appearance: CharacterAppearance;
   customColors?: CustomGLBColors;
+  hairStyle?: HairStyle;
+  modularHairPivot?: THREE.Group;
   baseRotY: number;
   modelHeight: number;
   walkBlend: number;
@@ -146,71 +124,14 @@ interface LoadedGLBSlot {
   rawMaxSpan?: number;
   scaledMaxSpan?: number;
   meshCount?: number;
-  attachedHair?: AttachedSonkoHair;
-  isHybridAra?: boolean;
 }
 
 // Module-scope scratch math objects (zero GC per frame)
 const _deltaEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _deltaQuat = new THREE.Quaternion();
 const _targetQuat = new THREE.Quaternion();
-
-function matchBoneName(name: string, patterns: RegExp[]): boolean {
-  const clean = name.replace(/mixamorig[:_]?/i, '');
-  return patterns.some((re) => re.test(clean));
-}
-
-function extractSkeletonBones(root: THREE.Object3D): {
-  bones: MappedBones;
-  bindQuats: Map<THREE.Bone, THREE.Quaternion>;
-  hipsRestY: number;
-} {
-  const allBones: THREE.Bone[] = [];
-  root.traverse((obj) => {
-    if ((obj as THREE.Bone).isBone) {
-      allBones.push(obj as THREE.Bone);
-    }
-  });
-
-  const find = (patterns: RegExp[], exclude?: RegExp) =>
-    allBones.find((b) => matchBoneName(b.name, patterns) && (!exclude || !exclude.test(b.name)));
-
-  const leftRe = /(^|[._-])(l|left)([._-]|$)|left/i;
-  const rightRe = /(^|[._-])(r|right)([._-]|$)|right/i;
-
-  const bones: MappedBones = {
-    hips: find([/^hips?$/i, /^pelvis$/i, /^root$/i]),
-    spine: find([/^spine$/i, /^spine[_.]?0?1$/i]),
-    chest: find([/^upper[_.]?chest$/i, /^chest$/i, /^spine[_.]?0?2$/i]),
-    neck: find([/^neck/i]),
-    head: find([/^head$/i, /^head[_.]?top/i]),
-    shoulderL: allBones.find((b) => leftRe.test(b.name) && /clavicle|shoulder/i.test(b.name)),
-    upperArmL: allBones.find((b) => leftRe.test(b.name) && /upper[_.]?arm|^arm[._-]|arm$/i.test(b.name) && !/fore|lower/i.test(b.name)),
-    foreArmL: allBones.find((b) => leftRe.test(b.name) && /fore[_.]?arm|lower[_.]?arm|elbow/i.test(b.name)),
-    handL: allBones.find((b) => leftRe.test(b.name) && /hand|wrist/i.test(b.name) && !/thumb|index|middle|ring|pinky/i.test(b.name)),
-    shoulderR: allBones.find((b) => rightRe.test(b.name) && /clavicle|shoulder/i.test(b.name)),
-    upperArmR: allBones.find((b) => rightRe.test(b.name) && /upper[_.]?arm|^arm[._-]|arm$/i.test(b.name) && !/fore|lower/i.test(b.name)),
-    foreArmR: allBones.find((b) => rightRe.test(b.name) && /fore[_.]?arm|lower[_.]?arm|elbow/i.test(b.name)),
-    handR: allBones.find((b) => rightRe.test(b.name) && /hand|wrist/i.test(b.name) && !/thumb|index|middle|ring|pinky/i.test(b.name)),
-    thighL: allBones.find((b) => leftRe.test(b.name) && /up[_.]?leg|thigh|hip/i.test(b.name)),
-    shinL: allBones.find((b) => leftRe.test(b.name) && /leg|shin|calf|knee/i.test(b.name) && !/up[_.]?leg|thigh/i.test(b.name)),
-    footL: allBones.find((b) => leftRe.test(b.name) && /foot|ankle/i.test(b.name)),
-    thighR: allBones.find((b) => rightRe.test(b.name) && /up[_.]?leg|thigh|hip/i.test(b.name)),
-    shinR: allBones.find((b) => rightRe.test(b.name) && /leg|shin|calf|knee/i.test(b.name) && !/up[_.]?leg|thigh/i.test(b.name)),
-    footR: allBones.find((b) => rightRe.test(b.name) && /foot|ankle/i.test(b.name)),
-  };
-
-  const bindQuats = new Map<THREE.Bone, THREE.Quaternion>();
-  for (const b of Object.values(bones)) {
-    if (b) bindQuats.set(b, b.quaternion.clone());
-  }
-
-  return {
-    bones,
-    bindQuats,
-    hipsRestY: bones.hips ? bones.hips.position.y : 0,
-  };
-}
+const _worldBindInv = new THREE.Quaternion();
+const _worldDelta = new THREE.Quaternion();
 
 function applyBoneOffset(
   bone: THREE.Bone | undefined,
@@ -219,16 +140,55 @@ function applyBoneOffset(
   ry: number,
   rz: number,
   dt = 0.016,
-  lambda = 16
+  lambda = 16,
+  bindWorldQuats?: Map<THREE.Bone, THREE.Quaternion>
 ) {
   if (!bone) return;
   const bind = bindQuats.get(bone);
   if (!bind) return;
   _deltaEuler.set(rx, ry, rz, 'XYZ');
   _deltaQuat.setFromEuler(_deltaEuler);
-  _targetQuat.copy(bind).multiply(_deltaQuat);
+  const wBind = bindWorldQuats?.get(bone);
+  if (wBind) {
+    _worldBindInv.copy(wBind).invert();
+    _worldDelta.copy(_worldBindInv).multiply(_deltaQuat).multiply(wBind);
+    _targetQuat.copy(bind).multiply(_worldDelta);
+  } else {
+    _targetQuat.copy(bind).multiply(_deltaQuat);
+  }
   const alpha = 1 - Math.exp(-lambda * Math.max(0.001, dt));
   bone.quaternion.slerp(_targetQuat, alpha);
+}
+
+function measureHairTriangles(root: THREE.Object3D): number {
+  let tris = 0;
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && obj.visible && /hair/i.test(obj.name)) {
+      const geo = (obj as THREE.Mesh).geometry;
+      if (geo) {
+        tris += Math.round(
+          geo.index
+            ? geo.index.count / 3
+            : geo.attributes.position
+              ? geo.attributes.position.count / 3
+              : 0
+        );
+      }
+    }
+  });
+  return tris;
+}
+
+function calibrateModelMaterialsForRuntime(model: THREE.Object3D): void {
+  model.traverse((child) => {
+    if (!(child as THREE.Mesh).isMesh) return;
+    const mesh = child as THREE.Mesh;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const rawMat of mats) {
+      if (!(rawMat instanceof THREE.MeshStandardMaterial)) continue;
+      applySonkoFacialSupportMaterials(rawMat);
+    }
+  });
 }
 
 export class GLBCharacterController {
@@ -236,6 +196,12 @@ export class GLBCharacterController {
   public readonly builtInReadyPromise: Promise<void>;
   private slots = new Map<ModelSlotId, LoadedGLBSlot>();
   private floorMarkers = new Map<ChildStyle, THREE.Group>();
+  private customOverrideSlots = new Set<ModelSlotId>();
+  private desiredAppearances = new Map<ChildStyle, CharacterAppearance>();
+  private desiredCustomColors = new Map<ChildStyle, CustomGLBColors | undefined>();
+  private desiredHairStyles = new Map<ChildStyle, HairStyle>();
+  private hairLoadTokens = new Map<ChildStyle, number>();
+  private builtInLoadTokens = new Map<ChildStyle, number>();
   private customHandStoneTemplate: THREE.Object3D | null = null;
   private pendingHandStoneSpec: StoneCatalogItem | null = null;
   private previewPose: CharacterViewportPose = 'idle';
@@ -252,22 +218,31 @@ export class GLBCharacterController {
     this.group.name = 'SonkoGLBCharacters';
     this.initSlotFloorMarkers();
     const savedBuiltInApps = readBuiltInAppearances();
-    const [primarySlot, ...secondarySlots] = CHARACTER_SLOTS;
-    if (primarySlot) {
-      this.installBuiltInSlot(primarySlot.id, savedBuiltInApps[primarySlot.id]);
-    }
-    this.builtInReadyPromise = (async () => {
-      const hybridOptIn = isHybridModeEnabledByQuery();
-      for (const spec of secondarySlots) {
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => window.setTimeout(resolve, this.compactMobile ? 16 : 0))
-        );
-        if (this.disposed) return;
-        this.installBuiltInSlot(spec.id, savedBuiltInApps[spec.id]);
-        if (hybridOptIn && isHybridSlotSupported(spec.id)) {
-          await this.loadHybridSlot(spec.id, savedBuiltInApps[spec.id]);
-        }
+    for (const spec of CHARACTER_SLOTS) {
+      const saved = savedBuiltInApps[spec.id];
+      if (saved) {
+        this.desiredAppearances.set(spec.id, saved);
       }
+      this.desiredHairStyles.set(spec.id, getCharacterSpec(spec.id).defaultHairStyle);
+    }
+
+    const [primarySlot, ...secondarySlots] = CHARACTER_SLOTS;
+    const primaryPromise = primarySlot
+      ? this.loadBuiltInBlenderSlot(primarySlot.id)
+      : Promise.resolve();
+
+    this.builtInReadyPromise = (async () => {
+      await primaryPromise;
+      if (this.disposed) return;
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => window.setTimeout(resolve, this.compactMobile ? 16 : 0))
+      );
+      if (this.disposed) return;
+      await Promise.all(
+        secondarySlots.map((spec) =>
+          this.disposed ? Promise.resolve() : this.loadBuiltInBlenderSlot(spec.id)
+        )
+      );
     })();
   }
 
@@ -288,7 +263,6 @@ export class GLBCharacterController {
   }
 
   private applyHandStoneMeshToSlot(entry: LoadedGLBSlot) {
-    // Clear any previous custom stone node inside socket
     const prevCustom = entry.handStoneSocket.getObjectByName('CustomHandStone');
     if (prevCustom) {
       entry.handStoneSocket.remove(prevCustom);
@@ -384,64 +358,13 @@ export class GLBCharacterController {
     return Boolean(this.slots.get(slot)?.isBuiltIn);
   }
 
-  public installBuiltInSlot(
-    slot: ChildStyle,
-    appearance?: CharacterAppearance,
-    customColors?: CustomGLBColors
-  ) {
-    const slotSpec = CHARACTER_SLOTS.find((s) => s.id === slot);
-    if (!slotSpec) return;
-
-    this.clearSlot(slot, false);
-
-    const tBuildStart = performance.now();
-    const model = createProceduralChildCharacter(
-      slot,
-      this.isSoftwareGl,
-      this.textures,
-      undefined,
-      this.compactMobile
-    );
-    const tAfterGen = performance.now();
-    const wrapper = new THREE.Group();
-    wrapper.name = `BuiltInActor_${slot}`;
-    wrapper.add(model);
-
-    const gy = this.groundHeightEvaluator(slotSpec.x, slotSpec.z);
-    const baseRotY = Math.atan2(slotSpec.lookTarget[0] - slotSpec.x, slotSpec.lookTarget[1] - slotSpec.z);
-    wrapper.position.set(slotSpec.x, gy, slotSpec.z);
-    wrapper.rotation.y = baseRotY;
-
-    const marker = this.floorMarkers.get(slotSpec.id);
-    if (marker) marker.visible = false;
-
-    const shadowGeo = new THREE.CircleGeometry(slotSpec.height * 0.2, 24);
-    shadowGeo.rotateX(-Math.PI / 2);
-    const shadowMat = new THREE.MeshBasicMaterial({
-      color: '#200f09',
-      transparent: true,
-      opacity: 0.3,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    });
-    const contact = new THREE.Mesh(shadowGeo, shadowMat);
-    contact.position.y = 0.008;
-    wrapper.add(contact);
-
-    const resolvedAppearance: CharacterAppearance = appearance ?? {
-      skinTone: 'original',
-      outfitStyle: 'original',
-      shoeStyle: 'original',
-    };
-    const tBeforeAppear = performance.now();
-    applyGLBCharacterAppearance(model, resolvedAppearance, this.textures, customColors);
-    const tAfterAppear = performance.now();
-
-    const { bones, bindQuats, hipsRestY } = extractSkeletonBones(model);
-    const morphState = createGLBMorphState(model, slotSpec.phase);
-    const animRig = createCharacterAnimationRig(model, bones, bindQuats, hipsRestY);
-
+  private createHandStoneSocket(
+    slot: ModelSlotId,
+    wrapper: THREE.Group,
+    bones: MappedRigBones,
+    bindWorldQuats: Map<THREE.Bone, THREE.Quaternion>,
+    targetH: number
+  ): { handStoneSocket: THREE.Group; handStoneMesh: THREE.Mesh } {
     const handStoneSocket = new THREE.Group();
     handStoneSocket.name = `StoneSocket_${slot}`;
     const handStoneMesh = new THREE.Mesh(
@@ -453,91 +376,339 @@ export class GLBCharacterController {
     handStoneSocket.add(handStoneMesh);
 
     if (bones.handR) {
-      bones.handR.add(handStoneSocket);
-      handStoneSocket.position.set(0, -0.045, 0.04);
+      const handPivot = new THREE.Group();
+      handPivot.name = `StoneHandPivot_${slot}`;
+      const wBind = bindWorldQuats.get(bones.handR);
+      if (wBind) {
+        handPivot.quaternion.copy(wBind).invert();
+      }
+      bones.handR.add(handPivot);
+      handPivot.add(handStoneSocket);
+      // Offset in character Y-up palm coordinates (+X inward toward palm, -Y down toward fingers)
+      handStoneSocket.position.set(0.024, -0.052, 0.024);
     } else {
       wrapper.add(handStoneSocket);
-      handStoneSocket.position.set(-0.22, slotSpec.height * 0.48, 0.18);
+      handStoneSocket.position.set(-0.22, targetH * 0.48, 0.18);
     }
     handStoneSocket.visible = false;
 
-    this.group.add(wrapper);
-    const newEntry: LoadedGLBSlot = {
-      slot,
-      wrapper,
-      model,
-      bones,
-      bindQuats,
-      hipsRestY,
-      mixer: animRig.mixer,
-      animRig,
-      morphState,
-      handStoneSocket,
-      handStoneMesh,
-      appearance: resolvedAppearance,
-      customColors,
-      baseRotY,
-      modelHeight: slotSpec.height,
-      walkBlend: 0,
-      isBuiltIn: true,
-      activeHairLod: 0,
-      hairLodDistance: 0,
-      lodTransitionCount: 0,
-      currentHairTriangles: (() => {
-        const hc = model.getObjectByName('HairLODContainer');
-        const h0 = hc?.getObjectByName('HairLOD0');
-        return (h0?.userData.hairTriangles as number) ?? 0;
-      })(),
-    };
     if (this.pendingHandStoneSpec) {
       const mat = handStoneMesh.material as THREE.MeshStandardMaterial;
       mat.color.set(this.pendingHandStoneSpec.midColor);
       mat.emissive.set(this.pendingHandStoneSpec.motifColor).multiplyScalar(0.08);
     }
-    if (this.firstPersonHiddenSlot === slot) {
-      wrapper.visible = false;
-    }
-    this.applyHandStoneMeshToSlot(newEntry);
-    this.slots.set(slot, newEntry);
+    return { handStoneSocket, handStoneMesh };
+  }
 
-    const tBuildEnd = performance.now();
-    let meshCount = 0;
-    let triangleCount = 0;
-    const matSet = new Set<THREE.Material>();
-    model.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        meshCount++;
-        const mesh = obj as THREE.Mesh;
-        const geo = mesh.geometry;
-        if (geo) {
-          const tri = geo.index
-            ? geo.index.count / 3
-            : geo.attributes.position
-              ? geo.attributes.position.count / 3
-              : 0;
-          triangleCount += Math.round(tri);
-        }
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        for (const m of mats) {
-          if (m) matSet.add(m);
-        }
+  private disposeSlotEntry(slot: ModelSlotId, restoreBuiltIn = false) {
+    const existing = this.slots.get(slot);
+    if (existing) {
+      if (!existing.isBuiltIn) {
+        perfStore.recordCustomSlotDispose();
       }
-    });
-    const boneCount = Object.values(bones).filter(Boolean).length;
-    perfStore.recordCharacterBuild({
-      slot,
-      isBuiltIn: true,
-      generationMs: +(tAfterGen - tBuildStart).toFixed(2),
-      appearanceMs: +(tAfterAppear - tBeforeAppear).toFixed(2),
-      rigAssemblyMs: +(tBuildEnd - tAfterAppear).toFixed(2),
-      totalAssemblyMs: +(tBuildEnd - tBuildStart).toFixed(2),
-      meshCount,
-      triangleCount,
-      hairTriangles: newEntry.currentHairTriangles ?? 0,
-      boneCount,
-      materialCount: matSet.size,
-      timestampMs: +tBuildEnd.toFixed(1),
-    });
+      existing.animRig?.mixer.stopAllAction();
+      existing.mixer?.stopAllAction();
+      if (existing.modularHairPivot && existing.bones.head) {
+        existing.bones.head.remove(existing.modularHairPivot);
+        disposeLoadedModel(existing.modularHairPivot);
+        existing.modularHairPivot = undefined;
+      }
+      const customHandStone = existing.handStoneSocket.getObjectByName('CustomHandStone');
+      if (customHandStone) {
+        existing.handStoneSocket.remove(customHandStone);
+      }
+      this.group.remove(existing.wrapper);
+      disposeLoadedModel(existing.wrapper);
+      this.slots.delete(slot);
+    }
+    if (slot !== 'prop' && slot !== 'stone' && slot !== 'surface') {
+      if (restoreBuiltIn && !this.disposed) {
+        void this.loadBuiltInBlenderSlot(slot);
+        return;
+      }
+      const marker = this.floorMarkers.get(slot);
+      if (marker) marker.visible = true;
+    }
+  }
+
+  public async loadBuiltInBlenderSlot(slot: ChildStyle): Promise<boolean> {
+    const slotSpec = CHARACTER_SLOTS.find((s) => s.id === slot);
+    if (!slotSpec || this.disposed) return false;
+
+    const token = (this.builtInLoadTokens.get(slot) ?? 0) + 1;
+    this.builtInLoadTokens.set(slot, token);
+
+    const tLoadStart = performance.now();
+    const url = getCharacterGlbUrl(slot, 'lod1');
+    try {
+      const gltf = await load3DModelFromUrl(url, `${slot}_lod1.glb`);
+      if (
+        this.disposed ||
+        this.customOverrideSlots.has(slot) ||
+        this.builtInLoadTokens.get(slot) !== token
+      ) {
+        disposeLoadedModel(gltf.scene);
+        return false;
+      }
+      const tAfterLoad = performance.now();
+
+      this.disposeSlotEntry(slot, false);
+
+      const model = cloneObjectWithOwnedResources(gltf.scene);
+      disposeLoadedModel(gltf.scene);
+
+      let meshCount = 0;
+      let triangleCount = 0;
+      const matSet = new Set<THREE.Material>();
+      model.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          meshCount++;
+          const mesh = child as THREE.Mesh;
+          mesh.castShadow = !this.isSoftwareGl && !this.compactMobile;
+          mesh.receiveShadow = true;
+          if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+            mesh.frustumCulled = false;
+          }
+          const geo = mesh.geometry;
+          if (geo) {
+            triangleCount += Math.round(
+              geo.index
+                ? geo.index.count / 3
+                : geo.attributes.position
+                  ? geo.attributes.position.count / 3
+                  : 0
+            );
+          }
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const m of mats) {
+            if (m) matSet.add(m);
+          }
+        }
+      });
+
+      const wrapper = new THREE.Group();
+      wrapper.name = `BuiltInActor_${slot}`;
+      wrapper.add(model);
+
+      model.updateMatrixWorld(true);
+      const rawBox = new THREE.Box3().setFromObject(model);
+      const rawSize = rawBox.getSize(new THREE.Vector3());
+      const rawH = Math.max(0.01, rawSize.y);
+      const charSpec = getCharacterSpec(slot);
+      const targetH = charSpec.targetHeightMeters;
+      if (Math.abs(rawH - targetH) > 0.04) {
+        model.scale.multiplyScalar(targetH / rawH);
+        model.updateMatrixWorld(true);
+      }
+      const scaledBox = new THREE.Box3().setFromObject(model);
+      const centerX = (scaledBox.min.x + scaledBox.max.x) * 0.5;
+      const centerZ = (scaledBox.min.z + scaledBox.max.z) * 0.5;
+      model.position.set(-centerX, -scaledBox.min.y, -centerZ);
+
+      const gy = this.groundHeightEvaluator(slotSpec.x, slotSpec.z);
+      const baseRotY = Math.atan2(slotSpec.lookTarget[0] - slotSpec.x, slotSpec.lookTarget[1] - slotSpec.z);
+      wrapper.position.set(slotSpec.x, gy, slotSpec.z);
+      wrapper.rotation.y = baseRotY;
+
+      const marker = this.floorMarkers.get(slotSpec.id);
+      if (marker) marker.visible = false;
+
+      const shadowGeo = new THREE.CircleGeometry(targetH * 0.2, 24);
+      shadowGeo.rotateX(-Math.PI / 2);
+      const shadowMat = new THREE.MeshBasicMaterial({
+        color: '#200f09',
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      });
+      const contact = new THREE.Mesh(shadowGeo, shadowMat);
+      contact.position.y = 0.008;
+      wrapper.add(contact);
+
+      const resolvedAppearance: CharacterAppearance =
+        this.desiredAppearances.get(slot) ?? {
+          skinTone: 'original',
+          outfitStyle: 'original',
+          shoeStyle: 'original',
+        };
+      const resolvedCustomColors = this.desiredCustomColors.get(slot);
+
+      const tBeforeAppear = performance.now();
+      calibrateModelMaterialsForRuntime(model);
+      applyGLBCharacterAppearance(model, resolvedAppearance, this.textures, resolvedCustomColors);
+      const tAfterAppear = performance.now();
+
+      const rigInfo = extractSonkoRigBones(model);
+      const morphState = createGLBMorphState(model, slotSpec.phase);
+      const animRig = createCharacterAnimationRig(
+        model,
+        rigInfo.bones,
+        rigInfo.bindQuats,
+        rigInfo.hipsRestY,
+        [],
+        rigInfo.bindWorldQuats,
+        rigInfo.armRestTuckRad
+      );
+
+      const { handStoneSocket, handStoneMesh } = this.createHandStoneSocket(
+        slot,
+        wrapper,
+        rigInfo.bones,
+        rigInfo.bindWorldQuats,
+        targetH
+      );
+
+      this.group.add(wrapper);
+      const newEntry: LoadedGLBSlot = {
+        slot,
+        wrapper,
+        model,
+        bones: rigInfo.bones,
+        bindQuats: rigInfo.bindQuats,
+        bindWorldQuats: rigInfo.bindWorldQuats,
+        armRestTuckRad: rigInfo.armRestTuckRad,
+        isSonkoRig: rigInfo.isSonkoRig,
+        hipsRestY: rigInfo.hipsRestY,
+        mixer: animRig.mixer,
+        animRig,
+        morphState,
+        handStoneSocket,
+        handStoneMesh,
+        appearance: { ...resolvedAppearance },
+        customColors: resolvedCustomColors ? { ...resolvedCustomColors } : undefined,
+        hairStyle: charSpec.defaultHairStyle,
+        baseRotY,
+        modelHeight: targetH,
+        walkBlend: 0,
+        isBuiltIn: true,
+        activeHairLod: 1,
+        hairLodDistance: 0,
+        lodTransitionCount: 0,
+        currentHairTriangles: measureHairTriangles(model),
+        fileName: `${slot}_lod1.glb`,
+        meshCount,
+      };
+      if (this.firstPersonHiddenSlot === slot) {
+        wrapper.visible = false;
+      }
+      this.applyHandStoneMeshToSlot(newEntry);
+      this.slots.set(slot, newEntry);
+
+      const desiredHair = this.desiredHairStyles.get(slot);
+      if (desiredHair && desiredHair !== charSpec.defaultHairStyle) {
+        void this.setSlotHairStyle(slot, desiredHair);
+      }
+
+      const tBuildEnd = performance.now();
+      perfStore.recordCharacterBuild({
+        slot,
+        isBuiltIn: true,
+        generationMs: +(tAfterLoad - tLoadStart).toFixed(2),
+        appearanceMs: +(tAfterAppear - tBeforeAppear).toFixed(2),
+        rigAssemblyMs: +(tBuildEnd - tAfterAppear).toFixed(2),
+        totalAssemblyMs: +(tBuildEnd - tLoadStart).toFixed(2),
+        meshCount,
+        triangleCount,
+        hairTriangles: newEntry.currentHairTriangles ?? 0,
+        boneCount: rigInfo.mappedBoneCount,
+        materialCount: matSet.size,
+        timestampMs: +tBuildEnd.toFixed(1),
+      });
+      return true;
+    } catch (err) {
+      console.warn(`[GLBCharacterController] Failed loading Blender GLB for ${slot}:`, err);
+      return false;
+    }
+  }
+
+  public async setSlotHairStyle(slot: ChildStyle, hairStyle: HairStyle): Promise<void> {
+    this.desiredHairStyles.set(slot, hairStyle);
+    const entry = this.slots.get(slot);
+    if (!entry || !entry.isBuiltIn || !entry.bones.head || this.disposed) return;
+
+    const spec = getCharacterSpec(slot);
+    const token = (this.hairLoadTokens.get(slot) ?? 0) + 1;
+    this.hairLoadTokens.set(slot, token);
+
+    const setBuiltinHairVisible = (vis: boolean) => {
+      entry.model.traverse((obj) => {
+        if (entry.modularHairPivot && obj === entry.modularHairPivot) return;
+        if (/^BCF02_Hair/i.test(obj.name)) {
+          let insideModular = false;
+          let cur: THREE.Object3D | null = obj;
+          while (cur) {
+            if (entry.modularHairPivot && cur === entry.modularHairPivot) {
+              insideModular = true;
+              break;
+            }
+            cur = cur.parent;
+          }
+          if (!insideModular) {
+            obj.visible = vis;
+          }
+        }
+      });
+    };
+
+    if (hairStyle === spec.defaultHairStyle) {
+      if (entry.modularHairPivot && entry.bones.head) {
+        entry.bones.head.remove(entry.modularHairPivot);
+        disposeLoadedModel(entry.modularHairPivot);
+        entry.modularHairPivot = undefined;
+      }
+      setBuiltinHairVisible(true);
+      entry.hairStyle = hairStyle;
+      entry.currentHairTriangles = measureHairTriangles(entry.model);
+      return;
+    }
+
+    try {
+      const gltf = await load3DModelFromUrl(getHairGlbUrl(hairStyle), `hair_${hairStyle}.glb`);
+      if (
+        this.disposed ||
+        this.hairLoadTokens.get(slot) !== token ||
+        this.slots.get(slot) !== entry ||
+        !entry.bones.head
+      ) {
+        disposeLoadedModel(gltf.scene);
+        return;
+      }
+
+      const cloned = cloneObjectWithOwnedResources(gltf.scene);
+      disposeLoadedModel(gltf.scene);
+
+      cloned.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          child.castShadow = !this.isSoftwareGl && !this.compactMobile;
+          child.receiveShadow = true;
+        }
+      });
+
+      if (entry.modularHairPivot) {
+        entry.bones.head.remove(entry.modularHairPivot);
+        disposeLoadedModel(entry.modularHairPivot);
+        entry.modularHairPivot = undefined;
+      }
+
+      setBuiltinHairVisible(false);
+
+      const pivot = new THREE.Group();
+      pivot.name = `ModularHairPivot_${hairStyle}`;
+      const headWorldBind = entry.bindWorldQuats.get(entry.bones.head);
+      if (headWorldBind) {
+        pivot.quaternion.copy(headWorldBind).invert();
+      }
+      pivot.scale.set(...spec.hairHeadScale);
+      pivot.add(cloned);
+      entry.bones.head.add(pivot);
+      entry.modularHairPivot = pivot;
+      entry.hairStyle = hairStyle;
+      entry.currentHairTriangles = measureHairTriangles(pivot);
+    } catch (err) {
+      console.warn(`[GLBCharacterController] Modular hair swap failed for ${slot} (${hairStyle}):`, err);
+    }
   }
 
   public getSlotWorldHeadPos(slot: ChildStyle, out: THREE.Vector3): boolean {
@@ -579,35 +750,10 @@ export class GLBCharacterController {
   }
 
   public clearSlot(slot: ModelSlotId, restoreBuiltIn = true) {
-    const existing = this.slots.get(slot);
-    if (existing) {
-      if (!existing.isBuiltIn) {
-        perfStore.recordCustomSlotDispose();
-      }
-      existing.animRig?.mixer.stopAllAction();
-      existing.mixer?.stopAllAction();
-      if (existing.attachedHair) {
-        disposeSonkoHair(existing.attachedHair.container);
-        existing.attachedHair = undefined;
-      }
-      // Detach shared hand-stone clone before disposing slot wrapper so other slots and template stay valid
-      const customHandStone = existing.handStoneSocket.getObjectByName('CustomHandStone');
-      if (customHandStone) {
-        existing.handStoneSocket.remove(customHandStone);
-      }
-      this.group.remove(existing.wrapper);
-      disposeLoadedModel(existing.wrapper);
-      this.slots.delete(slot);
+    if (restoreBuiltIn) {
+      this.customOverrideSlots.delete(slot);
     }
-    if (slot !== 'prop' && slot !== 'stone' && slot !== 'surface') {
-      if (restoreBuiltIn && !this.disposed) {
-        const savedBuiltInApps = readBuiltInAppearances();
-        this.installBuiltInSlot(slot, savedBuiltInApps[slot]);
-        return;
-      }
-      const marker = this.floorMarkers.get(slot);
-      if (marker) marker.visible = true;
-    }
+    this.disposeSlotEntry(slot, restoreBuiltIn);
   }
 
   public updateAppearance(
@@ -615,6 +761,10 @@ export class GLBCharacterController {
     appearance: CharacterAppearance,
     customColors?: CustomGLBColors
   ) {
+    if (slot === 'kato' || slot === 'namukasa' || slot === 'ssemakula' || slot === 'auma') {
+      this.desiredAppearances.set(slot, { ...appearance });
+      this.desiredCustomColors.set(slot, customColors ? { ...customColors } : undefined);
+    }
     const entry = this.slots.get(slot);
     if (!entry) return;
     entry.appearance = { ...appearance };
@@ -631,81 +781,6 @@ export class GLBCharacterController {
     }
   }
 
-  /**
-   * Opt-in SCE-02 Hybrid Character loader.
-   * Currently registered ONLY for Namukasa; preserves existing procedural actor as fallback on error.
-   */
-  public async loadHybridSlot(
-    slot: ChildStyle,
-    appearance?: CharacterAppearance,
-    customColors?: CustomGLBColors,
-    tier: 'gameplay' | 'studio' = 'gameplay'
-  ): Promise<boolean> {
-    if (!isHybridSlotSupported(slot) || this.disposed) return false;
-    const {
-      applyHybridCharacterAppearance,
-      getHybridAssetSpec,
-      resolveHybridOutfitUrl,
-    } = await import('./hybridCharacterAdapter');
-    const spec = getHybridAssetSpec(slot);
-    if (!spec) return false;
-    const cfg = appearanceToHybridConfig(slot, appearance, customColors);
-    const url =
-      resolveHybridOutfitUrl(slot, cfg.outfitId, tier) ??
-      (tier === 'studio' ? spec.studioUrl : spec.gameplayUrl);
-    try {
-      await this.loadSlotFromUrl(
-        slot,
-        url,
-        {
-          skinTone: cfg.skinTone,
-          outfitStyle: cfg.outfitStyle,
-          shoeStyle: cfg.shoeStyle,
-        },
-        customColors,
-        `${slot}_${cfg.outfitId}_${tier}.glb`
-      );
-      const entry = this.slots.get(slot);
-      if (entry) {
-        entry.isHybridAra = true;
-        applyHybridCharacterAppearance(entry.model, cfg, {
-          enableSkinSSS: !this.isSoftwareGl,
-        });
-        // Replace generic procedural rig with Ara-verified local-axis clips (zero A-pose lock)
-        entry.animRig?.mixer.stopAllAction();
-        entry.animRig = createAraAnimationRig(
-          entry.model,
-          entry.bones,
-          entry.bindQuats,
-          entry.hipsRestY
-        );
-        entry.mixer = entry.animRig.mixer;
-        entry.animRig.mixer.update(0.001);
-
-        // Attach scalp-conforming African hairstyle onto Head bone
-        if (entry.bones.head) {
-          entry.attachedHair = attachSonkoHairstyle(entry.bones.head, cfg.hairstyle, {
-            hairHex: cfg.hairTintHex || spec.defaultColors.hairHex,
-            accentHex: cfg.hairAccentHex || spec.defaultColors.hairAccentHex,
-            castShadow: !this.isSoftwareGl && !this.compactMobile,
-          });
-          setSonkoHairLOD(entry.attachedHair, tier === 'studio' ? 0 : 1);
-          entry.currentHairTriangles =
-            entry.attachedHair.activeLod === 0
-              ? entry.attachedHair.lod0Triangles
-              : entry.attachedHair.lod1Triangles;
-        }
-      }
-      return true;
-    } catch (err) {
-      console.warn(
-        `[GLBCharacterController] Hybrid load failed for ${slot}; retaining procedural fallback.`,
-        err
-      );
-      return false;
-    }
-  }
-
   public async loadSlotFromUrl(
     slot: ModelSlotId,
     url: string,
@@ -713,13 +788,14 @@ export class GLBCharacterController {
     customColors?: CustomGLBColors,
     fileNameHint?: string
   ): Promise<{ animations: string[]; hasSkeleton: boolean }> {
+    this.customOverrideSlots.add(slot);
     const gltf = await load3DModelFromUrl(url, fileNameHint);
     if (this.disposed) {
       disposeLoadedModel(gltf.scene);
       return { animations: [], hasSkeleton: false };
     }
 
-    this.clearSlot(slot, false);
+    this.disposeSlotEntry(slot, false);
 
     const model = gltf.scene;
     let meshCount = 0;
@@ -735,7 +811,7 @@ export class GLBCharacterController {
     });
 
     const wrapper = new THREE.Group();
-    wrapper.name = `BlenderActor_${slot}`;
+    wrapper.name = `CustomActor_${slot}`;
     wrapper.add(model);
 
     const isDecorProp = slot === 'prop' || slot === 'stone' || slot === 'surface';
@@ -761,7 +837,6 @@ export class GLBCharacterController {
       const centerZ = (scaledBox.min.z + scaledBox.max.z) * 0.5;
       model.position.set(-centerX, -scaledBox.min.y, -centerZ);
 
-      // Procedurally rig unrigged humanoid GLBs while wrapper is at origin
       autoRigHumanoidIfNeeded(model);
 
       const gy = this.groundHeightEvaluator(slotSpec.x, slotSpec.z);
@@ -772,7 +847,6 @@ export class GLBCharacterController {
       const marker = this.floorMarkers.get(slotSpec.id);
       if (marker) marker.visible = false;
     } else {
-      // Fit oversized or microscopic courtyard prop scans cleanly into a prop-sized footprint (0.45m - 2.2m)
       if (rawMaxSpan > 2.4 || rawMaxSpan < 0.25) {
         const clampedSpan = THREE.MathUtils.clamp(rawMaxSpan, 0.45, 2.2);
         model.scale.multiplyScalar(clampedSpan / rawMaxSpan);
@@ -798,7 +872,6 @@ export class GLBCharacterController {
       wrapper.visible = this.activeWorldPlace === 'kampala_compound';
     }
 
-    // Contact shadow grounding
     const shadowGeo = new THREE.CircleGeometry(targetH * 0.2, 24);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
@@ -819,39 +892,35 @@ export class GLBCharacterController {
       shoeStyle: 'original',
     };
     if (slotSpec) {
+      calibrateModelMaterialsForRuntime(model);
       applyGLBCharacterAppearance(model, resolvedAppearance, this.textures, customColors);
     }
 
-    const { bones, bindQuats, hipsRestY } = extractSkeletonBones(model);
+    const rigInfo = extractSonkoRigBones(model);
     const morphState = slotSpec ? createGLBMorphState(model, slotSpec.phase) : undefined;
-
-    // Attach playable River Stone socket to Right Hand bone
-    const handStoneSocket = new THREE.Group();
-    handStoneSocket.name = `StoneSocket_${slot}`;
-    const handStoneMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.036, 0.04, 0.016, 16),
-      new THREE.MeshStandardMaterial({ color: '#8A817C', roughness: 0.58, metalness: 0.06 })
+    const { handStoneSocket, handStoneMesh } = this.createHandStoneSocket(
+      slot,
+      wrapper,
+      rigInfo.bones,
+      rigInfo.bindWorldQuats,
+      targetH
     );
-    handStoneMesh.scale.set(1.18, 1, 0.94);
-    handStoneMesh.castShadow = !this.isSoftwareGl;
-    handStoneSocket.add(handStoneMesh);
-
-    if (bones.handR) {
-      bones.handR.add(handStoneSocket);
-      handStoneSocket.position.set(0, -0.045, 0.04);
-    } else {
-      wrapper.add(handStoneSocket);
-      handStoneSocket.position.set(-0.22, targetH * 0.48, 0.18);
-    }
-    handStoneSocket.visible = false;
 
     const animNames: string[] = [];
-    const hasSkeleton = Object.values(bones).some(Boolean);
+    const hasSkeleton = rigInfo.mappedBoneCount > 0;
     let animRig: CharacterAnimationRig | undefined;
     let mixer: THREE.AnimationMixer | undefined;
 
     if (slotSpec && hasSkeleton) {
-      animRig = createCharacterAnimationRig(model, bones, bindQuats, hipsRestY, gltf.animations);
+      animRig = createCharacterAnimationRig(
+        model,
+        rigInfo.bones,
+        rigInfo.bindQuats,
+        rigInfo.hipsRestY,
+        gltf.animations,
+        rigInfo.bindWorldQuats,
+        rigInfo.armRestTuckRad
+      );
       mixer = animRig.mixer;
       for (const clip of gltf.animations) animNames.push(clip.name || 'Animation');
       for (const c of animRig.clips) {
@@ -871,9 +940,12 @@ export class GLBCharacterController {
       slot,
       wrapper,
       model,
-      bones,
-      bindQuats,
-      hipsRestY,
+      bones: rigInfo.bones,
+      bindQuats: rigInfo.bindQuats,
+      bindWorldQuats: rigInfo.bindWorldQuats,
+      armRestTuckRad: rigInfo.armRestTuckRad,
+      isSonkoRig: rigInfo.isSonkoRig,
+      hipsRestY: rigInfo.hipsRestY,
       mixer,
       animRig,
       morphState,
@@ -887,11 +959,7 @@ export class GLBCharacterController {
       activeHairLod: 0,
       hairLodDistance: 0,
       lodTransitionCount: 0,
-      currentHairTriangles: (() => {
-        const hc = model.getObjectByName('HairLODContainer');
-        const h0 = hc?.getObjectByName('HairLOD0');
-        return (h0?.userData.hairTriangles as number) ?? 0;
-      })(),
+      currentHairTriangles: measureHairTriangles(model),
       fileName: fileNameHint,
       rawMaxSpan,
       scaledMaxSpan,
@@ -903,7 +971,7 @@ export class GLBCharacterController {
 
     return {
       animations: animNames,
-      hasSkeleton: Object.values(bones).some(Boolean),
+      hasSkeleton,
     };
   }
 
@@ -1052,41 +1120,13 @@ export class GLBCharacterController {
       if (targetLod !== curLod) {
         entry.activeHairLod = targetLod;
         entry.lodTransitionCount = (entry.lodTransitionCount ?? 0) + 1;
-
-        if (entry.attachedHair) {
-          setSonkoHairLOD(entry.attachedHair, targetLod === 0 ? 0 : 1);
-          entry.currentHairTriangles =
-            entry.attachedHair.activeLod === 0
-              ? entry.attachedHair.lod0Triangles
-              : entry.attachedHair.lod1Triangles;
-        } else {
-          const hairContainer = entry.model.getObjectByName('HairLODContainer');
-          if (hairContainer) {
-            const lod0 = hairContainer.getObjectByName('HairLOD0');
-            const lod1 = hairContainer.getObjectByName('HairLOD1');
-            const lod2 = hairContainer.getObjectByName('HairLOD2');
-            if (lod0) lod0.visible = targetLod === 0;
-            if (lod1) lod1.visible = targetLod === 1;
-            if (lod2) lod2.visible = targetLod === 2;
-
-            const activeGroup = targetLod === 0 ? lod0 : targetLod === 1 ? lod1 : lod2;
-            if (activeGroup && typeof activeGroup.userData.hairTriangles === 'number') {
-              entry.currentHairTriangles = activeGroup.userData.hairTriangles;
-            }
-          }
-        }
-      } else if (entry.currentHairTriangles === undefined || entry.currentHairTriangles === 0) {
-        const hairContainer = entry.model.getObjectByName('HairLODContainer');
-        if (hairContainer) {
-          const lod0 = hairContainer.getObjectByName('HairLOD0');
-          if (lod0 && typeof lod0.userData.hairTriangles === 'number') {
-            entry.currentHairTriangles = lod0.userData.hairTriangles;
-            entry.activeHairLod = 0;
-          }
+        if (entry.currentHairTriangles === undefined || entry.currentHairTriangles === 0) {
+          entry.currentHairTriangles = measureHairTriangles(entry.model);
         }
       }
 
-      const { bones, bindQuats } = entry;
+      const { bones, bindQuats, bindWorldQuats } = entry;
+      const idleArmOutZ = entry.armRestTuckRad < -0.1 ? entry.armRestTuckRad : 0.025;
       const t = elapsed + slotSpec.phase;
 
       // Throttle distant (>30m) and calm sideline (>5.5m) skeletal/morph updates while keeping active players at full rate
@@ -1130,7 +1170,7 @@ export class GLBCharacterController {
           cmd?.eyesClosed ? 'blink' : 'auto',
           {
             skipEyeSaccades: Boolean(camPos && camDistSq > 9 * 9) || Boolean(cmd?.eyesClosed),
-            restingSmile: entry.isHybridAra ? 0.16 : 0,
+            restingSmile: entry.isSonkoRig ? 0.08 : 0,
           }
         );
       }
@@ -1143,8 +1183,8 @@ export class GLBCharacterController {
           } else if (entry.mixer) {
             entry.mixer.update(animDt);
           } else {
-            applyBoneOffset(bones.spine, bindQuats, Math.sin(t * 1.4) * 0.03, 0, 0, animDt, 8);
-            applyBoneOffset(bones.head, bindQuats, 0, Math.sin(t * 0.65) * 0.09, 0, animDt, 8);
+            applyBoneOffset(bones.spine, bindQuats, Math.sin(t * 1.4) * 0.03, 0, 0, animDt, 8, bindWorldQuats);
+            applyBoneOffset(bones.head, bindQuats, 0, Math.sin(t * 0.65) * 0.09, 0, animDt, 8, bindWorldQuats);
           }
         }
         continue;
@@ -1281,12 +1321,12 @@ export class GLBCharacterController {
         // Layer subtle live crosswind balance sway & talk nod smoothly over AnimationMixer pose
         if (isHopFootActive && Math.abs(cmd.balanceSway) > 0.02) {
           const sway = THREE.MathUtils.clamp(cmd.balanceSway, -1, 1);
-          applyBoneOffset(bones.spine, bindQuats, 0.12, 0, sway * 0.24, animDt, 16);
-          applyBoneOffset(bones.upperArmL, bindQuats, -0.14, 0, 0.68 + sway * 0.36, animDt, 16);
-          applyBoneOffset(bones.upperArmR, bindQuats, -0.14, 0, -0.68 + sway * 0.36, animDt, 16);
+          applyBoneOffset(bones.spine, bindQuats, 0.12, 0, sway * 0.24, animDt, 16, bindWorldQuats);
+          applyBoneOffset(bones.upperArmL, bindQuats, -0.14, 0, 0.68 + sway * 0.36, animDt, 16, bindWorldQuats);
+          applyBoneOffset(bones.upperArmR, bindQuats, -0.14, 0, -0.68 + sway * 0.36, animDt, 16, bindWorldQuats);
         }
         if (Math.abs(talkBob) > 0.005) {
-          applyBoneOffset(bones.head, bindQuats, talkBob, 0, 0, animDt, 14);
+          applyBoneOffset(bones.head, bindQuats, talkBob, 0, 0, animDt, 14, bindWorldQuats);
         }
         continue;
       }
@@ -1297,40 +1337,40 @@ export class GLBCharacterController {
         const windUp = cmd.aimPower * 0.72;
         const headTwist = cmd.isClaimPose ? 0.58 : 0;
 
-        applyBoneOffset(bones.spine, bindQuats, 0.14 + windUp * 0.14, cmd.aimAngleOffset * 0.3, 0, dt, 14);
-        applyBoneOffset(bones.chest, bindQuats, 0.08, -windUp * 0.28, 0, dt, 14);
-        applyBoneOffset(bones.head, bindQuats, -0.08 + talkBob, headTwist, 0, dt, 14);
+        applyBoneOffset(bones.spine, bindQuats, 0.14 + windUp * 0.14, cmd.aimAngleOffset * 0.3, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.08, -windUp * 0.28, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.08 + talkBob, headTwist, 0, dt, 14, bindWorldQuats);
 
         // Right arm draws back cleanly as throw power charges
-        applyBoneOffset(bones.upperArmR, bindQuats, 0.35 + windUp * 0.92, 0, 0.24, dt, 16);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.48 - windUp * 0.25, 0, 0, dt, 16);
+        applyBoneOffset(bones.upperArmR, bindQuats, 0.35 + windUp * 0.92, 0, -0.22, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.48 - windUp * 0.25, 0, 0, dt, 16, bindWorldQuats);
 
         // Left arm relaxes forward for balance
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.22, 0, -0.24, dt, 14);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.35, 0, 0, dt, 14);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.22, 0, 0.18, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.35, 0, 0, dt, 14, bindWorldQuats);
 
         // Athletic knee bend ready to hop
-        applyBoneOffset(bones.thighL, bindQuats, -0.22 - windUp * 0.12, 0, 0.04, dt, 14);
-        applyBoneOffset(bones.shinL, bindQuats, 0.42 + windUp * 0.22, 0, 0, dt, 14);
-        applyBoneOffset(bones.footL, bindQuats, -0.18, 0, 0, dt, 14);
-        applyBoneOffset(bones.thighR, bindQuats, -0.15 - windUp * 0.1, 0, -0.04, dt, 14);
-        applyBoneOffset(bones.shinR, bindQuats, 0.3 + windUp * 0.2, 0, 0, dt, 14);
-        applyBoneOffset(bones.footR, bindQuats, -0.14, 0, 0, dt, 14);
+        applyBoneOffset(bones.thighL, bindQuats, -0.22 - windUp * 0.12, 0, 0.04, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.42 + windUp * 0.22, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.18, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.15 - windUp * 0.1, 0, -0.04, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.3 + windUp * 0.2, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.14, 0, 0, dt, 14, bindWorldQuats);
       } else if (cmd.mode === 'THROW_FOLLOW') {
         setHipsOffset(0.02);
-        applyBoneOffset(bones.spine, bindQuats, 0.2, 0.16, 0, dt, 18);
-        applyBoneOffset(bones.chest, bindQuats, 0.1, 0.2, 0, dt, 18);
-        applyBoneOffset(bones.head, bindQuats, -0.06, 0, 0, dt, 18);
-        applyBoneOffset(bones.upperArmR, bindQuats, -1.18, 0, 0.14, dt, 20);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.22, 0, 0, dt, 20);
-        applyBoneOffset(bones.upperArmL, bindQuats, 0.24, 0, -0.28, dt, 16);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.25, 0, 0, dt, 16);
-        applyBoneOffset(bones.thighL, bindQuats, -0.18, 0, 0.03, dt, 16);
-        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 16);
-        applyBoneOffset(bones.footL, bindQuats, -0.14, 0, 0, dt, 16);
-        applyBoneOffset(bones.thighR, bindQuats, 0.06, 0, -0.03, dt, 16);
-        applyBoneOffset(bones.shinR, bindQuats, 0.12, 0, 0, dt, 16);
-        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 16);
+        applyBoneOffset(bones.spine, bindQuats, 0.2, 0.16, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.1, 0.2, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.06, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -1.18, 0, -0.14, dt, 20, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.22, 0, 0, dt, 20, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, 0.24, 0, 0.24, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.25, 0, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.18, 0, 0.03, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.14, 0, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, 0.06, 0, -0.03, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.12, 0, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 16, bindWorldQuats);
       } else if (cmd.mode === 'HOP_TWO_FEET' || cmd.mode === 'STAND_TWO_FEET') {
         // Split / double-square straddle stance: both legs spread wide & land with bent knees!
         const isAirborne = cmd.mode === 'HOP_TWO_FEET' && cmd.zLift > 0.015;
@@ -1342,60 +1382,60 @@ export class GLBCharacterController {
 
         setHipsOffset(isAirborne ? 0.06 + airArc * 0.04 : 0.085);
 
-        applyBoneOffset(bones.spine, bindQuats, 0.1 + airArc * 0.06, 0, 0, dt, 18);
-        applyBoneOffset(bones.chest, bindQuats, 0.05, 0, 0, dt, 18);
-        applyBoneOffset(bones.head, bindQuats, 0.04 + talkBob, 0, 0, dt, 18);
+        applyBoneOffset(bones.spine, bindQuats, 0.1 + airArc * 0.06, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.05, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, 0.04 + talkBob, 0, 0, dt, 18, bindWorldQuats);
 
         // Balanced symmetric arm spread on split squares
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.06, 0, 0.42 + airArc * 0.25, dt, 18);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.38, 0, 0, dt, 18);
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.06, 0, -0.42 - airArc * 0.25, dt, 18);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.38, 0, 0, dt, 18);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.06, 0, 0.42 + airArc * 0.25, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.38, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.06, 0, -0.42 - airArc * 0.25, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.38, 0, 0, dt, 18, bindWorldQuats);
 
         // Both legs abducted symmetrically into split landing
-        applyBoneOffset(bones.thighL, bindQuats, thighFlex, 0, straddleAngle, dt, 22);
-        applyBoneOffset(bones.shinL, bindQuats, kneeFlex, 0, -straddleAngle * 0.38, dt, 22);
-        applyBoneOffset(bones.footL, bindQuats, -kneeFlex * 0.46, 0, -straddleAngle * 0.45, dt, 22);
+        applyBoneOffset(bones.thighL, bindQuats, thighFlex, 0, straddleAngle, dt, 22, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, kneeFlex, 0, -straddleAngle * 0.38, dt, 22, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -kneeFlex * 0.46, 0, -straddleAngle * 0.45, dt, 22, bindWorldQuats);
 
-        applyBoneOffset(bones.thighR, bindQuats, thighFlex, 0, -straddleAngle, dt, 22);
-        applyBoneOffset(bones.shinR, bindQuats, kneeFlex, 0, straddleAngle * 0.38, dt, 22);
-        applyBoneOffset(bones.footR, bindQuats, -kneeFlex * 0.46, 0, straddleAngle * 0.45, dt, 22);
+        applyBoneOffset(bones.thighR, bindQuats, thighFlex, 0, -straddleAngle, dt, 22, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, kneeFlex, 0, straddleAngle * 0.38, dt, 22, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -kneeFlex * 0.46, 0, straddleAngle * 0.45, dt, 22, bindWorldQuats);
       } else if (cmd.mode === 'EMOTE_LAUGH') {
         const chuckle = Math.sin(t * 14);
         const hopBounce = Math.abs(Math.sin(t * 6.5)) * 0.05;
         entry.wrapper.position.y = gy + hopBounce;
         setHipsOffset(0.03);
-        applyBoneOffset(bones.spine, bindQuats, -0.08 + chuckle * 0.05, Math.sin(t * 3.5) * 0.08, 0, dt, 14);
-        applyBoneOffset(bones.chest, bindQuats, -0.06 + chuckle * 0.06, 0, 0, dt, 14);
-        applyBoneOffset(bones.head, bindQuats, -0.16 + chuckle * 0.09, Math.sin(t * 4.2) * 0.14, 0, dt, 14);
+        applyBoneOffset(bones.spine, bindQuats, -0.08 + chuckle * 0.05, Math.sin(t * 3.5) * 0.08, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, -0.06 + chuckle * 0.06, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.16 + chuckle * 0.09, Math.sin(t * 4.2) * 0.14, 0, dt, 14, bindWorldQuats);
         // Right hand holds belly laughing, left arm waves playfully
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.35, 0, 0.35, dt, 12);
-        applyBoneOffset(bones.foreArmR, bindQuats, -1.15, 0, -0.45, dt, 12);
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.45 + chuckle * 0.15, 0, 0.25, dt, 12);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.75, 0, 0, dt, 12);
-        applyBoneOffset(bones.thighL, bindQuats, -0.1, 0, 0.06, dt, 12);
-        applyBoneOffset(bones.shinL, bindQuats, 0.2, 0, 0, dt, 12);
-        applyBoneOffset(bones.footL, bindQuats, -0.1, 0, 0, dt, 12);
-        applyBoneOffset(bones.thighR, bindQuats, -0.1, 0, -0.06, dt, 12);
-        applyBoneOffset(bones.shinR, bindQuats, 0.2, 0, 0, dt, 12);
-        applyBoneOffset(bones.footR, bindQuats, -0.1, 0, 0, dt, 12);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.35, 0, 0.25, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -1.15, 0, -0.35, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.45 + chuckle * 0.15, 0, 0.28, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.75, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.1, 0, 0.06, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.2, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.1, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.1, 0, -0.06, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.2, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.1, 0, 0, dt, 12, bindWorldQuats);
       } else if (cmd.mode === 'EMOTE_ANNOYED') {
         const headShake = Math.sin(t * 8.5) * 0.2;
         setHipsOffset(0.02);
-        applyBoneOffset(bones.spine, bindQuats, 0.05, 0, Math.sin(t * 2.4) * 0.04, dt, 12);
-        applyBoneOffset(bones.chest, bindQuats, 0.04, 0, 0, dt, 12);
-        applyBoneOffset(bones.head, bindQuats, 0.1, headShake, 0.04, dt, 14);
+        applyBoneOffset(bones.spine, bindQuats, 0.05, 0, Math.sin(t * 2.4) * 0.04, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.04, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, 0.1, headShake, 0.04, dt, 14, bindWorldQuats);
         // Hands on hips / frustrated exasperation gesture
-        applyBoneOffset(bones.upperArmL, bindQuats, 0.08, 0, 0.26, dt, 12);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.95, 0, -0.95, dt, 12);
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.55 + Math.sin(t * 7) * 0.18, 0, -0.28, dt, 12);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.75, 0, 0.35, dt, 12);
-        applyBoneOffset(bones.thighL, bindQuats, -0.06, 0, 0.08, dt, 12);
-        applyBoneOffset(bones.shinL, bindQuats, 0.14, 0, 0, dt, 12);
-        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 12);
-        applyBoneOffset(bones.thighR, bindQuats, -0.04, 0, -0.08, dt, 12);
-        applyBoneOffset(bones.shinR, bindQuats, 0.1, 0, 0, dt, 12);
-        applyBoneOffset(bones.footR, bindQuats, -0.06, 0, 0, dt, 12);
+        applyBoneOffset(bones.upperArmL, bindQuats, 0.08, 0, 0.26, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.95, 0, -0.95, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.55 + Math.sin(t * 7) * 0.18, 0, -0.28, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.75, 0, 0.35, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.06, 0, 0.08, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.14, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.04, 0, -0.08, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.1, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.06, 0, 0, dt, 12, bindWorldQuats);
       } else if (cmd.mode === 'VICTORY_DANCE') {
         // 3-part joyful courtyard victory dance sequence (5.4s seamless loop):
         // 1) Hands-up celebration bounce & step groove -> 2) Afro-beat shoulder/hip shimmy -> 3) 360 spin + star-jump
@@ -1436,9 +1476,9 @@ export class GLBCharacterController {
         // Spine & chest groove + celebratory nod
         const swayZ = Math.sin(halfBeat) * (0.09 * w1 + 0.16 * w2);
         const chestTwist = -Math.sin(halfBeat) * (0.1 * w1 + 0.2 * w2);
-        applyBoneOffset(bones.spine, bindQuats, -0.05 + Math.cos(beat) * 0.06, chestTwist * 0.45, swayZ, dt, 16);
-        applyBoneOffset(bones.chest, bindQuats, -0.04 + Math.sin(beat) * 0.05, chestTwist, -swayZ * 0.45, dt, 16);
-        applyBoneOffset(bones.head, bindQuats, -0.1 + Math.sin(beat) * 0.07 + talkBob, Math.sin(halfBeat) * 0.15, -swayZ * 0.3, dt, 16);
+        applyBoneOffset(bones.spine, bindQuats, -0.05 + Math.cos(beat) * 0.06, chestTwist * 0.45, swayZ, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, -0.04 + Math.sin(beat) * 0.05, chestTwist, -swayZ * 0.45, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.1 + Math.sin(beat) * 0.07 + talkBob, Math.sin(halfBeat) * 0.15, -swayZ * 0.3, dt, 16, bindWorldQuats);
 
         // Blended arm choreography across moves 1, 2, 3
         const armL_X =
@@ -1453,10 +1493,10 @@ export class GLBCharacterController {
         const foreL_X = w1 * (-0.28 - Math.cos(beat) * 0.2) + w2 * (-0.98 + Math.sin(beat) * 0.26) + w3 * -0.16;
         const foreR_X = w1 * (-0.28 - Math.sin(beat) * 0.2) + w2 * (-0.98 - Math.sin(beat) * 0.26) + w3 * -0.16;
 
-        applyBoneOffset(bones.upperArmL, bindQuats, armL_X, 0, armFlare, dt, 18);
-        applyBoneOffset(bones.foreArmL, bindQuats, foreL_X, 0, 0, dt, 18);
-        applyBoneOffset(bones.upperArmR, bindQuats, armR_X, 0, -armFlare, dt, 18);
-        applyBoneOffset(bones.foreArmR, bindQuats, foreR_X, 0, 0, dt, 18);
+        applyBoneOffset(bones.upperArmL, bindQuats, armL_X, 0, armFlare, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, foreL_X, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, armR_X, 0, -armFlare, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, foreR_X, 0, 0, dt, 18, bindWorldQuats);
 
         // Alternating step-knee groove + star-jump straddle
         const stepL = Math.max(0, Math.sin(halfBeat)) * (w1 * 0.85 + w2 * 1.0);
@@ -1464,150 +1504,150 @@ export class GLBCharacterController {
         const starStraddle = w3 * (starArc > 0.02 ? 0.34 * (starArc / 0.17) : 0.08);
         const kneeBase = 0.22;
 
-        applyBoneOffset(bones.thighL, bindQuats, -0.14 - stepL * 0.36 - starArc * 0.4, 0, 0.05 + starStraddle, dt, 18);
-        applyBoneOffset(bones.shinL, bindQuats, kneeBase + stepL * 0.65 + w3 * 0.18, 0, 0, dt, 18);
-        applyBoneOffset(bones.footL, bindQuats, -0.1 - stepL * 0.24, 0, 0, dt, 18);
+        applyBoneOffset(bones.thighL, bindQuats, -0.14 - stepL * 0.36 - starArc * 0.4, 0, 0.05 + starStraddle, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, kneeBase + stepL * 0.65 + w3 * 0.18, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.1 - stepL * 0.24, 0, 0, dt, 18, bindWorldQuats);
 
-        applyBoneOffset(bones.thighR, bindQuats, -0.14 - stepR * 0.36 - starArc * 0.4, 0, -0.05 - starStraddle, dt, 18);
-        applyBoneOffset(bones.shinR, bindQuats, kneeBase + stepR * 0.65 + w3 * 0.18, 0, 0, dt, 18);
-        applyBoneOffset(bones.footR, bindQuats, -0.1 - stepR * 0.24, 0, 0, dt, 18);
+        applyBoneOffset(bones.thighR, bindQuats, -0.14 - stepR * 0.36 - starArc * 0.4, 0, -0.05 - starStraddle, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, kneeBase + stepR * 0.65 + w3 * 0.18, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.1 - stepR * 0.24, 0, 0, dt, 18, bindWorldQuats);
       } else if (cmd.mode === 'SIDELINE_CHEER') {
         const jump = Math.abs(Math.sin(t * 7.2));
         entry.wrapper.position.y = gy + jump * 0.12;
         setHipsOffset(0.02);
-        applyBoneOffset(bones.spine, bindQuats, -0.06, Math.sin(t * 4.5) * 0.08, 0, dt, 14);
-        applyBoneOffset(bones.chest, bindQuats, -0.04, 0, 0, dt, 14);
-        applyBoneOffset(bones.head, bindQuats, -0.12 + talkBob, Math.sin(t * 3.1) * 0.12, 0, dt, 14);
+        applyBoneOffset(bones.spine, bindQuats, -0.06, Math.sin(t * 4.5) * 0.08, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, -0.04, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.12 + talkBob, Math.sin(t * 3.1) * 0.12, 0, dt, 14, bindWorldQuats);
         // Arms lifted high in celebration
-        applyBoneOffset(bones.upperArmL, bindQuats, -1.65 + Math.sin(t * 8.5) * 0.22, 0, 0.55, dt, 14);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.25, 0, 0, dt, 14);
-        applyBoneOffset(bones.upperArmR, bindQuats, -1.65 + Math.cos(t * 8.5) * 0.22, 0, -0.55, dt, 14);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.25, 0, 0, dt, 14);
-        applyBoneOffset(bones.thighL, bindQuats, -0.12, 0, 0.04, dt, 14);
-        applyBoneOffset(bones.shinL, bindQuats, 0.24, 0, 0, dt, 14);
-        applyBoneOffset(bones.footL, bindQuats, -0.12, 0, 0, dt, 14);
-        applyBoneOffset(bones.thighR, bindQuats, -0.12, 0, -0.04, dt, 14);
-        applyBoneOffset(bones.shinR, bindQuats, 0.24, 0, 0, dt, 14);
-        applyBoneOffset(bones.footR, bindQuats, -0.12, 0, 0, dt, 14);
+        applyBoneOffset(bones.upperArmL, bindQuats, -1.65 + Math.sin(t * 8.5) * 0.22, 0, 0.55, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.25, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -1.65 + Math.cos(t * 8.5) * 0.22, 0, -0.55, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.25, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.12, 0, 0.04, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.24, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.12, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.12, 0, -0.04, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.24, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.12, 0, 0, dt, 14, bindWorldQuats);
       } else if (cmd.mode === 'EYES_CLOSED_STEP') {
         // Cautious spatial-memory stance: hands slightly forward, calm upright spine, poised knees
         const sway = Math.sin(t * 2.1) * 0.045;
         setHipsOffset(0.035);
-        applyBoneOffset(bones.spine, bindQuats, 0.08, 0, sway, dt, 12);
-        applyBoneOffset(bones.chest, bindQuats, 0.05, 0, -sway * 0.5, dt, 12);
-        applyBoneOffset(bones.head, bindQuats, 0.06 + talkBob, Math.sin(t * 1.1) * 0.08, 0, dt, 12);
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.52, 0, 0.34, dt, 12);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.68, 0, 0, dt, 12);
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.52, 0, -0.34, dt, 12);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.68, 0, 0, dt, 12);
-        applyBoneOffset(bones.thighL, bindQuats, -0.16, 0, 0.08, dt, 12);
-        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 12);
-        applyBoneOffset(bones.footL, bindQuats, -0.16, 0, 0, dt, 12);
-        applyBoneOffset(bones.thighR, bindQuats, -0.16, 0, -0.08, dt, 12);
-        applyBoneOffset(bones.shinR, bindQuats, 0.32, 0, 0, dt, 12);
-        applyBoneOffset(bones.footR, bindQuats, -0.16, 0, 0, dt, 12);
+        applyBoneOffset(bones.spine, bindQuats, 0.08, 0, sway, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.05, 0, -sway * 0.5, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, 0.06 + talkBob, Math.sin(t * 1.1) * 0.08, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.52, 0, 0.34, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.68, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.52, 0, -0.34, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.68, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.16, 0, 0.08, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.16, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.16, 0, -0.08, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.32, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.16, 0, 0, dt, 12, bindWorldQuats);
       } else if (cmd.mode === 'PEEK_OBSERVE') {
         // Temporary look-around posture during permitted OPEN / MY HOUSE / verification peek
         const scanYaw = Math.sin(t * 2.2) * 0.36;
         setHipsOffset(0.05);
-        applyBoneOffset(bones.spine, bindQuats, 0.22, scanYaw * 0.35, 0, dt, 12);
-        applyBoneOffset(bones.chest, bindQuats, 0.12, scanYaw * 0.45, 0, dt, 12);
-        applyBoneOffset(bones.head, bindQuats, -0.12 + talkBob, scanYaw, 0, dt, 14);
-        applyBoneOffset(bones.upperArmL, bindQuats, 0.05, 0, 0.25, dt, 12);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.82, 0, -0.65, dt, 12);
-        applyBoneOffset(bones.upperArmR, bindQuats, 0.05, 0, -0.25, dt, 12);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.82, 0, 0.65, dt, 12);
-        applyBoneOffset(bones.thighL, bindQuats, -0.18, 0, 0.12, dt, 12);
-        applyBoneOffset(bones.shinL, bindQuats, 0.36, 0, 0, dt, 12);
-        applyBoneOffset(bones.footL, bindQuats, -0.18, 0, 0, dt, 12);
-        applyBoneOffset(bones.thighR, bindQuats, -0.18, 0, -0.12, dt, 12);
-        applyBoneOffset(bones.shinR, bindQuats, 0.36, 0, 0, dt, 12);
-        applyBoneOffset(bones.footR, bindQuats, -0.18, 0, 0, dt, 12);
+        applyBoneOffset(bones.spine, bindQuats, 0.22, scanYaw * 0.35, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.12, scanYaw * 0.45, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.12 + talkBob, scanYaw, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, 0.05, 0, 0.25, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.82, 0, -0.65, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, 0.05, 0, -0.25, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.82, 0, 0.65, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.18, 0, 0.12, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.36, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.18, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.18, 0, -0.12, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.36, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.18, 0, 0, dt, 12, bindWorldQuats);
       } else if (cmd.mode === 'BACKWARD_THROW') {
         // Over-the-shoulder backward house-building toss follow-through
         const tossPower = THREE.MathUtils.clamp(cmd.aimPower, 0.1, 1.2);
         setHipsOffset(0.04);
-        applyBoneOffset(bones.spine, bindQuats, -0.18 - tossPower * 0.14, 0.22, 0, dt, 16);
-        applyBoneOffset(bones.chest, bindQuats, -0.12, 0.28, 0, dt, 16);
-        applyBoneOffset(bones.head, bindQuats, -0.1 + talkBob, 0.55, 0, dt, 16);
-        applyBoneOffset(bones.upperArmR, bindQuats, -2.05, 0, -0.25, dt, 18);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.32, 0, 0, dt, 18);
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.32, 0, 0.28, dt, 14);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.45, 0, 0, dt, 14);
-        applyBoneOffset(bones.thighL, bindQuats, -0.16, 0, 0.08, dt, 14);
-        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 14);
-        applyBoneOffset(bones.footL, bindQuats, -0.14, 0, 0, dt, 14);
-        applyBoneOffset(bones.thighR, bindQuats, 0.08, 0, -0.08, dt, 14);
-        applyBoneOffset(bones.shinR, bindQuats, 0.18, 0, 0, dt, 14);
-        applyBoneOffset(bones.footR, bindQuats, -0.1, 0, 0, dt, 14);
+        applyBoneOffset(bones.spine, bindQuats, -0.18 - tossPower * 0.14, 0.22, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, -0.12, 0.28, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.1 + talkBob, 0.55, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -2.05, 0, -0.25, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.32, 0, 0, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.32, 0, 0.28, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.45, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.16, 0, 0.08, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.32, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.14, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, 0.08, 0, -0.08, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.18, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.1, 0, 0, dt, 14, bindWorldQuats);
       } else if (cmd.mode === 'HOUSE_MARK') {
         // Crouched chalk-drawing stroke across the earth to mark a newly conquered house
         const stroke = Math.sin(t * 9.5) * 0.28;
         setHipsOffset(0.22);
-        applyBoneOffset(bones.spine, bindQuats, 0.52, stroke * 0.2, 0, dt, 14);
-        applyBoneOffset(bones.chest, bindQuats, 0.28, stroke * 0.3, 0, dt, 14);
-        applyBoneOffset(bones.head, bindQuats, 0.22 + talkBob, stroke * 0.25, 0, dt, 14);
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.82, stroke * 0.65, -0.15, dt, 16);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.32, 0, 0, dt, 16);
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.45, 0, 0.26, dt, 14);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.65, 0, 0, dt, 14);
-        applyBoneOffset(bones.thighL, bindQuats, -0.78, 0, 0.14, dt, 14);
-        applyBoneOffset(bones.shinL, bindQuats, 1.25, 0, 0, dt, 14);
-        applyBoneOffset(bones.footL, bindQuats, -0.45, 0, 0, dt, 14);
-        applyBoneOffset(bones.thighR, bindQuats, -0.72, 0, -0.14, dt, 14);
-        applyBoneOffset(bones.shinR, bindQuats, 1.18, 0, 0, dt, 14);
-        applyBoneOffset(bones.footR, bindQuats, -0.42, 0, 0, dt, 14);
+        applyBoneOffset(bones.spine, bindQuats, 0.52, stroke * 0.2, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.28, stroke * 0.3, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, 0.22 + talkBob, stroke * 0.25, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.82, stroke * 0.65, -0.15, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.32, 0, 0, dt, 16, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.45, 0, 0.26, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.65, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.78, 0, 0.14, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 1.25, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.45, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.72, 0, -0.14, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 1.18, 0, 0, dt, 14, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.42, 0, 0, dt, 14, bindWorldQuats);
       } else if (cmd.mode === 'SIDELINE_CLAP') {
         // Warm spectator applause watching the active player
         const clap = Math.sin(t * 11.5);
         setHipsOffset(0.015);
-        applyBoneOffset(bones.spine, bindQuats, -0.02, Math.sin(t * 2.5) * 0.06, 0, dt, 12);
-        applyBoneOffset(bones.head, bindQuats, -0.04 + talkBob, Math.sin(t * 2.0) * 0.08, 0, dt, 12);
-        applyBoneOffset(bones.upperArmL, bindQuats, -0.92, -0.25 + clap * 0.16, 0.15, dt, 18);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.68, 0, -0.42 + clap * 0.18, dt, 18);
-        applyBoneOffset(bones.upperArmR, bindQuats, -0.92, 0.25 - clap * 0.16, -0.15, dt, 18);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.68, 0, 0.42 - clap * 0.18, dt, 18);
-        applyBoneOffset(bones.thighL, bindQuats, -0.08, 0, 0.04, dt, 12);
-        applyBoneOffset(bones.shinL, bindQuats, 0.16, 0, 0, dt, 12);
-        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 12);
-        applyBoneOffset(bones.thighR, bindQuats, -0.06, 0, -0.04, dt, 12);
-        applyBoneOffset(bones.shinR, bindQuats, 0.14, 0, 0, dt, 12);
-        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 12);
+        applyBoneOffset(bones.spine, bindQuats, -0.02, Math.sin(t * 2.5) * 0.06, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, -0.04 + talkBob, Math.sin(t * 2.0) * 0.08, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, -0.92, -0.25 + clap * 0.16, 0.15, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.68, 0, -0.42 + clap * 0.18, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, -0.92, 0.25 - clap * 0.16, -0.15, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.68, 0, 0.42 - clap * 0.18, dt, 18, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.08, 0, 0.04, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.16, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.06, 0, -0.04, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.14, 0, 0, dt, 12, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 12, bindWorldQuats);
       } else if (cmd.mode === 'DEFEAT_SLUMP') {
         // Gentle respectful bowed-shoulder reaction for defeat or withdrawal
         setHipsOffset(0.03);
-        applyBoneOffset(bones.spine, bindQuats, 0.18, 0, Math.sin(t * 1.1) * 0.025, dt, 10);
-        applyBoneOffset(bones.chest, bindQuats, 0.12, 0, 0, dt, 10);
-        applyBoneOffset(bones.head, bindQuats, 0.24, Math.sin(t * 0.8) * 0.08, 0, dt, 10);
-        applyBoneOffset(bones.upperArmL, bindQuats, 0.12, 0, -0.22, dt, 10);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.3, 0, 0, dt, 10);
-        applyBoneOffset(bones.upperArmR, bindQuats, 0.12, 0, 0.22, dt, 10);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.3, 0, 0, dt, 10);
-        applyBoneOffset(bones.thighL, bindQuats, -0.08, 0, 0.05, dt, 10);
-        applyBoneOffset(bones.shinL, bindQuats, 0.16, 0, 0, dt, 10);
-        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 10);
-        applyBoneOffset(bones.thighR, bindQuats, -0.08, 0, -0.05, dt, 10);
-        applyBoneOffset(bones.shinR, bindQuats, 0.16, 0, 0, dt, 10);
-        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 10);
+        applyBoneOffset(bones.spine, bindQuats, 0.18, 0, Math.sin(t * 1.1) * 0.025, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.12, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, 0.24, Math.sin(t * 0.8) * 0.08, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.upperArmL, bindQuats, 0.12, 0, idleArmOutZ + 0.04, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.3, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, 0.12, 0, -idleArmOutZ - 0.04, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.3, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.08, 0, 0.05, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.16, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.08, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, -0.08, 0, -0.05, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.16, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.08, 0, 0, dt, 10, bindWorldQuats);
       } else {
         // SIDELINE_IDLE: relaxed natural stance, weight shift, animated talking gestures when speaking
         const sway = Math.sin(t * 0.95);
         const talkGesture = cmd.speechIntensity > 0.05 ? Math.sin(t * 6.5) * 0.22 * cmd.speechIntensity : 0;
         setHipsOffset(0.015);
-        applyBoneOffset(bones.spine, bindQuats, 0.03, 0, sway * 0.035, dt, 10);
-        applyBoneOffset(bones.chest, bindQuats, 0.02, 0, -sway * 0.025, dt, 10);
-        applyBoneOffset(bones.head, bindQuats, 0.02 + talkBob, Math.sin(t * 0.55) * 0.14, 0, dt, 10);
-        // Relax A-pose arms naturally down alongside torso
-        applyBoneOffset(bones.upperArmL, bindQuats, 0.05 - talkGesture * 0.6, 0, -0.34, dt, 10);
-        applyBoneOffset(bones.foreArmL, bindQuats, -0.34 - Math.sin(t * 1.1) * 0.06 - talkGesture, 0, 0, dt, 10);
-        applyBoneOffset(bones.upperArmR, bindQuats, 0.04 - talkGesture, 0, 0.34, dt, 10);
-        applyBoneOffset(bones.foreArmR, bindQuats, -0.3 + Math.sin(t * 1.1) * 0.06 - talkGesture * 1.2, 0, 0, dt, 10);
-        applyBoneOffset(bones.thighL, bindQuats, -0.05, 0, 0.03, dt, 10);
-        applyBoneOffset(bones.shinL, bindQuats, 0.1, 0, 0, dt, 10);
-        applyBoneOffset(bones.footL, bindQuats, -0.05, 0, 0, dt, 10);
-        applyBoneOffset(bones.thighR, bindQuats, 0.02, 0, -0.03, dt, 10);
-        applyBoneOffset(bones.shinR, bindQuats, 0.06, 0, 0, dt, 10);
-        applyBoneOffset(bones.footR, bindQuats, -0.04, 0, 0, dt, 10);
+        applyBoneOffset(bones.spine, bindQuats, 0.03, 0, sway * 0.035, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.chest, bindQuats, 0.02, 0, -sway * 0.025, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.head, bindQuats, 0.02 + talkBob, Math.sin(t * 0.55) * 0.14, 0, dt, 10, bindWorldQuats);
+        // Relax arms naturally down alongside torso with slight outward clearance
+        applyBoneOffset(bones.upperArmL, bindQuats, 0.05 - talkGesture * 0.6, 0, idleArmOutZ, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.foreArmL, bindQuats, -0.34 - Math.sin(t * 1.1) * 0.06 - talkGesture, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.upperArmR, bindQuats, 0.04 - talkGesture, 0, -idleArmOutZ, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.foreArmR, bindQuats, -0.3 + Math.sin(t * 1.1) * 0.06 - talkGesture * 1.2, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.thighL, bindQuats, -0.05, 0, 0.03, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.shinL, bindQuats, 0.1, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.footL, bindQuats, -0.05, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.thighR, bindQuats, 0.02, 0, -0.03, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.shinR, bindQuats, 0.06, 0, 0, dt, 10, bindWorldQuats);
+        applyBoneOffset(bones.footR, bindQuats, -0.04, 0, 0, dt, 10, bindWorldQuats);
       }
     }
   }

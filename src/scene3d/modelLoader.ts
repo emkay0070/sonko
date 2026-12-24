@@ -136,7 +136,11 @@ function cloneSceneWithInstanceMaterials(templateScene: THREE.Object3D): THREE.O
  * resources (`__sharedCacheResource`) stay shared so template caches remain intact.
  */
 export function cloneObjectWithOwnedResources(root: THREE.Object3D): THREE.Object3D {
-  const cloned = root.clone(true);
+  let hasSkinnedMesh = false;
+  root.traverse((obj) => {
+    if ((obj as THREE.SkinnedMesh).isSkinnedMesh) hasSkinnedMesh = true;
+  });
+  const cloned = hasSkinnedMesh ? SkeletonUtils.clone(root) : root.clone(true);
   const geoMap = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   const matMap = new Map<THREE.Material, THREE.Material>();
   const texMap = new Map<THREE.Texture, THREE.Texture>();

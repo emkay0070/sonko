@@ -1,0 +1,17 @@
+{
+  "id": "ssemakula",
+  "displayName": "Ssemakula",
+  "sex": "male",
+  "ageGroup": "youth",
+  "heightMeters": 1.38,
+  "skinTone": "umber_neutral",
+  "hairStyle": "braided_coils",
+  "headPivotLocalZ": 1.2597,
+  "skullWidthMeters": 0.1336,
+  "skullDepthMeters": 0.1712,
+  "rawBytes": {
+    "lod0": 4629812,
+    "lod1": 3012012,
+    "lod2": 1508092
+  }
+}

@@ -23,6 +23,9 @@ import {
   livingVillageHeightAt,
   livingVillageNormalAt,
 } from './livingVillageCompound';
+import { registerPlaceHeightEvaluator } from './environmentFoundation';
+
+registerPlaceHeightEvaluator('kampala_compound', livingVillageHeightAt);
 
 const PACKAGE_MANIFEST_VERSION = '1.0.0';
 

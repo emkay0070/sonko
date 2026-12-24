@@ -1,0 +1,42 @@
+[
+  {
+    "id": "namukasa_ref",
+    "displayName": "Namukasa (BCF-01R/02 Reference)",
+    "sex": "female",
+    "ageGroup": "child",
+    "heightMeters": 1.31,
+    "skinTone": "mahogany_warm",
+    "hairStyle": "rounded_afro",
+    "tris": 47880
+  },
+  {
+    "id": "amina_teen_f2",
+    "displayName": "Amina (Older Youth Female)",
+    "sex": "female",
+    "ageGroup": "youth",
+    "heightMeters": 1.62,
+    "skinTone": "deep_ebony_cool",
+    "hairStyle": "tapered_coils",
+    "tris": 47684
+  },
+  {
+    "id": "kato_youth_m1",
+    "displayName": "Kato (Youth Male)",
+    "sex": "male",
+    "ageGroup": "child",
+    "heightMeters": 1.345,
+    "skinTone": "chestnut_neutral",
+    "hairStyle": "cropped_fade",
+    "tris": 47404
+  },
+  {
+    "id": "okello_adult_m2",
+    "displayName": "Okello (Young Adult Male)",
+    "sex": "male",
+    "ageGroup": "adult",
+    "heightMeters": 1.745,
+    "skinTone": "umber_neutral",
+    "hairStyle": "high_top_fade",
+    "tris": 47496
+  }
+]

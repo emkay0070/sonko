@@ -1,6 +1,6 @@
 /**
  * Shared lighting preset definitions reused across Character Studio
- * (`HybridCharacterCompareView`) and the unified SONKO Library asset preview.
+ * (`CharacterStudioPage`) and the unified SONKO Library asset preview.
  *
  * Matches the Afro-Cinematic Stylized Realism palette:
  *   - Studio Softbox

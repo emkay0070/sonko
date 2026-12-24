@@ -1,21 +1,26 @@
 /**
- * Unified SONKO Library Shared Asset Registry & Metadata Contract (BAF-01).
+ * Unified SONKO Library Shared Asset Registry & Metadata Contract (BCF-06).
  *
- * Extends existing registries (`HYBRID_CHARACTER_REGISTRY`, `SONKO_AFRICAN_HAIRSTYLES`,
- * runtime `/api/assets` files) without creating a competing Asset Lab or duplicating
- * character/hairstyle definitions.
+ * Projects the live Blender Character Foundation registries (`BLENDER_CAST_REGISTRY`,
+ * `HAIR_STYLE_LABELS`, procedural vegetation/architecture/props/materials, and
+ * runtime `/api/assets` files) without duplicating definitions.
  *
  * Supports all approved and future production sources:
+ *   - `blender_bcf`        (Blender Character Foundation production GLBs + modular hair)
  *   - `blender_python`     (build-time headless bpy 4.2.23 LTS, dev-only prototypes)
- *   - `ara3d`              (hybrid anatomical GLBs via Ara3D)
  *   - `sonko_procedural`   (runtime Three.js procedural generators)
  *   - `external_approved`  (approved external GLB/USDZ/texture packs)
  *   - `app_storage`        (uploaded into /public/assets via Asset Manager)
  *   - `local_vfs`          (browser-local IndexedDB/VFS staging)
  */
 
-import { HYBRID_CHARACTER_REGISTRY, NAMUKASA_OUTFITS } from '../scene3d/hybridCharacterAdapter';
-import { SONKO_AFRICAN_HAIRSTYLES } from '../scene3d/sonkoHairSystem';
+import { HairStyle } from '../game/types';
+import {
+  BLENDER_CAST_REGISTRY,
+  getCharacterGlbUrl,
+  getHairGlbUrl,
+  HAIR_STYLE_LABELS,
+} from '../scene3d/blenderCharacterRegistry';
 
 export type LibraryAssetCategory =
   | 'vegetation'
@@ -32,8 +37,8 @@ export type LibraryAssetCategory =
   | 'unsorted';
 
 export type LibraryAssetSource =
+  | 'blender_bcf'
   | 'blender_python'
-  | 'ara3d'
   | 'sonko_procedural'
   | 'external_approved'
   | 'app_storage'
@@ -55,7 +60,7 @@ export interface LibraryTextureInfo {
 }
 
 export interface LibraryAssetLodSpec {
-  id: 'lod0' | 'lod1' | 'gameplay' | 'studio';
+  id: 'lod0' | 'lod1' | 'lod2' | 'gameplay' | 'studio';
   label: string;
   url: string;
   rawBytes?: number;
@@ -88,7 +93,7 @@ export interface LibraryAssetRecord {
   description: string;
   /** True for build-time dev prototypes excluded from normal production/Android bundles. */
   devOnly?: boolean;
-  /** Route hint (e.g., `/studio?compare=namukasa` for Character Studio inspection). */
+  /** Route hint (e.g., `/studio?slot=namukasa` for Character Studio inspection). */
   studioRoute?: string;
   /** Optional rendered thumbnail URL (e.g., Cycles CPU PNG for dev-only Blender prototypes). */
   thumbnailUrl?: string;
@@ -134,13 +139,13 @@ export const LIBRARY_CATEGORIES: LibraryCategoryMeta[] = [
     id: 'characters',
     label: 'Characters',
     shortLabel: 'Characters',
-    description: 'Hybrid Ara3D reference prototypes and procedural courtyard cast rigs.',
+    description: 'Blender Character Foundation (BCF) rigged courtyard cast with Multi-LOD Meshopt GLBs.',
   },
   {
     id: 'hairstyles',
     label: 'Hairstyles',
     shortLabel: 'Hairstyles',
-    description: 'Scalp-conforming African hairstyle modules attached cleanly to character Head bones.',
+    description: 'Modular scalp-conforming African hairstyle GLBs mounted cleanly on SONKO_Rig_v1 Head bones.',
   },
   {
     id: 'clothing',
@@ -187,8 +192,8 @@ export const LIBRARY_CATEGORIES: LibraryCategoryMeta[] = [
 ];
 
 export const SOURCE_LABELS: Record<LibraryAssetSource, string> = {
+  blender_bcf: 'Blender Character Foundation (BCF)',
   blender_python: 'Blender Python (bpy 4.2.23 LTS)',
-  ara3d: 'Ara3D Hybrid Foundation',
   sonko_procedural: 'SONKO Procedural Generator',
   external_approved: 'Approved External Asset',
   app_storage: 'App Asset Storage',
@@ -203,116 +208,114 @@ export const REVIEW_STATUS_LABELS: Record<LibraryReviewStatus, string> = {
   rejected: 'Rejected',
 };
 
+const CAST_APPROX_TRIS: Record<'lod0' | 'lod1' | 'lod2', number> = {
+  lod0: 47900,
+  lod1: 13600,
+  lod2: 4300,
+};
+
+const HAIR_APPROX_TRIS: Record<HairStyle, number> = {
+  fade: 1441,
+  afro: 1958,
+  bun: 1985,
+  braids: 1746,
+};
+
 /**
  * Derive runtime catalog entries from existing SONKO source-of-truth registries
- * (`HYBRID_CHARACTER_REGISTRY`, `NAMUKASA_OUTFITS`, `SONKO_AFRICAN_HAIRSTYLES`,
- * and procedural environment systems). Zero duplicate geometry or mock GLBs.
+ * (`BLENDER_CAST_REGISTRY`, `HAIR_STYLE_LABELS`, and procedural environment systems).
+ * Zero duplicate geometry or mock GLBs.
  */
 export function buildExistingRuntimeCatalogRecords(): LibraryAssetRecord[] {
   const records: LibraryAssetRecord[] = [];
 
-  // 1. Characters — directly projected from HYBRID_CHARACTER_REGISTRY
-  const namukasa = HYBRID_CHARACTER_REGISTRY.namukasa;
-  if (namukasa) {
+  // 1. Characters — directly projected from BLENDER_CAST_REGISTRY
+  for (const spec of Object.values(BLENDER_CAST_REGISTRY)) {
     records.push({
-      id: 'character_namukasa_hybrid',
-      name: `${namukasa.displayName} (Hybrid Reference)`,
+      id: `character_bcf_${spec.slot}`,
+      name: `${spec.displayName} (BCF ${spec.ageGroup === 'youth' ? 'Youth' : 'Child'})`,
       category: 'characters',
-      source: 'ara3d',
-      generationMethod: `${namukasa.generator.package}@${namukasa.generator.version} + SONKO adapter`,
-      license: `${namukasa.generator.license} / ${namukasa.generator.dataLicense}`,
-      provenance: `Recipe ${namukasa.recipeHash} · ${namukasa.generator.dataPackage}@${namukasa.generator.dataVersion}`,
-      reviewStatus: 'pending_review',
-      description:
-        'Reference hybrid anatomical character prototype with calibrated African PBR skin, dynamic facial morphs, and modular scalp-conforming hairstyles.',
-      studioRoute: '/studio?compare=namukasa',
-      lods: [
-        {
-          id: 'gameplay',
-          label: 'Gameplay GLB',
-          url: namukasa.gameplayUrl,
-          triangles: namukasa.budgets.gameplayMaxTris,
-          meshCount: 1,
-          materialCount: 1,
-          heightMeters: namukasa.targetHeightMeters,
-          minYMeters: 0,
-          textures: [],
-        },
-        {
-          id: 'studio',
-          label: 'Studio GLB',
-          url: namukasa.studioUrl,
-          triangles: namukasa.budgets.studioMaxTris,
-          meshCount: 1,
-          materialCount: 1,
-          heightMeters: namukasa.targetHeightMeters,
-          minYMeters: 0,
-          textures: [],
-        },
-      ],
-      summaryMetrics: {
-        maxTrisBudget: namukasa.budgets.gameplayMaxTris,
-        heightMeters: namukasa.targetHeightMeters,
-      },
-      tags: ['hybrid', 'namukasa', 'sce-02r', 'mixamo-rig'],
-    });
-  }
-
-  // 2. Clothing — directly projected from NAMUKASA_OUTFITS
-  for (const outfit of NAMUKASA_OUTFITS) {
-    records.push({
-      id: `clothing_namukasa_${outfit.id}`,
-      name: `Namukasa · ${outfit.label}`,
-      category: 'clothing',
-      source: 'ara3d',
-      generationMethod: 'ara3d@0.31.0 offline build pipeline + Meshopt/WebP',
-      license: 'SONKO internal / Ara3D asset terms',
-      provenance: `NAMUKASA_OUTFITS (${outfit.id})`,
-      reviewStatus: 'pending_review',
-      description: outfit.description,
-      studioRoute: '/studio?compare=namukasa',
-      lods: [
-        {
-          id: 'gameplay',
-          label: 'Gameplay GLB',
-          url: outfit.gameplayUrl,
-          triangles: 0,
-          meshCount: 1,
-          materialCount: 1,
-          textures: [],
-        },
-        {
-          id: 'studio',
-          label: 'Studio GLB',
-          url: outfit.studioUrl,
-          triangles: 0,
-          meshCount: 1,
-          materialCount: 1,
-          textures: [],
-        },
-      ],
-      tags: ['outfit', 'namukasa', outfit.shortLabel.toLowerCase()],
-    });
-  }
-
-  // 3. Hairstyles — directly projected from SONKO_AFRICAN_HAIRSTYLES
-  for (const hair of SONKO_AFRICAN_HAIRSTYLES) {
-    records.push({
-      id: `hairstyle_${hair.id}`,
-      name: hair.label,
-      category: 'hairstyles',
-      source: 'sonko_procedural',
-      generationMethod: 'src/scene3d/sonkoHairSystem.ts (Head-bone local curves)',
-      license: 'SONKO internal procedural',
-      provenance: 'SCE-02R skull-fitted African hairstyle module',
+      source: 'blender_bcf',
+      generationMethod: 'Blender Python + MakeHuman CC0 hm08 + SONKO_Rig_v1 + Meshopt/WebP',
+      license: 'CC0 1.0 MakeHuman hm08 / SONKO Production',
+      provenance: `BLENDER_CAST_REGISTRY (${spec.slot}) · ${HAIR_STYLE_LABELS[spec.defaultHairStyle]}`,
       reviewStatus: 'approved',
-      description: hair.description,
-      studioRoute: '/studio?compare=namukasa',
-      lods: [],
+      description: `${spec.displayName} (${spec.sex}, ${spec.targetHeightMeters.toFixed(
+        2
+      )}m) built on shared SONKO_Rig_v1 humanoid skeleton with 28 facial morph targets, skin/kitenge calibration, and 3 Meshopt LODs.`,
+      studioRoute: `/studio?slot=${spec.slot}`,
+      lods: [
+        {
+          id: 'lod0',
+          label: 'LOD0 Studio',
+          url: getCharacterGlbUrl(spec.slot, 'lod0'),
+          triangles: CAST_APPROX_TRIS.lod0,
+          meshCount: 6,
+          materialCount: 7,
+          heightMeters: spec.targetHeightMeters,
+          minYMeters: 0,
+          textures: [],
+        },
+        {
+          id: 'lod1',
+          label: 'LOD1 Gameplay',
+          url: getCharacterGlbUrl(spec.slot, 'lod1'),
+          triangles: CAST_APPROX_TRIS.lod1,
+          meshCount: 6,
+          materialCount: 7,
+          heightMeters: spec.targetHeightMeters,
+          minYMeters: 0,
+          textures: [],
+        },
+        {
+          id: 'lod2',
+          label: 'LOD2 Far',
+          url: getCharacterGlbUrl(spec.slot, 'lod2'),
+          triangles: CAST_APPROX_TRIS.lod2,
+          meshCount: 5,
+          materialCount: 6,
+          heightMeters: spec.targetHeightMeters,
+          minYMeters: 0,
+          textures: [],
+        },
+      ],
       summaryMetrics: {
-        maxTrisBudget: hair.targetMaxTris,
+        maxTrisBudget: CAST_APPROX_TRIS.lod1,
+        heightMeters: spec.targetHeightMeters,
       },
-      tags: ['hair', 'modular', 'head-bone'],
+      tags: ['blender', 'bcf', spec.slot, 'sonko-rig-v1', 'meshopt'],
+    });
+  }
+
+  // 2. Hairstyles — modular Head-bone hair GLBs from HAIR_STYLE_LABELS
+  for (const style of Object.keys(HAIR_STYLE_LABELS) as HairStyle[]) {
+    const label = HAIR_STYLE_LABELS[style];
+    records.push({
+      id: `hairstyle_${style}`,
+      name: label,
+      category: 'hairstyles',
+      source: 'blender_bcf',
+      generationMethod: 'Blender Python MakeHuman CC0 hair-card coily cards (Head-local GLB)',
+      license: 'CC0 1.0 MakeHuman / SONKO Production',
+      provenance: `public/assets/characters/hair/${style}.glb`,
+      reviewStatus: 'approved',
+      description: `Modular ${label} African hair module calibrated for dynamic Head-bone mounting across all 4 playable SONKO cast members.`,
+      studioRoute: '/studio?slot=namukasa',
+      lods: [
+        {
+          id: 'studio',
+          label: 'Hair GLB',
+          url: getHairGlbUrl(style),
+          triangles: HAIR_APPROX_TRIS[style],
+          meshCount: 1,
+          materialCount: 1,
+          textures: [],
+        },
+      ],
+      summaryMetrics: {
+        maxTrisBudget: HAIR_APPROX_TRIS[style],
+      },
+      tags: ['hair', 'modular', 'head-bone', 'blender'],
     });
   }
 

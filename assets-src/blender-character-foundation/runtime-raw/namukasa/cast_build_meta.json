@@ -1,0 +1,17 @@
+{
+  "id": "namukasa",
+  "displayName": "Namukasa",
+  "sex": "female",
+  "ageGroup": "child",
+  "heightMeters": 1.31,
+  "skinTone": "mahogany_warm",
+  "hairStyle": "rounded_afro",
+  "headPivotLocalZ": 1.1787,
+  "skullWidthMeters": 0.1421,
+  "skullDepthMeters": 0.1793,
+  "rawBytes": {
+    "lod0": 4781584,
+    "lod1": 3164724,
+    "lod2": 1654516
+  }
+}

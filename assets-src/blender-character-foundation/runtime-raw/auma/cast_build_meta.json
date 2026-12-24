@@ -1,0 +1,17 @@
+{
+  "id": "auma",
+  "displayName": "Auma",
+  "sex": "female",
+  "ageGroup": "child",
+  "heightMeters": 1.24,
+  "skinTone": "deep_ebony_cool",
+  "hairStyle": "afro_puffs",
+  "headPivotLocalZ": 1.1161,
+  "skullWidthMeters": 0.1353,
+  "skullDepthMeters": 0.1696,
+  "rawBytes": {
+    "lod0": 4699580,
+    "lod1": 3082444,
+    "lod2": 1571744
+  }
+}

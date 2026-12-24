@@ -1,0 +1,17 @@
+{
+  "id": "kato",
+  "displayName": "Kato",
+  "sex": "male",
+  "ageGroup": "child",
+  "heightMeters": 1.34,
+  "skinTone": "chestnut_neutral",
+  "hairStyle": "cropped_fade",
+  "headPivotLocalZ": 1.2064,
+  "skullWidthMeters": 0.1458,
+  "skullDepthMeters": 0.1821,
+  "rawBytes": {
+    "lod0": 4656152,
+    "lod1": 3047596,
+    "lod2": 1560020
+  }
+}

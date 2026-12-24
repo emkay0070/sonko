@@ -1,16 +1,13 @@
 /**
- * Reusable SONKO African Skin Material System (SCE-02).
+ * Reusable SONKO African Skin Material System (BCF / SCE-02).
  *
  * Designed for Cinematic Stylized Realism across both Studio softbox and
  * sunlit East African courtyard lighting — zero plastic gloss, zero double-darkening,
  * zero artificial orange shift, and zero crushed facial shadows.
  *
- * Root cause resolved from SCE-01:
- *   ara3d's `skin_young_african_female.jpg` ALREADY has rich melanin albedo
- *   (sRGB mean ~96,56,41). Multiplying it by a dark `baseColorFactor` crushed
- *   linear diffuse to ~1.4%, turning specular reflections into wet black plastic.
- *   Setting `roughness < 1.0` also multiplied `skin_roughness.png` (mean 0.69, min 0.51)
- *   down into the glossy range.
+ * Melanin albedo textures already carry rich baked sRGB detail; multiplying them by
+ * a dark factor crushes linear diffuse into wet-plastic specular highlights, so
+ * this module calibrates linear multipliers, matte roughness, and subtle warm wrap.
  */
 
 import * as THREE from 'three';
@@ -272,29 +269,35 @@ export function applySonkoSkinMaterial(
 
 /**
  * Calibrates supporting facial materials (eyes, brows, lashes, teeth, tongue)
- * for natural, cohesive Cinematic Stylized Realism.
+ * for natural, cohesive Cinematic Stylized Realism across Blender BCF and custom GLBs.
  */
 export function applySonkoFacialSupportMaterials(mat: THREE.MeshStandardMaterial): void {
   const name = (mat.name || '').toLowerCase();
 
-  if (name === 'eyes' || name === 'eye') {
+  if (name === 'eyes' || name === 'eye' || /^mat_bcf02_eyes/i.test(name)) {
     if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
     // Gentle linear lift keeps warm dark-brown irises readable without white-out glare
-    mat.color.setRGB(1.08, 1.05, 1.02);
-    mat.roughness = 0.10;
+    mat.color.setRGB(1.06, 1.04, 1.01);
+    mat.roughness = 0.08;
     mat.metalness = 0.0;
     mat.envMapIntensity = 0.95;
     mat.needsUpdate = true;
     return;
   }
 
-  if (name === 'eyebrows' || name === 'eyelashes') {
+  if (
+    name === 'eyebrows' ||
+    name === 'eyelashes' ||
+    /^mat_bcf02_eyebrows/i.test(name) ||
+    /^mat_bcf02_eyelashes/i.test(name)
+  ) {
     if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
     mat.side = THREE.DoubleSide;
     mat.transparent = true;
-    mat.alphaTest = name === 'eyelashes' ? 0.16 : 0.12;
+    const isLash = name.includes('lash');
+    mat.alphaTest = isLash ? 0.16 : 0.12;
     mat.depthWrite = false;
-    mat.color.set(name === 'eyelashes' ? '#1A1210' : '#261914');
+    mat.color.set(isLash ? '#1A1210' : '#261914');
     mat.roughness = 0.78;
     mat.metalness = 0.0;
     mat.envMapIntensity = 0.18;
@@ -302,7 +305,7 @@ export function applySonkoFacialSupportMaterials(mat: THREE.MeshStandardMaterial
     return;
   }
 
-  if (name === 'teeth') {
+  if (name === 'teeth' || /^mat_bcf02_teeth/i.test(name)) {
     if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
     mat.color.set('#E6DDD2');
     mat.roughness = 0.36;
@@ -317,6 +320,33 @@ export function applySonkoFacialSupportMaterials(mat: THREE.MeshStandardMaterial
     mat.roughness = 0.56;
     mat.metalness = 0.0;
     mat.envMapIntensity = 0.25;
+    mat.needsUpdate = true;
+    return;
+  }
+
+  if (/^mat_bcf02_hair/i.test(name)) {
+    if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+    if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
+      const phys = mat as THREE.MeshPhysicalMaterial;
+      phys.sheen = 0;
+      phys.sheenRoughness = 1;
+    }
+    mat.roughness = 0.88;
+    mat.metalness = 0.0;
+    mat.envMapIntensity = 0.22;
+    mat.needsUpdate = true;
+    return;
+  }
+
+  if (/^mat_bcf02_(cottontop|shorts)/i.test(name)) {
+    if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
+      const phys = mat as THREE.MeshPhysicalMaterial;
+      phys.sheen = 0;
+      phys.sheenRoughness = 1;
+    }
+    mat.roughness = Math.max(0.84, mat.roughness);
+    mat.metalness = 0.0;
+    mat.envMapIntensity = 0.35;
     mat.needsUpdate = true;
   }
 }

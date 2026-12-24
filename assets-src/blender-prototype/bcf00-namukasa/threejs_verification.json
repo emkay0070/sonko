@@ -1,0 +1,112 @@
+{
+  "prototype": "BCF-00 Experimental Namukasa (Optimized GLB)",
+  "rawGlbBytes": 2509260,
+  "optGlbBytes": 291332,
+  "compressionRatioPercent": 88.4,
+  "optGlbKb": 284.5,
+  "heightMeters": 1.361,
+  "widthMeters": 0.528,
+  "depthMeters": 0.3502,
+  "boundsMinYMeters": 0,
+  "groundedWithin2mm": true,
+  "meshPrimitives": 12,
+  "skinnedMeshes": 12,
+  "materialCount": 7,
+  "totalVertices": 11495,
+  "totalTriangles": 22236,
+  "totalBonesFound": 29,
+  "mappedRigBones": 19,
+  "coreSonkoBonesMatched": "19/19",
+  "hipsRestYMeters": 0.72,
+  "morphTargetCount": 4,
+  "morphTargetNames": [
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
+    "jawOpen",
+    "mouthSmile"
+  ],
+  "textures": [
+    {
+      "name": "tex_skin_albedo",
+      "mimeType": "image/webp",
+      "width": 1024,
+      "height": 1024,
+      "encodedBytes": 5838,
+      "estimatedRgbaVramMb": 5.332
+    },
+    {
+      "name": "tex_skin_rough",
+      "mimeType": "image/webp",
+      "width": 1024,
+      "height": 1024,
+      "encodedBytes": 7610,
+      "estimatedRgbaVramMb": 5.332
+    },
+    {
+      "name": "tex_eye_albedo",
+      "mimeType": "image/webp",
+      "width": 512,
+      "height": 512,
+      "encodedBytes": 3156,
+      "estimatedRgbaVramMb": 1.333
+    },
+    {
+      "name": "tex_hair_albedo",
+      "mimeType": "image/webp",
+      "width": 256,
+      "height": 256,
+      "encodedBytes": 892,
+      "estimatedRgbaVramMb": 0.333
+    },
+    {
+      "name": "tex_kitenge_albedo",
+      "mimeType": "image/webp",
+      "width": 512,
+      "height": 512,
+      "encodedBytes": 46602,
+      "estimatedRgbaVramMb": 1.333
+    },
+    {
+      "name": "tex_cotton_albedo",
+      "mimeType": "image/webp",
+      "width": 256,
+      "height": 256,
+      "encodedBytes": 540,
+      "estimatedRgbaVramMb": 0.333
+    }
+  ],
+  "estimatedTextureVramMbWithMipmaps": 13.996,
+  "keyMaterials": [
+    {
+      "name": "Mat_Skin",
+      "color": "#ffffff",
+      "roughness": 1,
+      "metalness": 0,
+      "hasMap": true
+    },
+    {
+      "name": "Mat_Hair",
+      "color": "#ffffff",
+      "roughness": 0.88,
+      "metalness": 0,
+      "hasMap": true
+    },
+    {
+      "name": "Mat_Skirt",
+      "color": "#ffffff",
+      "roughness": 0.8,
+      "metalness": 0,
+      "hasMap": true
+    }
+  ],
+  "comparisonVsSce02RGameplay": {
+    "sce02rBodyTris": 16113,
+    "sce02rGlbKb": 975,
+    "sce02rPrimitives": 20,
+    "sce02rMaterials": 14,
+    "bcf00TotalTrisIncludingHairAndOutfit": 22236,
+    "bcf00GlbKb": 284.5,
+    "bcf00Primitives": 12,
+    "bcf00Materials": 7
+  }
+}

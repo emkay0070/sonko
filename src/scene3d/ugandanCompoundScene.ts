@@ -256,6 +256,7 @@ const _hitPoint = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _weatherFogTarget = new THREE.Color('#84949f');
 const _weatherSunTarget = new THREE.Color('#d2e1ed');
+const _villageMistTint = new THREE.Color('#d8e2df');
 const _navForward = new THREE.Vector3();
 const _navRight = new THREE.Vector3();
 const _navMove = new THREE.Vector3();
@@ -835,6 +836,7 @@ export function mountUgandanCompoundScene(
       : undefined;
   let lastAppliedAvatarPrimary = options.initialCosmetics.avatar.primaryColor;
   let lastAppliedAvatarAccent = options.initialCosmetics.avatar.accentColor;
+  let lastAppliedAvatarHairStyle = options.initialCosmetics.avatar.hairStyle;
 
   if (player0CustomColors) {
     glbChars.updateAppearance(
@@ -846,6 +848,9 @@ export function mountUgandanCompoundScene(
       },
       player0CustomColors
     );
+  }
+  if (lastAppliedAvatarHairStyle) {
+    void glbChars.setSlotHairStyle('kato', lastAppliedAvatarHairStyle);
   }
 
   glbChars.updateHandStoneSpec(getStoneSpec(options.initialCosmetics.equippedStone));
@@ -950,29 +955,47 @@ export function mountUgandanCompoundScene(
     );
     skyUniforms['rayleigh'].value = THREE.MathUtils.lerp(cfg.rayleigh, 0.55, dim * 0.78);
 
+    const isLivingVillageDaylight =
+      currentWorldPlace === 'kampala_compound' &&
+      (key === 'morning' || key === 'midday' || key === 'afternoon');
+
     sunLight.color.set(cfg.sunColor).lerp(_weatherSunTarget, dim * 0.45);
-    sunLight.intensity = cfg.sunIntensity * (1 - effectiveDim * 0.52);
+    sunLight.intensity =
+      cfg.sunIntensity * (isLivingVillageDaylight ? 1.03 : 1.0) * (1 - effectiveDim * 0.52);
 
     hemiLight.color.set(cfg.skyColor);
     hemiLight.groundColor.set(cfg.groundBounce);
-    hemiLight.intensity = cfg.hemiIntensity * (1 + dim * 0.12) * (isCompactMobile ? 1.18 : 1);
+    hemiLight.intensity =
+      cfg.hemiIntensity *
+      (isLivingVillageDaylight ? 0.92 : 1.0) *
+      (1 + dim * 0.12) *
+      (isCompactMobile ? 1.18 : 1);
 
     fillLight.color.set(cfg.fillColor);
-    fillLight.intensity = cfg.fillIntensity * (1 + dim * 0.24) * (isCompactMobile ? 1.15 : 1);
+    fillLight.intensity =
+      cfg.fillIntensity *
+      (isLivingVillageDaylight ? 0.90 : 1.0) *
+      (1 + dim * 0.24) *
+      (isCompactMobile ? 1.15 : 1);
 
-    fog.color
-      .set(cfg.fogColor)
-      .lerp(_weatherFogTarget, Math.min(0.78, dim * 0.48 + mist * 0.36 + rain * 0.18));
+    fog.color.set(cfg.fogColor);
+    if (isLivingVillageDaylight) {
+      // Soft natural Buganda sky-mist preserves lush green hills at distance without cream washout
+      fog.color.lerp(_villageMistTint, 0.42);
+    }
+    fog.color.lerp(_weatherFogTarget, Math.min(0.78, dim * 0.48 + mist * 0.36 + rain * 0.18));
     skyHorizonFogColor.copy(fog.color);
     scene.background = fog.color;
     renderer.setClearColor(fog.color, 1);
     const mistSurge = 1.0 + mist * 1.15 + rain * 0.45 + dim * 0.18;
-    lastBaseFogDensity = cfg.fogDensity * mistSurge;
+    const baseDensity = isLivingVillageDaylight ? cfg.fogDensity + 0.00055 : cfg.fogDensity;
+    lastBaseFogDensity = baseDensity * mistSurge;
     const gustHazePulse =
       1.0 + (gust - 0.5) * 0.14 * Math.max(mist, rain);
     fog.density = lastBaseFogDensity * gustHazePulse;
 
-    renderer.toneMappingExposure = cfg.exposure * (1 - effectiveDim * 0.08);
+    renderer.toneMappingExposure =
+      cfg.exposure * (isLivingVillageDaylight ? 0.96 : 1.0) * (1 - effectiveDim * 0.08);
     scene.environmentIntensity = cfg.envIntensity * (1 - effectiveDim * 0.18);
 
     dustMotes.visible =
@@ -3034,6 +3057,11 @@ export function mountUgandanCompoundScene(
         shoeStyle: 'original',
       };
       glbChars.updateAppearance('kato', katoApp, player0CustomColors);
+    }
+
+    if (cosmetics.avatar.hairStyle !== lastAppliedAvatarHairStyle) {
+      lastAppliedAvatarHairStyle = cosmetics.avatar.hairStyle;
+      void glbChars.setSlotHairStyle('kato', cosmetics.avatar.hairStyle);
     }
 
     const nextPlace: WorldPlaceId = cosmetics.previewPlace ?? 'kampala_compound';

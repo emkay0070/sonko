@@ -1,0 +1,124 @@
+{
+  "prototype": "BCF-00 Experimental Namukasa",
+  "blenderVersion": "4.2.23 LTS",
+  "heightMeters": 1.361,
+  "minZMeters": 0.0,
+  "maxZMeters": 1.36099,
+  "boneCount": 29,
+  "boneNames": [
+    "Hips",
+    "Spine",
+    "Spine1",
+    "Spine2",
+    "Neck",
+    "Head",
+    "HeadTop_End",
+    "Jaw",
+    "LeftEye",
+    "RightEye",
+    "LeftShoulder",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightShoulder",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot",
+    "LeftToeBase",
+    "LeftToe_End",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "RightToeBase",
+    "RightToe_End",
+    "WeaponR"
+  ],
+  "meshCount": 12,
+  "materialCount": 7,
+  "totalVerts": 11303,
+  "totalTris": 22236,
+  "rawGlbBytes": 2509260,
+  "meshes": {
+    "Namukasa_Head": {
+      "verts": 3010,
+      "tris": 6016,
+      "material": "Mat_Skin",
+      "shapeKeys": [
+        "Basis",
+        "eyeBlinkLeft",
+        "eyeBlinkRight",
+        "mouthSmile",
+        "jawOpen"
+      ]
+    },
+    "Namukasa_EyeL": {
+      "verts": 362,
+      "tris": 720,
+      "material": "Mat_Eyes",
+      "shapeKeys": []
+    },
+    "Namukasa_EyeR": {
+      "verts": 362,
+      "tris": 720,
+      "material": "Mat_Eyes",
+      "shapeKeys": []
+    },
+    "Namukasa_LashesBrows": {
+      "verts": 402,
+      "tris": 780,
+      "material": "Mat_Hair",
+      "shapeKeys": []
+    },
+    "Namukasa_Ears": {
+      "verts": 388,
+      "tris": 760,
+      "material": "Mat_Skin",
+      "shapeKeys": []
+    },
+    "Namukasa_BodySkin": {
+      "verts": 1492,
+      "tris": 2908,
+      "material": "Mat_Skin",
+      "shapeKeys": []
+    },
+    "Namukasa_Hair": {
+      "verts": 2809,
+      "tris": 5520,
+      "material": "Mat_Hair",
+      "shapeKeys": []
+    },
+    "Namukasa_HairCuffs": {
+      "verts": 384,
+      "tris": 768,
+      "material": "Mat_GoldTrim",
+      "shapeKeys": []
+    },
+    "Namukasa_Top": {
+      "verts": 500,
+      "tris": 988,
+      "material": "Mat_Top",
+      "shapeKeys": []
+    },
+    "Namukasa_Skirt": {
+      "verts": 656,
+      "tris": 1232,
+      "material": "Mat_Skirt",
+      "shapeKeys": []
+    },
+    "Namukasa_Sandals": {
+      "verts": 796,
+      "tris": 1560,
+      "material": "Mat_Leather",
+      "shapeKeys": []
+    },
+    "Namukasa_ButtonsBuckles": {
+      "verts": 142,
+      "tris": 264,
+      "material": "Mat_GoldTrim",
+      "shapeKeys": []
+    }
+  }
+}

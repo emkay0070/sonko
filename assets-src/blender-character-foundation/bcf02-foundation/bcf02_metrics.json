@@ -1,0 +1,141 @@
+{
+  "milestone": "BCF-01R_to_BCF-05",
+  "blenderVersion": "4.2.23 LTS",
+  "boneCount": 29,
+  "morphTargetCount": 28,
+  "morphTargets": [
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
+    "eyeWideLeft",
+    "eyeWideRight",
+    "eyeSquintLeft",
+    "eyeSquintRight",
+    "browDownLeft",
+    "browDownRight",
+    "browInnerUp",
+    "browOuterUpLeft",
+    "browOuterUpRight",
+    "jawOpen",
+    "mouthSmile",
+    "mouthFrown",
+    "mouthPucker",
+    "mouthPress",
+    "mouthStretch",
+    "noseSneerLeft",
+    "noseSneerRight",
+    "mouthUpperUp",
+    "viseme_aa",
+    "viseme_E",
+    "viseme_I",
+    "viseme_O",
+    "viseme_U",
+    "viseme_PP",
+    "viseme_FF",
+    "viseme_SS"
+  ],
+  "lods": {
+    "lod0Studio": {
+      "verts": 27752,
+      "tris": 47880,
+      "rawBlendBytes": 4781624,
+      "rawMaskBytes": 4781624,
+      "meshes": {
+        "BCF02_Body": {
+          "verts": 13380,
+          "tris": 26756
+        },
+        "BCF02_Eyes": {
+          "verts": 1064,
+          "tris": 1060
+        },
+        "BCF02_Eyebrows": {
+          "verts": 124,
+          "tris": 192
+        },
+        "BCF02_Eyelashes": {
+          "verts": 250,
+          "tris": 368
+        },
+        "BCF02_Teeth": {
+          "verts": 3868,
+          "tris": 7120
+        },
+        "BCF02_HairCards": {
+          "verts": 4320,
+          "tris": 2880
+        },
+        "BCF02_CottonTop": {
+          "verts": 3580,
+          "tris": 7168
+        },
+        "BCF02_Shorts": {
+          "verts": 1166,
+          "tris": 2336
+        }
+      }
+    },
+    "lod1Gameplay": {
+      "verts": 10061,
+      "tris": 13690,
+      "rawBlendBytes": 3164764,
+      "rawMaskBytes": 3164764,
+      "meshes": {
+        "BCF02_Body_LOD1": {
+          "verts": 3346,
+          "tris": 6688
+        },
+        "BCF02_Eyes_LOD1": {
+          "verts": 735,
+          "tris": 402
+        },
+        "BCF02_Eyebrows": {
+          "verts": 124,
+          "tris": 192
+        },
+        "BCF02_Eyelashes": {
+          "verts": 250,
+          "tris": 368
+        },
+        "BCF02_Teeth_LOD1": {
+          "verts": 671,
+          "tris": 996
+        },
+        "BCF02_HairCards_LOD1": {
+          "verts": 3398,
+          "tris": 1958
+        },
+        "BCF02_CottonTop_LOD1": {
+          "verts": 1142,
+          "tris": 2292
+        },
+        "BCF02_Shorts_LOD1": {
+          "verts": 395,
+          "tris": 794
+        }
+      }
+    },
+    "lod2Far": {
+      "verts": 4078,
+      "tris": 4305,
+      "rawMaskBytes": 1654540,
+      "meshes": {
+        "BCF02_Body_LOD2": {
+          "verts": 1072,
+          "tris": 2140
+        },
+        "BCF02_HairCards_LOD2": {
+          "verts": 2419,
+          "tris": 979
+        },
+        "BCF02_CottonTop_LOD2": {
+          "verts": 426,
+          "tris": 860
+        },
+        "BCF02_Shorts_LOD2": {
+          "verts": 161,
+          "tris": 326
+        }
+      }
+    }
+  }
+}

@@ -11,3 +11,5 @@ dev-dist/
 .asset_backups_phase1/
 .playwright-cli/
 data/leaderboard.json
+*.deb
+__pycache__/

@@ -108,6 +108,8 @@ function snapshotMaterialDefaults(mat: THREE.MeshStandardMaterial) {
 export interface CustomGLBColors {
   primaryColor?: string;
   accentColor?: string;
+  irisColor?: string;
+  hairColor?: string;
 }
 
 /**
@@ -184,19 +186,26 @@ export function applyGLBCharacterAppearance(
   let headSkinAvgLum = 0.22;
   let earAvgLum = 0.22;
 
+  const isSkinMat = (n: string) =>
+    n === 'Skin' || n === 'HeadSkin' || n === 'EarSkin' || /^Mat_BCF02_Skin/i.test(n);
+  const isTopMat = (n: string) => n === 'Outfit' || /^Mat_BCF02_CottonTop/i.test(n);
+  const isBottomsMat = (n: string) => /^Mat_BCF02_Shorts/i.test(n);
+  const isHairMat = (n: string) => /^Mat_BCF02_Hair/i.test(n);
+  const isEyeMat = (n: string) => n === 'Eyes' || n === 'Eye' || /^Mat_BCF02_Eyes/i.test(n);
+
   model.traverse((child) => {
     if (!(child as THREE.Mesh).isMesh) return;
     const mesh = child as THREE.Mesh;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const rawMat of mats) {
       if (!(rawMat instanceof THREE.MeshStandardMaterial)) continue;
-      if (rawMat.name === 'Skin' && rawMat.map) {
+      if ((rawMat.name === 'Skin' || /^Mat_BCF02_Skin/i.test(rawMat.name)) && rawMat.map) {
         skinAvgLum = sampleTextureLinearLum(rawMat.map);
       } else if (rawMat.name === 'HeadSkin' && rawMat.map) {
         headSkinAvgLum = sampleTextureLinearLum(rawMat.map);
       } else if (rawMat.name === 'EarSkin' && rawMat.map) {
         earAvgLum = sampleTextureLinearLum(rawMat.map);
-      } else if (rawMat.name === 'Outfit' && rawMat.map) {
+      } else if (isTopMat(rawMat.name) && rawMat.map) {
         outfitAvgLum = sampleTextureLinearLum(rawMat.map);
       }
     }
@@ -213,8 +222,8 @@ export function applyGLBCharacterAppearance(
 
       const mName = mat.name;
 
-      // 1. Skin, HeadSkin, EarSkin & Skin details (unified Pixar SSS recoloring across neck seam!)
-      if (mName === 'Skin' || mName === 'HeadSkin' || mName === 'EarSkin') {
+      // 1. Skin, HeadSkin, EarSkin, Mat_BCF02_Skin & Skin details
+      if (isSkinMat(mName)) {
         const baseLum =
           mName === 'HeadSkin' ? headSkinAvgLum : mName === 'EarSkin' ? earAvgLum : skinAvgLum;
         if (appearance.skinTone === 'original' || !skinSpec) {
@@ -247,8 +256,8 @@ export function applyGLBCharacterAppearance(
         mat.needsUpdate = true;
       }
 
-      // 2. Changeable Outfit Fabrics & Solid Dyes (preserving cloth folds & normal maps!)
-      else if (mName === 'Outfit') {
+      // 2. Top / Kitenge Fabrics & Solid Dyes (preserving cloth folds & normal maps!)
+      else if (isTopMat(mName)) {
         const hasCustomPrimary = Boolean(customColors?.primaryColor);
         if (!hasCustomPrimary && (appearance.outfitStyle === 'original' || !outfitSpec)) {
           mat.color.copy(mat.userData.__origColor as THREE.Color);
@@ -334,6 +343,41 @@ export function applyGLBCharacterAppearance(
         }
       }
 
+      // 2b. Blender BCF Shorts / Skirt Bottoms coordination
+      else if (isBottomsMat(mName)) {
+        if (customColors?.accentColor) {
+          mat.color.set(customColors.accentColor).lerp(new THREE.Color('#161A26'), 0.62);
+          mat.roughness = 0.88;
+        } else if (appearance.outfitStyle !== 'original' && outfitSpec) {
+          mat.color.set(outfitSpec.hex).lerp(new THREE.Color('#161A26'), 0.66);
+          mat.roughness = 0.88;
+        } else {
+          mat.color.copy(mat.userData.__origColor as THREE.Color);
+          mat.roughness = mat.userData.__origRoughness as number;
+        }
+        mat.needsUpdate = true;
+      }
+
+      // 2c. Eye Iris tint calibration (Studio)
+      else if (isEyeMat(mName)) {
+        if (customColors?.irisColor) {
+          mat.color.set(customColors.irisColor).lerp(new THREE.Color('#ffffff'), 0.42);
+        } else {
+          mat.color.copy(mat.userData.__origColor as THREE.Color);
+        }
+        mat.needsUpdate = true;
+      }
+
+      // 2d. Hair cards optional tint
+      else if (isHairMat(mName)) {
+        if (customColors?.hairColor) {
+          mat.color.set(customColors.hairColor);
+        } else {
+          mat.color.copy(mat.userData.__origColor as THREE.Color);
+        }
+        mat.needsUpdate = true;
+      }
+
       // 3. Shoes
       else if (mName === 'Shoes') {
         if (customColors?.accentColor && appearance.shoeStyle === 'original') {
@@ -392,12 +436,21 @@ interface MorphTargetBinding {
   visemeSS?: number;
 }
 
+const _eyeEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+const _eyeQChar = new THREE.Quaternion();
+const _eyeQLocal = new THREE.Quaternion();
+const _eyeQWInv = new THREE.Quaternion();
+
 export interface AnimatedGLBMorphState {
   meshesWithMorphs: MorphTargetBinding[];
   eyePivotL: THREE.Object3D | null;
   eyePivotR: THREE.Object3D | null;
-  baseEyeRotYL: number;
-  baseEyeRotYR: number;
+  baseEyeQuatL: THREE.Quaternion | null;
+  baseEyeQuatR: THREE.Quaternion | null;
+  eyeWorldQuatL: THREE.Quaternion | null;
+  eyeWorldQuatR: THREE.Quaternion | null;
+  eyeSaccadeYaw: number;
+  eyeSaccadePitch: number;
   model: THREE.Object3D;
   baseScaleY: number;
   blinkTimer: number;
@@ -461,15 +514,34 @@ export function createGLBMorphState(model: THREE.Object3D, phase: number): Anima
     });
   });
 
-  const eyePivotL = model.getObjectByName('LeftRealEye') ?? null;
-  const eyePivotR = model.getObjectByName('RightRealEye') ?? null;
+  model.updateMatrixWorld(true);
+  const rootWorldInv = new THREE.Quaternion();
+  model.getWorldQuaternion(rootWorldInv).invert();
+
+  const eyePivotL = model.getObjectByName('LeftRealEye') ?? model.getObjectByName('LeftEye') ?? null;
+  const eyePivotR = model.getObjectByName('RightRealEye') ?? model.getObjectByName('RightEye') ?? null;
+
+  let eyeWorldQuatL: THREE.Quaternion | null = null;
+  let eyeWorldQuatR: THREE.Quaternion | null = null;
+  if (eyePivotL) {
+    eyeWorldQuatL = new THREE.Quaternion();
+    eyePivotL.getWorldQuaternion(eyeWorldQuatL).premultiply(rootWorldInv).normalize();
+  }
+  if (eyePivotR) {
+    eyeWorldQuatR = new THREE.Quaternion();
+    eyePivotR.getWorldQuaternion(eyeWorldQuatR).premultiply(rootWorldInv).normalize();
+  }
 
   return {
     meshesWithMorphs,
     eyePivotL,
     eyePivotR,
-    baseEyeRotYL: eyePivotL ? eyePivotL.rotation.y : 0.2,
-    baseEyeRotYR: eyePivotR ? eyePivotR.rotation.y : -0.2,
+    baseEyeQuatL: eyePivotL ? eyePivotL.quaternion.clone() : null,
+    baseEyeQuatR: eyePivotR ? eyePivotR.quaternion.clone() : null,
+    eyeWorldQuatL,
+    eyeWorldQuatR,
+    eyeSaccadeYaw: 0,
+    eyeSaccadePitch: 0,
     model,
     baseScaleY: model.scale.y,
     blinkTimer: (phase * 1.7) % 3.4,
@@ -700,25 +772,33 @@ export function updateGLBMorphAndBreath(
     }
   }
 
-  // Subtle living eye gaze micro-saccades (centered forward calmly, never glazed or stiff)
-  if (!options?.skipEyeSaccades && state.eyePivotL && state.eyePivotR) {
+  // Subtle living eye gaze micro-saccades (bindWorldQuat-calibrated so eyes never roll or cross)
+  if (
+    !options?.skipEyeSaccades &&
+    state.eyePivotL &&
+    state.eyePivotR &&
+    state.baseEyeQuatL &&
+    state.baseEyeQuatR
+  ) {
     const yawSaccade =
       Math.sin(t * 0.65) * 0.018 + Math.sin(t * 2.3) * 0.008 * Math.max(0, Math.sin(t * 0.4));
     const pitchSaccade = Math.cos(t * 0.52) * 0.010;
-    state.eyePivotL.rotation.y = THREE.MathUtils.damp(
-      state.eyePivotL.rotation.y,
-      state.baseEyeRotYL + yawSaccade,
-      10,
-      dt
-    );
-    state.eyePivotR.rotation.y = THREE.MathUtils.damp(
-      state.eyePivotR.rotation.y,
-      state.baseEyeRotYR + yawSaccade,
-      10,
-      dt
-    );
-    state.eyePivotL.rotation.x = THREE.MathUtils.damp(state.eyePivotL.rotation.x, pitchSaccade, 10, dt);
-    state.eyePivotR.rotation.x = THREE.MathUtils.damp(state.eyePivotR.rotation.x, pitchSaccade, 10, dt);
+    state.eyeSaccadeYaw = THREE.MathUtils.damp(state.eyeSaccadeYaw, yawSaccade, 10, dt);
+    state.eyeSaccadePitch = THREE.MathUtils.damp(state.eyeSaccadePitch, pitchSaccade, 10, dt);
+
+    _eyeEuler.set(state.eyeSaccadePitch, state.eyeSaccadeYaw, 0, 'XYZ');
+    _eyeQChar.setFromEuler(_eyeEuler);
+
+    if (state.eyeWorldQuatL) {
+      _eyeQWInv.copy(state.eyeWorldQuatL).invert();
+      _eyeQLocal.copy(_eyeQWInv).multiply(_eyeQChar).multiply(state.eyeWorldQuatL);
+      state.eyePivotL.quaternion.copy(state.baseEyeQuatL).multiply(_eyeQLocal);
+    }
+    if (state.eyeWorldQuatR) {
+      _eyeQWInv.copy(state.eyeWorldQuatR).invert();
+      _eyeQLocal.copy(_eyeQWInv).multiply(_eyeQChar).multiply(state.eyeWorldQuatR);
+      state.eyePivotR.quaternion.copy(state.baseEyeQuatR).multiply(_eyeQLocal);
+    }
   }
 
   // Subtle calm breathing & tiny natural weight balance

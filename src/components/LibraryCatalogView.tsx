@@ -1,12 +1,12 @@
 /**
- * Unified SONKO Library Catalog & Prototype Inspector View (BAF-01).
+ * Unified SONKO Library Catalog & Prototype Inspector View (BCF-06).
  *
  * Lives INSIDE the existing SONKO Library (`AssetManager.tsx`) — NOT a separate Asset Lab.
  * Consolidates:
- *   - Existing runtime registries (`HYBRID_CHARACTER_REGISTRY`, `NAMUKASA_OUTFITS`,
- *     `SONKO_AFRICAN_HAIRSTYLES`, procedural vegetation/architecture/props/materials)
+ *   - Production registries (`BLENDER_CAST_REGISTRY`, `HAIR_STYLE_LABELS`,
+ *     procedural vegetation/architecture/props/materials)
  *   - Verified dev-only Blender Asset Factory prototypes (`/api/dev/blender-prototypes`)
- *   - Reusable `LibraryAssetPreview` (orbit/zoom, LOD0/LOD1 switch, side-by-side compare,
+ *   - Reusable `LibraryAssetPreview` (orbit/zoom, LOD0/LOD1/LOD2 switch, side-by-side compare,
  *     wireframe, metric scale reference, 4 shared lighting presets, isolated Village Compound preview)
  */
 

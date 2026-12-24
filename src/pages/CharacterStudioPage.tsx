@@ -19,39 +19,84 @@ import {
   User,
 } from 'lucide-react';
 import { Link } from '../router';
-import { CHARACTER_SLOTS } from '../scene3d/characters';
+import { HairStyle } from '../game/types';
+import { ChildStyle } from '../scene3d/characters';
 import {
-  CharacterFootwearStyle,
-  CharacterGenerator,
-  CharacterHairStyle,
-  StudioCharacterArchetype,
-} from '../scene3d/CharacterGenerator';
+  BLENDER_CAST_REGISTRY,
+  BlenderLodTier,
+  extractSonkoRigBones,
+  getCharacterGlbUrl,
+  getCharacterSpec,
+  getHairGlbUrl,
+  HAIR_STYLE_LABELS,
+} from '../scene3d/blenderCharacterRegistry';
 import {
   AnimatedGLBMorphState,
+  applyGLBCharacterAppearance,
   createGLBMorphState,
+  CustomGLBColors,
   FacialExpressionPreview,
-  SkinTonePreset,
+  OUTFIT_STYLE_OPTIONS,
+  OutfitStylePreset,
+  SHOE_STYLE_OPTIONS,
+  ShoeStylePreset,
   SKIN_TONE_OPTIONS,
+  SkinTonePreset,
   updateGLBMorphAndBreath,
 } from '../scene3d/glbAppearance';
 import {
   CharacterAnimationRig,
   createCharacterAnimationRig,
   LocomotionClipName,
-  MappedRigBones,
   stepCharacterAnimationRig,
 } from '../scene3d/characterAnimations';
-import { isSharedResource } from '../scene3d/modelLoader';
+import { applySonkoFacialSupportMaterials } from '../scene3d/sonkoSkinMaterial';
+import { disposeLoadedModel, load3DModelFromUrl } from '../scene3d/modelLoader';
 import { CompoundTextureLibrary, createCompoundTextures } from '../scene3d/pbrTextures';
-import { HybridCharacterCompareView } from '../components/HybridCharacterCompareView';
 import { AssetLibraryFile, AssetManager } from '../components/AssetManager';
 
-type StudioFocusMode = StudioCharacterArchetype | 'lineup';
+type StudioFocusMode = ChildStyle | 'lineup';
 type StudioDockTab = 'cast' | 'style' | 'face' | 'camera';
 type CameraPresetId = 'portrait' | 'full' | 'face' | 'macro' | 'hips' | 'lineup';
-type OutfitCutMode = 'default' | 'hoodie' | 'dress' | 'trousers' | 'shorts';
 type StudioBackdropMode = 'softbox' | 'courtyard';
-type FrecklesMode = 'default' | 'on' | 'off';
+
+const CAST_ORDER: ChildStyle[] = ['namukasa', 'kato', 'auma', 'ssemakula'];
+
+const SLOT_LABELS: Record<ChildStyle, { name: string; role: string }> = {
+  namukasa: {
+    name: 'Namukasa',
+    role: '1.31m · Mahogany · Rounded 4C Afro · Terracotta Tunic',
+  },
+  kato: {
+    name: 'Kato',
+    role: '1.34m · Chestnut · Cropped Fade · Burnt Orange Top',
+  },
+  auma: {
+    name: 'Auma',
+    role: '1.24m · Deep Ebony · Twin Afro Puffs · Saffron Kitenge',
+  },
+  ssemakula: {
+    name: 'Ssemakula',
+    role: '1.38m · Umber Youth · Braided Coils · Forest Tunic',
+  },
+};
+
+const ANIMATION_MODES: Array<{ id: LocomotionClipName; label: string }> = [
+  { id: 'idle', label: 'Idle' },
+  { id: 'walk', label: 'Walk' },
+  { id: 'hop', label: 'Hop' },
+  { id: 'bend', label: 'Bend' },
+];
+
+const LOD_TIERS: Array<{ id: BlenderLodTier; label: string }> = [
+  { id: 'lod0', label: 'LOD0 Studio' },
+  { id: 'lod1', label: 'LOD1 Game' },
+  { id: 'lod2', label: 'LOD2 Far' },
+];
+
+const HAIR_OPTIONS: Array<{ id: HairStyle; label: string }> = (
+  Object.keys(HAIR_STYLE_LABELS) as HairStyle[]
+).map((id) => ({ id, label: HAIR_STYLE_LABELS[id] }));
 
 const FACE_EXPRESSION_OPTIONS: Array<{ id: FacialExpressionPreview; label: string }> = [
   { id: 'auto', label: 'Auto' },
@@ -62,50 +107,11 @@ const FACE_EXPRESSION_OPTIONS: Array<{ id: FacialExpressionPreview; label: strin
   { id: 'jawOpen', label: 'Jaw Open' },
 ];
 
-const SLOT_ORDER: StudioCharacterArchetype[] = [
-  'reference',
-  'namukasa',
-  'kato',
-  'auma',
-  'ssemakula',
-];
-
-const SLOT_LABELS: Record<StudioCharacterArchetype, { name: string; role: string }> = {
-  reference: {
-    name: 'Sonko Star (Ref)',
-    role: 'Fluffy Coily Afro · Freckles · Terracotta Hoodie',
-  },
-  namukasa: { name: 'Namukasa', role: 'Cobalt Kitenge Dress · Cornrow Braids' },
-  kato: { name: 'Kato', role: 'Orange Kitenge Shirt · Full Trousers' },
-  auma: { name: 'Auma', role: 'Saffron & Crimson Dress · Puff Buns' },
-  ssemakula: { name: 'Ssemakula', role: 'Olive Kitenge Tunic · Coiled Afro' },
-};
-
-const ANIMATION_MODES: Array<{ id: LocomotionClipName; label: string }> = [
-  { id: 'idle', label: 'Idle' },
-  { id: 'walk', label: 'Walk' },
-  { id: 'hop', label: 'Hop' },
-  { id: 'bend', label: 'Bend' },
-];
-
-const HAIR_OPTIONS: Array<{ id: CharacterHairStyle; label: string }> = [
-  { id: 'afro', label: 'Afro' },
-  { id: 'braids', label: 'Braids' },
-  { id: 'fade', label: 'Fade' },
-  { id: 'puffs', label: 'Puffs' },
-];
-
-const FOOTWEAR_OPTIONS: Array<{ id: CharacterFootwearStyle; label: string }> = [
-  { id: 'sandal', label: 'Sandals' },
-  { id: 'sneaker', label: 'Sneakers' },
-  { id: 'barefoot', label: 'Barefoot' },
-];
-
 const IRIS_SWATCHES = [
   { label: 'Default', hex: '' },
-  { label: 'Slate Blue', hex: '#3A4F63' },
+  { label: 'Dark Espresso', hex: '#261308' },
   { label: 'Warm Amber', hex: '#5B3014' },
-  { label: 'Deep Espresso', hex: '#261308' },
+  { label: 'Slate Blue', hex: '#3A4F63' },
 ];
 
 const PRIMARY_SWATCHES = [
@@ -114,128 +120,96 @@ const PRIMARY_SWATCHES = [
   { label: 'Cobalt Blue', hex: '#1756CC' },
   { label: 'Burnt Orange', hex: '#D66122' },
   { label: 'Saffron Gold', hex: '#EAB308' },
-  { label: 'Olive Lime', hex: '#65A30D' },
+  { label: 'Olive Green', hex: '#2E6C39' },
   { label: 'Crane Red', hex: '#B91C1C' },
 ];
 
 const TRIM_SWATCHES = [
   { label: 'Default', hex: '' },
-  { label: 'Peach Cord', hex: '#F28B39' },
+  { label: 'Indigo Shorts', hex: '#1F304D' },
   { label: 'Sunburst Gold', hex: '#FACC15' },
   { label: 'Crimson Trim', hex: '#DC2626' },
   { label: 'Teal Accent', hex: '#0F766E' },
-  { label: 'Chalk Cream', hex: '#FAF3E8' },
+  { label: 'Charcoal Slate', hex: '#2C2E33' },
 ];
 
 const CAMERA_PRESETS: Record<
   CameraPresetId,
   { label: string; pos: [number, number, number]; target: [number, number, number] }
 > = {
-  portrait: { label: 'Portrait Bust', pos: [0.04, 1.20, 0.68], target: [0, 1.19, 0.01] },
-  full: { label: 'Full Body', pos: [0.32, 0.92, 2.28], target: [0, 0.72, 0] },
-  face: { label: 'Face Close-up', pos: [0.06, 1.21, 0.44], target: [0, 1.205, 0.03] },
-  macro: { label: 'Eye & Ear Macro', pos: [0.18, 1.21, 0.25], target: [0.02, 1.205, 0.02] },
+  portrait: { label: 'Portrait Bust', pos: [0.05, 1.21, 0.72], target: [0, 1.19, 0.01] },
+  full: { label: 'Full Body', pos: [0.34, 0.92, 2.34], target: [0, 0.71, 0] },
+  face: { label: 'Face Close-up', pos: [0.06, 1.21, 0.45], target: [0, 1.205, 0.03] },
+  macro: { label: 'Eye & Ear Macro', pos: [0.18, 1.21, 0.27], target: [0.02, 1.205, 0.02] },
   hips: { label: 'Hips & Stride', pos: [0.92, 0.62, 1.32], target: [0, 0.56, 0] },
-  lineup: { label: 'Lineup Wide', pos: [0, 1.14, 3.85], target: [0, 0.68, 0] },
+  lineup: { label: 'Lineup Wide', pos: [0, 1.12, 3.35], target: [0, 0.68, 0] },
 };
 
 interface ActiveRigInstance {
-  slot: StudioCharacterArchetype;
-  group: THREE.Group;
+  slot: ChildStyle;
+  wrapper: THREE.Group;
+  model: THREE.Object3D;
   rig: CharacterAnimationRig;
   morphState: AnimatedGLBMorphState;
+  headBone?: THREE.Bone;
+  headBindWorldQuat?: THREE.Quaternion;
+  modularHairPivot?: THREE.Group;
+  useCustom: boolean;
   phase: number;
 }
 
-function disposeObjectHierarchy(obj: THREE.Object3D) {
-  obj.traverse((child) => {
-    const mesh = child as THREE.Mesh;
-    if (mesh.geometry && !isSharedResource(mesh.geometry)) {
-      mesh.geometry.dispose();
-    }
-    const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+function parseInitialSlot(): ChildStyle {
+  if (typeof window === 'undefined') return 'namukasa';
+  const raw = new URLSearchParams(window.location.search).get('slot');
+  if (raw && raw in BLENDER_CAST_REGISTRY) {
+    return raw as ChildStyle;
+  }
+  return 'namukasa';
+}
+
+function calibrateStudioActorMaterials(root: THREE.Object3D, isSoftwareGl: boolean) {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = !isSoftwareGl;
+    mesh.receiveShadow = true;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const mat of mats) {
-      const phys = mat as THREE.MeshPhysicalMaterial;
-      const mapSlots = [
-        phys.map,
-        phys.normalMap,
-        phys.roughnessMap,
-        phys.aoMap,
-        phys.bumpMap,
-        phys.clearcoatNormalMap,
-      ];
-      for (const tex of mapSlots) {
-        if (tex && !tex.userData?.__sharedCacheResource) tex.dispose();
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        applySonkoFacialSupportMaterials(mat);
       }
-      mat.dispose();
     }
   });
 }
 
-function extractStudioRigBones(root: THREE.Object3D): {
-  bones: MappedRigBones;
-  bindQuats: Map<THREE.Bone, THREE.Quaternion>;
-  hipsRestY: number;
-} {
-  const byName = new Map<string, THREE.Bone>();
+function countGroupTriangles(root: THREE.Object3D): number {
+  let tris = 0;
   root.traverse((obj) => {
-    if ((obj as THREE.Bone).isBone && obj.name) {
-      byName.set(obj.name, obj as THREE.Bone);
-    }
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !obj.visible) return;
+    const geo = mesh.geometry;
+    if (!geo) return;
+    tris += Math.round(
+      geo.index
+        ? geo.index.count / 3
+        : geo.attributes.position
+          ? geo.attributes.position.count / 3
+          : 0
+    );
   });
-
-  const bones: MappedRigBones = {
-    hips: byName.get('Hips'),
-    spine: byName.get('Spine'),
-    chest: byName.get('Chest'),
-    neck: byName.get('Neck'),
-    head: byName.get('Head'),
-    shoulderL: byName.get('LeftShoulder'),
-    upperArmL: byName.get('LeftUpperArm'),
-    foreArmL: byName.get('LeftForeArm'),
-    handL: byName.get('LeftHand'),
-    shoulderR: byName.get('RightShoulder'),
-    upperArmR: byName.get('RightUpperArm'),
-    foreArmR: byName.get('RightForeArm'),
-    handR: byName.get('RightHand'),
-    thighL: byName.get('LeftUpLeg'),
-    shinL: byName.get('LeftLeg'),
-    footL: byName.get('LeftFoot'),
-    thighR: byName.get('RightUpLeg'),
-    shinR: byName.get('RightLeg'),
-    footR: byName.get('RightFoot'),
-  };
-
-  const bindQuats = new Map<THREE.Bone, THREE.Quaternion>();
-  for (const b of Object.values(bones)) {
-    if (b) bindQuats.set(b, b.quaternion.clone());
-  }
-
-  return {
-    bones,
-    bindQuats,
-    hipsRestY: bones.hips ? bones.hips.position.y : 0,
-  };
+  return tris;
 }
 
 export function CharacterStudioPage() {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
-  const [compareNamukasa, setCompareNamukasa] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const qs = new URLSearchParams(window.location.search);
-    return qs.get('compare') === 'namukasa' || qs.get('hybrid') === '1';
-  });
-
   const [libraryView, setLibraryView] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    const qs = new URLSearchParams(window.location.search);
-    return qs.get('view') === 'library';
+    return new URLSearchParams(window.location.search).get('view') === 'library';
   });
   const [libraryAssetId, setLibraryAssetId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    const qs = new URLSearchParams(window.location.search);
-    return qs.get('asset');
+    return new URLSearchParams(window.location.search).get('asset');
   });
   const [assetFolders, setAssetFolders] = useState<string[]>([]);
   const [defaultAssetFolders, setDefaultAssetFolders] = useState<string[]>([]);
@@ -270,31 +244,32 @@ export function CharacterStudioPage() {
     };
   }, [libraryView]);
 
-  const [focusMode, setFocusMode] = useState<StudioFocusMode>('reference');
-  const [activeSlot, setActiveSlot] = useState<StudioCharacterArchetype>('reference');
+  const initialSlot = useRef<ChildStyle>(parseInitialSlot());
+  const [focusMode, setFocusMode] = useState<StudioFocusMode>(initialSlot.current);
+  const [activeSlot, setActiveSlot] = useState<ChildStyle>(initialSlot.current);
+  const [lodTier, setLodTier] = useState<BlenderLodTier>('lod0');
   const [animClip, setAnimClip] = useState<LocomotionClipName>('idle');
   const [isPlaying, setIsPlaying] = useState(true);
   const [animSpeed, setAnimSpeed] = useState(1.0);
   const [wireframe, setWireframe] = useState(false);
+  const [loadingActors, setLoadingActors] = useState(true);
+  const [liveTriangleCount, setLiveTriangleCount] = useState<number>(0);
 
   const [skinTone, setSkinTone] = useState<SkinTonePreset>('original');
-  const [hairStyle, setHairStyle] = useState<CharacterHairStyle | 'default'>('default');
-  const [outfitCut, setOutfitCut] = useState<OutfitCutMode>('default');
+  const [outfitStyle, setOutfitStyle] = useState<OutfitStylePreset>('original');
+  const [shoeStyle, setShoeStyle] = useState<ShoeStylePreset>('original');
+  const [hairStyle, setHairStyle] = useState<HairStyle | 'default'>('default');
   const [primaryColor, setPrimaryColor] = useState('');
   const [accentColor, setAccentColor] = useState('');
-  const [footwear, setFootwear] = useState<CharacterFootwearStyle | 'default'>('default');
   const [irisColor, setIrisColor] = useState('');
-  const [frecklesMode, setFrecklesMode] = useState<FrecklesMode>('default');
   const [studioBackdrop, setStudioBackdrop] = useState<StudioBackdropMode>('softbox');
 
   const [dockTab, setDockTab] = useState<StudioDockTab>('cast');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('portrait');
   const [faceExpression, setFaceExpression] = useState<FacialExpressionPreview>('auto');
-  const [faceSeed, setFaceSeed] = useState<number | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
-  // Live animation / transition refs so UI updates never tear down the WebGLRenderer
   const animStateRef = useRef({
     clip: 'idle' as LocomotionClipName,
     playing: true,
@@ -318,6 +293,9 @@ export function CharacterStudioPage() {
     target: new THREE.Vector3(...CAMERA_PRESETS.portrait.target),
   });
 
+  const actorLoadTokenRef = useRef(0);
+  const hairLoadTokenRef = useRef(0);
+
   const sceneCtxRef = useRef<{
     scene: THREE.Scene;
     hemi: THREE.HemisphereLight;
@@ -335,88 +313,210 @@ export function CharacterStudioPage() {
     camera: THREE.PerspectiveCamera;
   } | null>(null);
 
-  const rebuildActors = useCallback(() => {
+  // Sync material appearance + wireframe instantaneously onto already-loaded GLB instances
+  const syncAppearanceToInstances = useCallback(() => {
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
 
-    // Cleanly dispose existing generated character meshes
+    const customColors: CustomGLBColors | undefined =
+      primaryColor || accentColor || irisColor
+        ? {
+            primaryColor: primaryColor || undefined,
+            accentColor: accentColor || undefined,
+            irisColor: irisColor || undefined,
+          }
+        : undefined;
+
     for (const inst of ctx.instances) {
-      ctx.stageGroup.remove(inst.group);
-      disposeObjectHierarchy(inst.group);
-    }
-    ctx.instances = [];
+      const targetAppearance = inst.useCustom
+        ? { skinTone, outfitStyle, shoeStyle }
+        : { skinTone: 'original' as SkinTonePreset, outfitStyle: 'original' as OutfitStylePreset, shoeStyle: 'original' as ShoeStylePreset };
 
-    const gen = new CharacterGenerator(ctx.textures, ctx.isSoftwareGl);
-    const buildSingle = (
-      slot: StudioCharacterArchetype,
-      xOffset: number,
-      phase: number,
-      useCustom: boolean
-    ) => {
-      const slotMeta = CHARACTER_SLOTS.find((s) => s.id === slot);
-      const hoodieOverride =
-        useCustom && outfitCut !== 'default' ? outfitCut === 'hoodie' : undefined;
-      const skirtOverride =
-        useCustom && outfitCut !== 'default' ? outfitCut === 'dress' : undefined;
-      const trousersOverride =
-        useCustom && outfitCut !== 'default'
-          ? outfitCut === 'trousers' || outfitCut === 'hoodie'
-          : undefined;
-      const frecklesOverride =
-        useCustom && frecklesMode !== 'default' ? frecklesMode === 'on' : undefined;
+      applyGLBCharacterAppearance(
+        inst.model,
+        targetAppearance,
+        ctx.textures,
+        inst.useCustom ? customColors : undefined
+      );
 
-      const group = gen.generate({
-        slot,
-        height: slotMeta?.height ?? 1.32,
-        skinTone: useCustom ? skinTone : 'original',
-        hairStyle: useCustom && hairStyle !== 'default' ? hairStyle : undefined,
-        hoodie: hoodieOverride,
-        skirt: skirtOverride,
-        fullLengthTrousers: trousersOverride,
-        primaryColor: useCustom && primaryColor ? primaryColor : undefined,
-        accentColor: useCustom && accentColor ? accentColor : undefined,
-        irisColor: useCustom && irisColor ? irisColor : undefined,
-        freckles: frecklesOverride,
-        footwear: useCustom && footwear !== 'default' ? footwear : undefined,
-        facialIdentity: useCustom && faceSeed !== null ? faceSeed : undefined,
-        wireframe,
+      inst.wrapper.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          if (mat instanceof THREE.MeshStandardMaterial) {
+            mat.wireframe = wireframe;
+          }
+        }
       });
-      group.position.set(xOffset, 0, 0);
-      ctx.stageGroup.add(group);
-
-      const { bones, bindQuats, hipsRestY } = extractStudioRigBones(group);
-      const rig = createCharacterAnimationRig(group, bones, bindQuats, hipsRestY);
-      const morphState = createGLBMorphState(group, phase);
-      ctx.instances.push({ slot, group, rig, morphState, phase });
-    };
-
-    if (focusMode === 'lineup') {
-      const order: StudioCharacterArchetype[] = [
-        'reference',
-        'kato',
-        'auma',
-        'namukasa',
-        'ssemakula',
-      ];
-      const xs = [-1.48, -0.74, 0, 0.74, 1.48];
-      order.forEach((s, i) => buildSingle(s, xs[i], i * 0.85, s === activeSlot));
-    } else {
-      buildSingle(focusMode, 0, 0.25, true);
     }
-  }, [
-    accentColor,
-    activeSlot,
-    faceSeed,
-    focusMode,
-    footwear,
-    frecklesMode,
-    hairStyle,
-    irisColor,
-    outfitCut,
-    primaryColor,
-    skinTone,
-    wireframe,
-  ]);
+  }, [accentColor, irisColor, outfitStyle, primaryColor, shoeStyle, skinTone, wireframe]);
+
+  // Swap modular Head-bone hair GLB onto customized instance without reloading character body
+  const syncModularHairToInstances = useCallback(async () => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    const token = ++hairLoadTokenRef.current;
+
+    for (const inst of ctx.instances) {
+      // Remove any previous modular hair mount
+      if (inst.modularHairPivot && inst.headBone) {
+        inst.headBone.remove(inst.modularHairPivot);
+        disposeLoadedModel(inst.modularHairPivot);
+        inst.modularHairPivot = undefined;
+      }
+
+      const useModular = inst.useCustom && hairStyle !== 'default';
+      inst.model.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh && /BCF02_Hair/i.test(obj.name)) {
+          obj.visible = !useModular;
+        }
+      });
+
+      if (!useModular || !inst.headBone) continue;
+
+      try {
+        const hairGltf = await load3DModelFromUrl(
+          getHairGlbUrl(hairStyle),
+          `hair_${hairStyle}.glb`
+        );
+        if (hairLoadTokenRef.current !== token || !sceneCtxRef.current) {
+          disposeLoadedModel(hairGltf.scene);
+          return;
+        }
+
+        const spec = getCharacterSpec(inst.slot);
+        const pivot = new THREE.Group();
+        pivot.name = `StudioModularHairPivot_${inst.slot}`;
+        if (inst.headBindWorldQuat) {
+          pivot.quaternion.copy(inst.headBindWorldQuat).invert();
+        }
+        pivot.scale.set(
+          spec.hairHeadScale[0],
+          spec.hairHeadScale[1],
+          spec.hairHeadScale[2]
+        );
+        calibrateStudioActorMaterials(hairGltf.scene, ctx.isSoftwareGl);
+        pivot.add(hairGltf.scene);
+        inst.headBone.add(pivot);
+        inst.modularHairPivot = pivot;
+      } catch (err) {
+        console.warn('[CharacterStudioPage] Failed to swap modular hair GLB:', err);
+      }
+    }
+
+    if (sceneCtxRef.current) {
+      syncAppearanceToInstances();
+      setLiveTriangleCount(countGroupTriangles(sceneCtxRef.current.stageGroup));
+    }
+  }, [hairStyle, syncAppearanceToInstances]);
+
+  // Load Blender cast GLB(s) whenever focusMode, activeSlot, or lodTier changes
+  const loadActors = useCallback(async () => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+
+    const token = ++actorLoadTokenRef.current;
+    setLoadingActors(true);
+
+    const targets: Array<{ slot: ChildStyle; xOffset: number; phase: number; useCustom: boolean }> =
+      focusMode === 'lineup'
+        ? CAST_ORDER.map((slot, i) => ({
+            slot,
+            xOffset: [-1.14, -0.38, 0.38, 1.14][i],
+            phase: i * 0.85,
+            useCustom: slot === activeSlot,
+          }))
+        : [{ slot: focusMode, xOffset: 0, phase: 0.25, useCustom: true }];
+
+    try {
+      const loadedResults = await Promise.all(
+        targets.map(async (target) => {
+          const url = getCharacterGlbUrl(target.slot, lodTier);
+          const gltf = await load3DModelFromUrl(url, `${target.slot}_${lodTier}.glb`);
+          return { target, gltf };
+        })
+      );
+
+      if (actorLoadTokenRef.current !== token || !sceneCtxRef.current) {
+        for (const item of loadedResults) {
+          disposeLoadedModel(item.gltf.scene);
+        }
+        return;
+      }
+
+      // Dispose previous stage instances cleanly
+      for (const prev of ctx.instances) {
+        prev.rig.mixer.stopAllAction();
+        if (prev.modularHairPivot && prev.headBone) {
+          prev.headBone.remove(prev.modularHairPivot);
+          disposeLoadedModel(prev.modularHairPivot);
+        }
+        ctx.stageGroup.remove(prev.wrapper);
+        disposeLoadedModel(prev.wrapper);
+      }
+      ctx.instances = [];
+
+      for (const { target, gltf } of loadedResults) {
+        const spec = getCharacterSpec(target.slot);
+        const wrapper = new THREE.Group();
+        wrapper.name = `StudioActor_${target.slot}`;
+        wrapper.position.set(target.xOffset, 0, 0);
+
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const rawH = Math.max(0.01, box.max.y - box.min.y);
+        const scale = spec.targetHeightMeters / rawH;
+        model.scale.multiplyScalar(scale);
+        model.updateMatrixWorld(true);
+
+        const scaledBox = new THREE.Box3().setFromObject(model);
+        model.position.y -= scaledBox.min.y;
+        model.position.x -= (scaledBox.min.x + scaledBox.max.x) * 0.5;
+
+        calibrateStudioActorMaterials(model, ctx.isSoftwareGl);
+        wrapper.add(model);
+        ctx.stageGroup.add(wrapper);
+
+        const rigInfo = extractSonkoRigBones(model);
+        const rig = createCharacterAnimationRig(
+          model,
+          rigInfo.bones,
+          rigInfo.bindQuats,
+          rigInfo.hipsRestY,
+          gltf.animations,
+          rigInfo.bindWorldQuats,
+          rigInfo.armRestTuckRad
+        );
+        const morphState = createGLBMorphState(model, target.phase);
+
+        ctx.instances.push({
+          slot: target.slot,
+          wrapper,
+          model,
+          rig,
+          morphState,
+          headBone: rigInfo.bones.head,
+          headBindWorldQuat: rigInfo.bones.head
+            ? rigInfo.bindWorldQuats.get(rigInfo.bones.head)?.clone()
+            : undefined,
+          useCustom: target.useCustom,
+          phase: target.phase,
+        });
+      }
+
+      await syncModularHairToInstances();
+      syncAppearanceToInstances();
+      setLiveTriangleCount(countGroupTriangles(ctx.stageGroup));
+    } catch (err) {
+      console.error('[CharacterStudioPage] Failed to load Blender GLB character:', err);
+    } finally {
+      if (actorLoadTokenRef.current === token) {
+        setLoadingActors(false);
+      }
+    }
+  }, [activeSlot, focusMode, lodTier, syncAppearanceToInstances, syncModularHairToInstances]);
 
   // Mount WebGLRenderer once
   useEffect(() => {
@@ -491,7 +591,6 @@ export function CharacterStudioPage() {
       cameraTransitionRef.current.active = false;
     });
 
-    // Studio Softbox + Warm Courtyard 4-Point Lighting (rich luminous skin & crisp catchlights)
     const hemi = new THREE.HemisphereLight('#FFF8F0', '#A47D64', 1.12);
     scene.add(hemi);
 
@@ -534,7 +633,6 @@ export function CharacterStudioPage() {
 
     const textures = createCompoundTextures(renderer.capabilities.getMaxAnisotropy());
 
-    // Sunlit red murram courtyard studio plinth & chalk ring (shown in Courtyard mode)
     const plinthGeo = new THREE.CylinderGeometry(2.3, 2.45, 0.14, 48);
     const plinthMat = new THREE.MeshStandardMaterial({
       color: '#B5532E',
@@ -620,7 +718,6 @@ export function CharacterStudioPage() {
     };
     window.addEventListener('resize', handleResize);
 
-    // Pre-allocated animation loop helpers (zero GC per frame)
     let rafId = 0;
     let disposed = false;
     let lastTime = performance.now();
@@ -687,7 +784,9 @@ export function CharacterStudioPage() {
             clip === 'hop' ? 1.15 : 1.0
           );
           const emo = clip === 'hop' ? 'cheer' : clip === 'bend' ? 'focused' : 'neutral';
-          updateGLBMorphAndBreath(inst.morphState, elapsed, rawDt, emo, 0, exprOverride);
+          updateGLBMorphAndBreath(inst.morphState, elapsed, rawDt, emo, 0, exprOverride, {
+            restingSmile: 0.08,
+          });
         }
       }
 
@@ -702,6 +801,8 @@ export function CharacterStudioPage() {
 
     return () => {
       disposed = true;
+      actorLoadTokenRef.current++;
+      hairLoadTokenRef.current++;
       cancelAnimationFrame(rafId);
       clearTimeout(rafId);
       window.removeEventListener('resize', handleResize);
@@ -709,7 +810,12 @@ export function CharacterStudioPage() {
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (sceneCtxRef.current) {
         for (const inst of sceneCtxRef.current.instances) {
-          disposeObjectHierarchy(inst.group);
+          inst.rig.mixer.stopAllAction();
+          if (inst.modularHairPivot && inst.headBone) {
+            inst.headBone.remove(inst.modularHairPivot);
+            disposeLoadedModel(inst.modularHairPivot);
+          }
+          disposeLoadedModel(inst.wrapper);
         }
       }
       if (softboxKey) softboxKey.dispose();
@@ -732,7 +838,6 @@ export function CharacterStudioPage() {
     };
   }, []);
 
-  // Update studio backdrop & lighting rig seamlessly without tearing down WebGL
   useEffect(() => {
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
@@ -749,12 +854,18 @@ export function CharacterStudioPage() {
     ctx.rimLight.intensity = isSoftbox ? 0.95 : 0.85;
   }, [studioBackdrop]);
 
-  // Rebuild characters whenever customization changes
   useEffect(() => {
-    rebuildActors();
-  }, [rebuildActors]);
+    void loadActors();
+  }, [loadActors]);
 
-  // Keyboard shortcut 'H' to toggle HUD dock
+  useEffect(() => {
+    void syncModularHairToInstances();
+  }, [syncModularHairToInstances]);
+
+  useEffect(() => {
+    syncAppearanceToInstances();
+  }, [syncAppearanceToInstances]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (
@@ -768,11 +879,25 @@ export function CharacterStudioPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const applyCameraPreset = (presetId: CameraPresetId) => {
+  const applyCameraPreset = (presetId: CameraPresetId, targetSlot?: ChildStyle) => {
     setCameraPreset(presetId);
     const p = CAMERA_PRESETS[presetId];
-    cameraTransitionRef.current.pos.set(...p.pos);
-    cameraTransitionRef.current.target.set(...p.target);
+    const slot = targetSlot ?? activeSlot;
+    const heightScale =
+      presetId === 'lineup' || presetId === 'hips'
+        ? 1.0
+        : getCharacterSpec(slot).targetHeightMeters / 1.31;
+
+    cameraTransitionRef.current.pos.set(
+      p.pos[0],
+      p.pos[1] * (presetId === 'full' ? 1 : heightScale),
+      p.pos[2]
+    );
+    cameraTransitionRef.current.target.set(
+      p.target[0],
+      p.target[1] * (presetId === 'full' ? 1 : heightScale),
+      p.target[2]
+    );
     cameraTransitionRef.current.active = true;
   };
 
@@ -781,7 +906,9 @@ export function CharacterStudioPage() {
     if (mode !== 'lineup') {
       setActiveSlot(mode);
       if (cameraPreset === 'lineup') {
-        applyCameraPreset(mode === 'reference' ? 'portrait' : 'full');
+        applyCameraPreset('full', mode);
+      } else {
+        applyCameraPreset(cameraPreset, mode);
       }
     } else {
       applyCameraPreset('lineup');
@@ -790,15 +917,13 @@ export function CharacterStudioPage() {
 
   const handleResetAppearance = () => {
     setSkinTone('original');
+    setOutfitStyle('original');
+    setShoeStyle('original');
     setHairStyle('default');
-    setOutfitCut('default');
     setPrimaryColor('');
     setAccentColor('');
     setIrisColor('');
-    setFrecklesMode('default');
-    setFootwear('default');
     setFaceExpression('auto');
-    setFaceSeed(null);
     setWireframe(false);
   };
 
@@ -864,19 +989,6 @@ export function CharacterStudioPage() {
     );
   }
 
-  if (compareNamukasa) {
-    return (
-      <HybridCharacterCompareView
-        onExitCompare={() => {
-          setCompareNamukasa(false);
-          if (typeof window !== 'undefined' && window.location.search) {
-            window.history.replaceState(null, '', window.location.pathname);
-          }
-        }}
-      />
-    );
-  }
-
   return (
     <div
       className={`relative w-full h-[calc(100vh-4rem)] min-h-[580px] overflow-hidden select-none ${
@@ -903,19 +1015,21 @@ export function CharacterStudioPage() {
         </div>
       )}
 
-      {/* Top-Left Spec Card (No backdrop-blur over WebGL; crisp solid contrast surface) */}
+      {/* Top-Left Spec Card (Zero backdrop-blur over WebGL; crisp solid contrast surface) */}
       <div className="pointer-events-none absolute top-4 left-4 right-4 z-10 flex flex-wrap items-start justify-between gap-3">
         <div className="pointer-events-auto rounded-xl border border-[#FAF3E8]/18 bg-[#170B07]/95 px-4 py-3 shadow-xl max-w-md">
           <div className="text-[11px] font-semibold text-amber-400 tracking-wide">
-            Character Generator Studio · Unified Subdivision Mesh
+            SONKO Character Studio · Blender Human Foundation
           </div>
           <h1 className="font-display text-lg font-extrabold text-[#FAF3E8] mt-0.5 leading-tight">
-            {focusMode === 'lineup' ? 'Sonko Studio Cast (All 5)' : activeInfo.name}
+            {focusMode === 'lineup' ? 'SONKO Cast Lineup (All 4)' : activeInfo.name}
           </h1>
           <p className="text-xs text-[#E5D3BE]/85 mt-0.5">
-            {focusMode === 'lineup'
-              ? 'Drag to orbit · Scroll to zoom · Unified whole-body rigs'
-              : activeInfo.role}
+            {loadingActors
+              ? 'Loading Meshopt GLB rig...'
+              : focusMode === 'lineup'
+                ? `All 4 rigged characters · ${lodTier.toUpperCase()} · ${liveTriangleCount.toLocaleString()} tris`
+                : `${activeInfo.role} · ${lodTier.toUpperCase()} (${liveTriangleCount.toLocaleString()} tris)`}
           </p>
         </div>
 
@@ -932,14 +1046,6 @@ export function CharacterStudioPage() {
           >
             <Layers className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
             <span>SONKO Library</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCompareNamukasa(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/30 text-xs font-bold text-amber-200 transition-colors whitespace-nowrap shadow-lg cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-            <span>Compare Hybrid Namukasa</span>
           </button>
           <button
             type="button"
@@ -970,7 +1076,7 @@ export function CharacterStudioPage() {
       </div>
 
       {/* Collapsible Bottom Control Dock (Zero Center Occlusion) */}
-      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(960px,94vw)] flex flex-col items-center">
+      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(980px,94vw)] flex flex-col items-center">
         <button
           type="button"
           onClick={() => setDockCollapsed((v) => !v)}
@@ -1016,7 +1122,7 @@ export function CharacterStudioPage() {
                   }`}
                 >
                   <Palette className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Body &amp; Outfit</span>
+                  <span>Skin, Hair &amp; Kitenge</span>
                 </button>
                 <button
                   type="button"
@@ -1044,7 +1150,23 @@ export function CharacterStudioPage() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex items-center rounded-lg border border-[#FAF3E8]/15 bg-[#26130C] p-0.5">
+                  {LOD_TIERS.map((tier) => (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      onClick={() => setLodTier(tier.id)}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        lodTier === tier.id
+                          ? 'bg-amber-500/25 text-amber-200'
+                          : 'text-[#E5D3BE]/75 hover:text-[#FAF3E8]'
+                      }`}
+                    >
+                      {tier.id.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   onClick={() => setWireframe((w) => !w)}
@@ -1072,7 +1194,7 @@ export function CharacterStudioPage() {
             {dockTab === 'cast' && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {SLOT_ORDER.map((slot) => (
+                  {CAST_ORDER.map((slot) => (
                     <button
                       key={slot}
                       type="button"
@@ -1096,7 +1218,7 @@ export function CharacterStudioPage() {
                     }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>All 5 Lineup</span>
+                    <span>All 4 Lineup</span>
                   </button>
                 </div>
 
@@ -1145,11 +1267,11 @@ export function CharacterStudioPage() {
               </div>
             )}
 
-            {/* Tab 2: Body, Skin, Hair, Outfit Cut & Colors */}
+            {/* Tab 2: Skin, Modular Hair, Kitenge Print & Colors */}
             {dockTab === 'style' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[#E5D3BE]/75 w-16 shrink-0">Skin Tone</span>
                     {SKIN_TONE_OPTIONS.map((st) => (
                       <button
@@ -1168,7 +1290,7 @@ export function CharacterStudioPage() {
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[#E5D3BE]/75 w-16 shrink-0">Hairstyle</span>
                     <button
                       type="button"
@@ -1179,7 +1301,7 @@ export function CharacterStudioPage() {
                           : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE]'
                       }`}
                     >
-                      Default
+                      Cast Default
                     </button>
                     {HAIR_OPTIONS.map((h) => (
                       <button
@@ -1199,67 +1321,62 @@ export function CharacterStudioPage() {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[#E5D3BE]/75 w-16 shrink-0">Outfit</span>
-                    {(
-                      [
-                        { id: 'default', label: 'Default' },
-                        { id: 'hoodie', label: 'Hoodie' },
-                        { id: 'dress', label: 'Kitenge Dress' },
-                        { id: 'trousers', label: 'Full Trousers' },
-                        { id: 'shorts', label: 'Shorts' },
-                      ] as const
-                    ).map((cut) => (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[#E5D3BE]/75 w-16 shrink-0">Fabric</span>
+                    {OUTFIT_STYLE_OPTIONS.map((os) => (
                       <button
-                        key={cut.id}
+                        key={os.id}
                         type="button"
-                        onClick={() => setOutfitCut(cut.id)}
-                        className={`px-2.5 py-1.5 rounded-md border cursor-pointer ${
-                          outfitCut === cut.id
+                        onClick={() => {
+                          setOutfitStyle(os.id);
+                          setPrimaryColor('');
+                        }}
+                        className={`px-2 py-1.5 rounded-md border cursor-pointer ${
+                          outfitStyle === os.id && !primaryColor
                             ? 'border-amber-400 bg-amber-500/20 text-amber-200 font-semibold'
                             : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE]'
                         }`}
                       >
-                        {cut.label}
+                        {os.label}
                       </button>
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[#E5D3BE]/75 w-16 shrink-0">Colors</span>
                     {PRIMARY_SWATCHES.map((sw) => (
                       <button
                         key={sw.label}
                         type="button"
                         onClick={() => setPrimaryColor(sw.hex)}
-                        title={`Primary: ${sw.label}`}
-                        className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
+                        title={`Top: ${sw.label}`}
+                        className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
                           primaryColor === sw.hex ? 'border-amber-300 scale-110' : 'border-white/25'
                         }`}
                         style={{ backgroundColor: sw.hex || '#3A2218' }}
                       />
                     ))}
-                    <span className="text-[#FAF3E8]/25 mx-1">|</span>
+                    <span className="text-[#FAF3E8]/25 mx-0.5">|</span>
                     {TRIM_SWATCHES.map((sw) => (
                       <button
                         key={`trim-${sw.label}`}
                         type="button"
                         onClick={() => setAccentColor(sw.hex)}
-                        title={`Trim: ${sw.label}`}
-                        className={`w-6 h-6 rounded-full border-2 cursor-pointer ${
+                        title={`Shorts: ${sw.label}`}
+                        className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
                           accentColor === sw.hex ? 'border-amber-300 scale-110' : 'border-white/25'
                         }`}
                         style={{ backgroundColor: sw.hex || '#3A2218' }}
                       />
                     ))}
-                    <span className="text-[#FAF3E8]/25 mx-1">|</span>
-                    {FOOTWEAR_OPTIONS.map((fw) => (
+                    <span className="text-[#FAF3E8]/25 mx-0.5">|</span>
+                    {SHOE_STYLE_OPTIONS.map((fw) => (
                       <button
                         key={fw.id}
                         type="button"
-                        onClick={() => setFootwear(fw.id)}
+                        onClick={() => setShoeStyle(fw.id)}
                         className={`px-2 py-1 rounded border cursor-pointer ${
-                          footwear === fw.id
+                          shoeStyle === fw.id
                             ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                             : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE]'
                         }`}
@@ -1272,119 +1389,49 @@ export function CharacterStudioPage() {
               </div>
             )}
 
-            {/* Tab 3: Facial Expressions, Iris, Freckles & Procedural Identity Seed */}
+            {/* Tab 3: Facial Shape-Key Expressions & Eye Iris */}
             {dockTab === 'face' && (
-              <div className="flex flex-col gap-2.5 text-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[#E5D3BE]/75 mr-1 shrink-0">Expression</span>
-                    {FACE_EXPRESSION_OPTIONS.map((expr) => (
-                      <button
-                        key={expr.id}
-                        type="button"
-                        onClick={() => setFaceExpression(expr.id)}
-                        className={`px-2.5 py-1.5 rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
-                          faceExpression === expr.id
-                            ? 'border-amber-400 bg-amber-500/20 text-amber-200 font-semibold'
-                            : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE] hover:text-[#FAF3E8]'
-                        }`}
-                      >
-                        {expr.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[#E5D3BE]/75 mr-1 shrink-0">Face Identity</span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[#E5D3BE]/75 mr-1 shrink-0">Expression</span>
+                  {FACE_EXPRESSION_OPTIONS.map((expr) => (
                     <button
+                      key={expr.id}
                       type="button"
-                      onClick={() => setFaceSeed(null)}
+                      onClick={() => setFaceExpression(expr.id)}
                       className={`px-2.5 py-1.5 rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
-                        faceSeed === null
+                        faceExpression === expr.id
                           ? 'border-amber-400 bg-amber-500/20 text-amber-200 font-semibold'
                           : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE] hover:text-[#FAF3E8]'
                       }`}
                     >
-                      Slot Default
+                      {expr.label}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setFaceSeed((s) => (s === null ? 1001 : Math.max(1, s - 1)))}
-                      aria-label="Previous face seed"
-                      className="px-2 py-1.5 rounded-md border border-[#FAF3E8]/15 bg-[#26130C] hover:bg-[#341A11] text-[#E5D3BE] cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <span className="px-2 py-1.5 rounded-md border border-[#FAF3E8]/10 bg-[#1F0F09] font-mono-num text-[#FAF3E8] min-w-[74px] text-center">
-                      {faceSeed === null ? 'Preset' : `#${faceSeed}`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setFaceSeed((s) => (s === null ? 1001 : s + 1))}
-                      aria-label="Next face seed"
-                      className="px-2 py-1.5 rounded-md border border-[#FAF3E8]/15 bg-[#26130C] hover:bg-[#341A11] text-[#E5D3BE] cursor-pointer"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFaceSeed(Math.floor(1 + Math.random() * 99999))}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F59E0B] hover:bg-[#FBBF24] text-[#1A0B07] font-semibold whitespace-nowrap cursor-pointer"
-                    >
-                      <Sparkles className="w-3 h-3" aria-hidden="true" />
-                      <span>Randomize Face</span>
-                    </button>
-                  </div>
+                  ))}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#FAF3E8]/10 pt-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[#E5D3BE]/75 mr-1 shrink-0">Eye Iris</span>
-                    {IRIS_SWATCHES.map((ir) => (
-                      <button
-                        key={ir.label}
-                        type="button"
-                        onClick={() => setIrisColor(ir.hex)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
-                          irisColor === ir.hex
-                            ? 'border-amber-400 bg-amber-500/20 text-amber-200 font-semibold'
-                            : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE] hover:text-[#FAF3E8]'
-                        }`}
-                      >
-                        {ir.hex && (
-                          <span
-                            className="w-3 h-3 rounded-full border border-white/30"
-                            style={{ backgroundColor: ir.hex }}
-                          />
-                        )}
-                        <span>{ir.label}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[#E5D3BE]/75 mr-1 shrink-0">Freckles</span>
-                    {(
-                      [
-                        { id: 'default', label: 'Slot Default' },
-                        { id: 'on', label: 'On' },
-                        { id: 'off', label: 'Off' },
-                      ] as const
-                    ).map((fm) => (
-                      <button
-                        key={fm.id}
-                        type="button"
-                        onClick={() => setFrecklesMode(fm.id)}
-                        className={`px-2.5 py-1.5 rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
-                          frecklesMode === fm.id
-                            ? 'border-amber-400 bg-amber-500/20 text-amber-200 font-semibold'
-                            : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE] hover:text-[#FAF3E8]'
-                        }`}
-                      >
-                        {fm.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[#E5D3BE]/75 mr-1 shrink-0">Eye Iris</span>
+                  {IRIS_SWATCHES.map((ir) => (
+                    <button
+                      key={ir.label}
+                      type="button"
+                      onClick={() => setIrisColor(ir.hex)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                        irisColor === ir.hex
+                          ? 'border-amber-400 bg-amber-500/20 text-amber-200 font-semibold'
+                          : 'border-[#FAF3E8]/15 bg-[#26130C] text-[#E5D3BE] hover:text-[#FAF3E8]'
+                      }`}
+                    >
+                      {ir.hex && (
+                        <span
+                          className="w-3 h-3 rounded-full border border-white/30"
+                          style={{ backgroundColor: ir.hex }}
+                        />
+                      )}
+                      <span>{ir.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

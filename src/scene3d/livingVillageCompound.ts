@@ -39,6 +39,7 @@ import {
 import { groundHeightAt } from './terrain';
 import {
   DEFAULT_BAF03_LEAF_ANCHORS,
+  FallenLeafAnchor,
   buildSharedCurledLeafGeometry,
   createDeterministicMulberry32,
   generateSharedFallenLeafPlacements,
@@ -46,6 +47,10 @@ import {
   generateSharedMurramCanvasTextures,
 } from './sharedMurramSurface';
 import { terrainFbm2D } from './environmentFoundation';
+import {
+  buildPolarTerrainWithExactSampler,
+  createMultiLayerTerrainMaterial,
+} from './terrainSurfaceSystem';
 
 // ---------------------------------------------------------------------------
 // Shared Village Layout Constants (exported so locationAdapters colliders stay 1:1)
@@ -61,13 +66,13 @@ export interface VillageYardPad {
 }
 
 export const VILLAGE_YARD_PADS: readonly VillageYardPad[] = [
-  { id: 'plaza_kiosk_borehole', x: 15.6, z: 1.6, flatRadius: 5.4, blendRadius: 10.6, rotY: 0 },
-  { id: 'chicken_coop', x: 12.2, z: -4.8, flatRadius: 3.1, blendRadius: 6.4, rotY: -1.0 },
-  { id: 'homestead_b', x: 27.5, z: 4.5, flatRadius: 5.8, blendRadius: 12.0, rotY: -2.6 },
-  { id: 'homestead_c', x: 21.0, z: -18.5, flatRadius: 6.0, blendRadius: 12.2, rotY: 2.15 },
-  { id: 'homestead_d', x: -24.5, z: -3.5, flatRadius: 5.8, blendRadius: 12.0, rotY: 0.14 },
-  { id: 'homestead_e', x: -16.5, z: -23.0, flatRadius: 5.8, blendRadius: 12.0, rotY: 0.92 },
-  { id: 'homestead_f', x: 12.5, z: 22.0, flatRadius: 5.6, blendRadius: 11.8, rotY: -1.4 },
+  { id: 'plaza_kiosk_borehole', x: 15.6, z: 1.6, flatRadius: 5.4, blendRadius: 12.6, rotY: 0 },
+  { id: 'chicken_coop', x: 12.2, z: -4.8, flatRadius: 3.1, blendRadius: 7.8, rotY: -1.0 },
+  { id: 'homestead_b', x: 27.5, z: 4.5, flatRadius: 5.8, blendRadius: 15.2, rotY: -2.6 },
+  { id: 'homestead_c', x: 21.0, z: -18.5, flatRadius: 6.0, blendRadius: 15.4, rotY: 2.15 },
+  { id: 'homestead_d', x: -24.5, z: -3.5, flatRadius: 5.8, blendRadius: 15.0, rotY: 0.14 },
+  { id: 'homestead_e', x: -16.5, z: -23.0, flatRadius: 5.8, blendRadius: 15.0, rotY: 0.92 },
+  { id: 'homestead_f', x: 12.5, z: 22.0, flatRadius: 5.6, blendRadius: 14.6, rotY: -1.4 },
 ];
 
 export const VILLAGE_LANDMARK_COORDS = {
@@ -183,8 +188,8 @@ const padBaseHeightCache = new Map<string, number>();
 function getYardPadTargetHeight(pad: VillageYardPad): number {
   let h = padBaseHeightCache.get(pad.id);
   if (h === undefined) {
-    // Gently elevated above Zone 0 so pads follow the rolling site naturally
-    h = Math.max(-0.25, Math.min(2.4, computeVillageHillRaw(pad.x, pad.z) * 0.68));
+    // Follow the natural hillside grade closely so yard transitions never form steep embankments
+    h = Math.max(-0.25, Math.min(3.6, computeVillageHillRaw(pad.x, pad.z) * 0.90));
     padBaseHeightCache.set(pad.id, h);
   }
   return h;
@@ -242,89 +247,95 @@ export function livingVillageNormalAt(
   return out.set(hL - hR, 2 * eps, hD - hU).normalize();
 }
 
+// Shared flora/shamba placement tables (single source of truth for splat soil & GLB instances)
+const ZONE1_HEDGE_SPOTS: readonly [number, number, number][] = [
+  [-9.8, -7.4, Math.PI * 0.5],
+  [-9.8, -4.0, Math.PI * 0.5],
+  [-9.8, 2.2, Math.PI * 0.5],
+  [-9.8, 5.6, Math.PI * 0.5],
+  [23.2, 1.0, 0.2],
+  [26.2, 0.4, 0.1],
+  [17.6, -15.4, 0.6],
+  [19.8, -13.6, 0.5],
+  [-20.6, -0.6, -0.8],
+  [-19.8, -6.4, 1.2],
+  [9.8, 18.6, 0.3],
+  [15.4, 18.2, -0.4],
+];
+
+const ZONE1_LUSUKU_SPOTS: readonly [number, number, number, number][] = [
+  [-14.8, -11.6, 0.4, 1.06],
+  [-14.4, 9.6, -0.7, 1.04],
+  [4.8, 13.8, 1.2, 1.02],
+  [-17.2, -1.8, -1.8, 0.98],
+  [21.6, -8.2, 2.2, 1.06],
+  [29.8, -2.4, 0.9, 1.04],
+  [16.2, 11.4, -0.5, 1.02],
+  [25.2, -23.8, 1.6, 1.08],
+  [-28.8, -9.2, 0.3, 1.08],
+  [-10.4, -20.2, 2.4, 1.02],
+  [-6.2, 16.5, -1.2, 1.04],
+  [22.4, 14.2, 0.7, 1.05],
+];
+
+const ZONE1_CASSAVA_SPOTS: readonly [number, number, number][] = [
+  [-15.8, 4.4, 0.14],
+  [24.4, -5.6, -0.45],
+  [10.2, -13.6, 0.78],
+  [4.2, 19.2, -0.22],
+  [-22.2, 6.4, 0.55],
+  [-11.8, -16.8, -0.82],
+];
+
+const ZONE1_PAWPAW_SPOTS: readonly [number, number, number, number][] = [
+  [10.2, 5.2, 0.3, 1.0],
+  [19.2, 2.2, 1.8, 1.08],
+  [10.6, -7.8, -0.9, 0.96],
+  [-11.6, 7.2, 2.1, 1.05],
+  [23.2, -14.2, -1.4, 1.02],
+  [-18.8, -18.2, 0.7, 1.06],
+  [16.8, 18.8, 1.2, 0.98],
+];
+
+const ZONE1_CANOPY_B_SPOTS: readonly [number, number, number, number][] = [
+  [16.6, -8.8, 0.6, 1.08],
+  [21.6, 6.4, -1.1, 1.06],
+  [33.8, 9.8, -1.8, 1.22],
+  [-18.2, 14.8, 2.0, 1.15],
+  [-29.2, 2.4, 0.4, 1.24],
+  [15.8, -26.2, -0.5, 1.22],
+  [-9.2, -26.4, 1.3, 1.18],
+  [5.8, 28.4, 2.5, 1.20],
+];
+
+const ZONE0_CANOPY_HUMUS_ANCHORS: readonly [number, number, number][] = [
+  [-4.4, 5.9, 2.8],
+  [5.8, -5.7, 2.6],
+  [-12.4, -3.2, 3.2],
+  [-3.1, -5.5, 2.0],
+  [-0.9, -6.2, 1.9],
+  [-5.5, -7.1, 1.9],
+  [4.9, 5.1, 2.1],
+  [2.5, 6.3, 1.9],
+];
+
+const VILLAGE_EXTRA_LEAF_ANCHORS: readonly FallenLeafAnchor[] = [
+  ...DEFAULT_BAF03_LEAF_ANCHORS,
+  { x: 11.2, z: 0.4, r: 2.0 },
+  { x: 15.8, z: -7.8, r: 2.2 },
+  { x: 20.6, z: -8.0, r: 2.6 },
+  { x: 16.0, z: 10.6, r: 2.2 },
+  { x: 13.8, z: 4.0, r: 1.8 },
+];
+
 // ---------------------------------------------------------------------------
-// Unified Seamless Terrain Mesh Builder (Polar high-detail -> 195m horizon)
+// High-Detail RGBA Village Terrain Splat Generator ([-64m, +64m])
+//   R = swept red-murram courtyard, neighbor yards & irregular footpaths
+//   G = compacted worn sand/ochre track center
+//   B = dark organic humus & fallen-leaf litter beneath canopies & lusuku
+//   A = exposed dark reddish-brown tilled agricultural soil (cassava shambas)
 // ---------------------------------------------------------------------------
 
-function buildSeamlessVillageTerrainGeometry(
-  angularSegs: number,
-  radialRings: number
-): THREE.BufferGeometry {
-  // Non-linear radial distribution: super crisp inside Zone 0/1, wide on far hills
-  const radii: number[] = [0];
-  for (let r = 1; r <= radialRings; r++) {
-    const t = r / radialRings;
-    // Quadratic + cubic blend keeps ~14 rings inside 35m and stretches to 195m
-    const rad = 195.0 * (0.28 * t + 0.72 * Math.pow(t, 2.35));
-    radii.push(rad);
-  }
-
-  const ringCount = radii.length;
-  const vertCount = 1 + (ringCount - 1) * angularSegs;
-  const positions = new Float32Array(vertCount * 3);
-  const uvs = new Float32Array(vertCount * 2);
-
-  // Center vertex
-  positions[0] = 0;
-  positions[1] = livingVillageHeightAt(0, 0);
-  positions[2] = 0;
-  uvs[0] = 0.5;
-  uvs[1] = 0.5;
-
-  let vi = 1;
-  for (let r = 1; r < ringCount; r++) {
-    const rad = radii[r];
-    for (let a = 0; a < angularSegs; a++) {
-      const ang = (a / angularSegs) * Math.PI * 2;
-      const x = Math.cos(ang) * rad;
-      const z = Math.sin(ang) * rad;
-      const y = livingVillageHeightAt(x, z);
-      positions[vi * 3] = x;
-      positions[vi * 3 + 1] = y;
-      positions[vi * 3 + 2] = z;
-      // World-space UV mapped directly to 28m BAF-03 Zone 0 texture
-      uvs[vi * 2] = (x + 14.0) / 28.0;
-      uvs[vi * 2 + 1] = 1.0 - (z + 14.0) / 28.0;
-      vi++;
-    }
-  }
-
-  const indices: number[] = [];
-  // Center fan
-  for (let a = 0; a < angularSegs; a++) {
-    const next = (a + 1) % angularSegs;
-    indices.push(0, 1 + next, 1 + a);
-  }
-  // Outer rings
-  for (let r = 1; r < ringCount - 1; r++) {
-    const ring0 = 1 + (r - 1) * angularSegs;
-    const ring1 = 1 + r * angularSegs;
-    for (let a = 0; a < angularSegs; a++) {
-      const next = (a + 1) % angularSegs;
-      const i00 = ring0 + a;
-      const i01 = ring0 + next;
-      const i10 = ring1 + a;
-      const i11 = ring1 + next;
-      indices.push(i00, i01, i11);
-      indices.push(i00, i11, i10);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * Generates a high-resolution world-space splat map covering [-64m, +64m]
- * encoding:
- *   R = swept red-murram yard/path weight (1 = pure compacted murram, 0 = lush grass)
- *   G = path wear brightness (brighter worn sand tracks along lane center)
- *   B = warm savanna/agricultural tint variation for natural hillside depth
- */
 function generateVillageTerrainSplatTexture(size: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -335,15 +346,23 @@ function generateVillageTerrainSplatTexture(size: number): THREE.CanvasTexture {
   const span = 128.0; // [-64m, +64m]
   const half = span * 0.5;
 
+  // Precompute rotated frame transforms for cassava shamba soil patches
+  const cassavaBeds = ZONE1_CASSAVA_SPOTS.map(([x, z, rot]) => ({
+    x,
+    z,
+    cos: Math.cos(-rot),
+    sin: Math.sin(-rot),
+  }));
+
   for (let py = 0; py < size; py++) {
     const wz = (py / (size - 1)) * span - half;
     for (let px = 0; px < size; px++) {
       const wx = (px / (size - 1)) * span - half;
 
-      // Soft organic noise breaks up all circular shapes (zero rings!)
+      // Soft multi-octave organic noise breaks up circles and straight path edges
       const n1 = terrainFbm2D(wx * 0.085 + 2.3, wz * 0.085 - 1.7, 3, 517);
       const n2 = terrainFbm2D(wx * 0.24 - 5.1, wz * 0.24 + 3.4, 2, 919);
-      const edgeJitter = (n1 - 0.5) * 2.2 + (n2 - 0.5) * 0.7;
+      const edgeJitter = (n1 - 0.5) * 2.4 + (n2 - 0.5) * 0.85;
 
       // 1. Zone 0 core murram courtyard (matches BAF-03 oval)
       const nx = wx / 8.5;
@@ -352,27 +371,81 @@ function generateVillageTerrainSplatTexture(size: number): THREE.CanvasTexture {
 
       // 2. Neighbor homestead & community plaza yards
       let murram = z0;
+      let trackCenter = 0;
       for (let i = 0; i < VILLAGE_YARD_PADS.length; i++) {
         const pad = VILLAGE_YARD_PADS[i];
-        const d = Math.hypot(wx - pad.x, wz - pad.z) + edgeJitter * 0.75;
-        const w = 1.0 - smooth01(pad.flatRadius * 0.62, pad.flatRadius + 2.4, d);
+        const d = Math.hypot(wx - pad.x, wz - pad.z) + edgeJitter * 0.85;
+        const w = 1.0 - smooth01(pad.flatRadius * 0.58, pad.flatRadius + 2.8, d);
         if (w > murram) murram = w;
+        // Subtle swept central wear on plaza & homestead doorways
+        const plazaWear = 1.0 - smooth01(1.2, pad.flatRadius * 0.9, d);
+        if (plazaWear * 0.55 > trackCenter) trackCenter = plazaWear * 0.55;
       }
 
-      // 3. Curving village murram footpaths
-      const pathDist = minVillagePathDist(wx, wz) + (n2 - 0.5) * 0.55;
-      const pathW = 1.0 - smooth01(0.95, 2.35, pathDist);
-      const trackCenter = 1.0 - smooth01(0.15, 1.25, pathDist);
+      // 3. Curving village murram footpaths with irregular organic verges
+      const pathDist = minVillagePathDist(wx, wz) + (n2 - 0.5) * 0.72 + (n1 - 0.5) * 0.42;
+      const pathW = 1.0 - smooth01(0.88, 2.45, pathDist);
+      const laneTrack = 1.0 - smooth01(0.12, 1.15, pathDist);
       if (pathW * 0.94 > murram) murram = pathW * 0.94;
+      if (laneTrack > trackCenter) trackCenter = laneTrack;
 
-      // 4. Subtle hillside dry-grass / shamba patchwork variation
-      const dryGrass = smooth01(0.32, 0.78, terrainFbm2D(wx * 0.045 + 11.0, wz * 0.045 - 7.0, 2, 331));
+      // 4. Organic dark humus & fallen-leaf litter beneath shade trees, matooke & lusuku
+      let humus = 0;
+      for (let i = 0; i < ZONE0_CANOPY_HUMUS_ANCHORS.length; i++) {
+        const [tx, tz, tr] = ZONE0_CANOPY_HUMUS_ANCHORS[i];
+        const d = Math.hypot(wx - tx, wz - tz) + (n2 - 0.5) * 0.65;
+        const w = 1.0 - smooth01(tr * 0.35, tr * 1.15, d);
+        if (w > humus) humus = w;
+      }
+      for (let i = 0; i < ZONE1_CANOPY_B_SPOTS.length; i++) {
+        const [tx, tz, , tsc] = ZONE1_CANOPY_B_SPOTS[i];
+        const tr = 4.2 * tsc;
+        const d = Math.hypot(wx - tx, wz - tz) + (n2 - 0.5) * 0.9;
+        const w = 1.0 - smooth01(tr * 0.32, tr * 1.08, d);
+        if (w * 0.92 > humus) humus = w * 0.92;
+      }
+      for (let i = 0; i < ZONE1_LUSUKU_SPOTS.length; i++) {
+        const [lx, lz, , lsc] = ZONE1_LUSUKU_SPOTS[i];
+        const lr = 3.2 * lsc;
+        const d = Math.hypot(wx - lx, wz - lz) + (n2 - 0.5) * 0.75;
+        const w = 1.0 - smooth01(lr * 0.36, lr * 1.12, d);
+        if (w * 0.96 > humus) humus = w * 0.96;
+      }
+      for (let i = 0; i < ZONE1_PAWPAW_SPOTS.length; i++) {
+        const [px0, pz0, , psc] = ZONE1_PAWPAW_SPOTS[i];
+        const pr = 1.9 * psc;
+        const d = Math.hypot(wx - px0, wz - pz0) + (n2 - 0.5) * 0.45;
+        const w = 1.0 - smooth01(pr * 0.3, pr * 1.1, d);
+        if (w * 0.72 > humus) humus = w * 0.72;
+      }
+      for (let i = 0; i < ZONE1_HEDGE_SPOTS.length; i++) {
+        const [hx, hz] = ZONE1_HEDGE_SPOTS[i];
+        const d = Math.hypot(wx - hx, wz - hz) + (n2 - 0.5) * 0.45;
+        const w = 1.0 - smooth01(0.7, 2.2, d);
+        if (w * 0.58 > humus) humus = w * 0.58;
+      }
+
+      // 5. Exposed dark reddish-brown tilled agricultural soil beneath cassava shamba beds
+      let agri = 0;
+      for (let i = 0; i < cassavaBeds.length; i++) {
+        const b = cassavaBeds[i];
+        const dx = wx - b.x;
+        const dz = wz - b.z;
+        const lx = dx * b.cos - dz * b.sin;
+        const lz = dx * b.sin + dz * b.cos;
+        // Rounded oriented rectangular garden bed footprint
+        const qx = Math.max(Math.abs(lx) - 2.35, 0);
+        const qz = Math.max(Math.abs(lz) - 1.75, 0);
+        const sd = Math.hypot(qx, qz) + (n2 - 0.5) * 0.42;
+        const w = 1.0 - smooth01(0.15, 1.35, sd);
+        if (w > agri) agri = w;
+      }
 
       const idx = (py * size + px) * 4;
       data[idx] = Math.round(Math.max(0, Math.min(1, murram)) * 255);
       data[idx + 1] = Math.round(Math.max(0, Math.min(1, trackCenter)) * 255);
-      data[idx + 2] = Math.round(Math.max(0, Math.min(1, dryGrass)) * 255);
-      data[idx + 3] = 255;
+      data[idx + 2] = Math.round(Math.max(0, Math.min(1, humus)) * 255);
+      data[idx + 3] = Math.round(Math.max(0, Math.min(1, agri)) * 255);
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -560,120 +633,44 @@ export async function buildLivingVillageCompound(
   tTex(z0Albedo);
   tTex(z0Rough);
 
-  const splatTex = tTex(generateVillageTerrainSplatTexture(ctx.isLowSpec ? 192 : 320));
+  const splatTex = tTex(generateVillageTerrainSplatTexture(ctx.isLowSpec ? 224 : 384));
 
   const grassMap = ctx.textures.grassAlbedo;
   const murramMap = ctx.textures.murramAlbedo;
   const murramNormal = ctx.textures.murramNormal;
 
-  const terrainGeo = tGeo(
-    buildSeamlessVillageTerrainGeometry(ctx.isLowSpec ? 56 : 96, ctx.isLowSpec ? 22 : 36)
+  // Deterministic polar mesh + matching triangle-exact CPU height sampler (0.000m grounding error!)
+  const terrainBuild = buildPolarTerrainWithExactSampler(
+    {
+      angularSegs: ctx.isLowSpec ? 64 : 104,
+      radialRings: ctx.isLowSpec ? 28 : 44,
+      outerRadius: 195.0,
+      uvWorldSpan: 28.0,
+    },
+    livingVillageHeightAt
   );
+  const exactHeightAt = terrainBuild.sampleHeightAt;
+  const terrainGeo = tGeo(terrainBuild.geometry);
+
   const terrainMat = tMat(
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.94,
-      metalness: 0.0,
-      normalMap: murramNormal,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+    createMultiLayerTerrainMaterial({
+      cacheKey: 'sonko-living-village-terrain-wef02r',
+      splatTexture: splatTex,
+      splatWorldSpan: 128.0,
+      grassAlbedo: grassMap,
+      murramAlbedo: murramMap,
+      murramNormal,
+      normalScale: 0.54,
+      coreAlbedo: z0Albedo,
+      coreRoughness: z0Rough,
+      coreWorldSpan: 28.0,
+      coreFadeStart: 10.0,
+      coreFadeEnd: 13.4,
+      farHillBlendStart: 36.0,
+      farHillBlendEnd: 152.0,
+      wetnessUniform: uWetness,
     })
   );
-
-  // World-space multi-layer shader blending exact BAF-03 Zone 0 murram, curved
-  // compacted red-murram footpaths, neighbor yard pads, and lush Buganda hills.
-  terrainMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uZ0Albedo = { value: z0Albedo };
-    shader.uniforms.uZ0Rough = { value: z0Rough };
-    shader.uniforms.uSplat = { value: splatTex };
-    shader.uniforms.uGrass = { value: grassMap };
-    shader.uniforms.uMurram = { value: murramMap };
-    shader.uniforms.uWetness = uWetness;
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vVillageWorldPos;`
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-vVillageWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vVillageWorldPos;
-uniform sampler2D uZ0Albedo;
-uniform sampler2D uZ0Rough;
-uniform sampler2D uSplat;
-uniform sampler2D uGrass;
-uniform sampler2D uMurram;
-uniform float uWetness;`
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-vec2 wp = vVillageWorldPos.xz;
-vec2 splatUv = clamp((wp + 64.0) / 128.0, 0.0, 1.0);
-vec3 splat = texture2D(uSplat, splatUv).rgb;
-float murramW = splat.r;
-float trackW = splat.g;
-float dryW = splat.b;
-
-// World-space tiled PBR details (soft variation, no tiling grid)
-vec3 grassNear = texture2D(uGrass, wp * 0.22).rgb;
-vec3 grassFar = texture2D(uGrass, wp * 0.055 + vec2(0.31, 0.17)).rgb;
-vec3 grassBase = mix(grassNear, grassFar, 0.42);
-vec3 lushCol = vec3(0.28, 0.42, 0.16);
-vec3 savannaCol = vec3(0.46, 0.49, 0.22);
-vec3 grassCol = mix(lushCol, savannaCol, dryW * 0.62) * (0.72 + 0.60 * grassBase);
-
-// Distant hillside lush-green aerial tint for calm cinematic Uganda horizon
-float distCam = length(wp);
-float hillMix = smoothstep(32.0, 145.0, distCam);
-grassCol = mix(grassCol, vec3(0.27, 0.39, 0.20), hillMix * 0.58);
-
-// Warm red Ugandan murram (matching BAF-03 #9D4F31 -> #B6764E!)
-vec3 murDetail = texture2D(uMurram, wp * 0.26).rgb;
-vec3 murDetail2 = texture2D(uMurram, wp * 0.07 + vec2(0.4, 0.2)).rgb;
-vec3 murCol = mix(vec3(0.57, 0.27, 0.16), vec3(0.70, 0.43, 0.27), trackW * 0.55 + murDetail2.r * 0.28);
-murCol *= (0.80 + 0.38 * murDetail.r);
-
-vec3 groundCol = mix(grassCol, murCol, murramW);
-
-// Seamless blend of EXACT BAF-03 Zone 0 painted courtyard canvas inside [-13.5, 13.5]
-vec2 z0Uv = vec2((wp.x + 14.0) / 28.0, 1.0 - (wp.y + 14.0) / 28.0);
-float edgeX = 1.0 - smoothstep(10.0, 13.4, abs(wp.x));
-float edgeZ = 1.0 - smoothstep(10.0, 13.4, abs(wp.y));
-float z0Mask = edgeX * edgeZ;
-if (z0Mask > 0.001) {
-  vec3 z0Col = texture2D(uZ0Albedo, clamp(z0Uv, 0.0, 1.0)).rgb;
-  groundCol = mix(groundCol, z0Col, z0Mask * 0.96);
-}
-
-// Rain darkening on murram & earth
-groundCol *= mix(1.0, 0.68, uWetness * (0.35 + 0.65 * murramW));
-diffuseColor.rgb *= groundCol;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-vec2 wpR = vVillageWorldPos.xz;
-vec2 sUvR = clamp((wpR + 64.0) / 128.0, 0.0, 1.0);
-float mW = texture2D(uSplat, sUvR).r;
-float rVal = mix(0.95, 0.88, mW);
-vec2 z0UvR = vec2((wpR.x + 14.0) / 28.0, 1.0 - (wpR.y + 14.0) / 28.0);
-float z0MaskR = (1.0 - smoothstep(10.0, 13.4, abs(wpR.x))) * (1.0 - smoothstep(10.0, 13.4, abs(wpR.y)));
-if (z0MaskR > 0.01) {
-  rVal = mix(rVal, texture2D(uZ0Rough, clamp(z0UvR, 0.0, 1.0)).r, z0MaskR);
-}
-roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
-      );
-  };
-  terrainMat.customProgramCacheKey = () => 'sonko-living-village-terrain-v2';
 
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.name = 'LivingVillageSeamlessTerrain';
@@ -682,7 +679,7 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
   group.add(terrainMesh);
 
   // =========================================================================
-  // 2. ZONE 0 MICRO-DETAILS (BAF-03 pebbles & curled fallen banana leaves)
+  // 2. ZONE 0 & VERGE MICRO-DETAILS (BAF-03 pebbles & curled fallen leaves)
   // =========================================================================
   const rng = createDeterministicMulberry32(4409);
   const dummy = new THREE.Object3D();
@@ -693,10 +690,10 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
     new THREE.MeshStandardMaterial({ color: '#8E4930', roughness: 0.92, metalness: 0.0 })
   );
   const pebblePlacements = generateSharedLateritePebblePlacements({
-    count: ctx.isLowSpec ? 36 : 72,
-    maxAttempts: 260,
+    count: ctx.isLowSpec ? 56 : 112,
+    maxAttempts: 380,
     rng,
-    heightAt: livingVillageHeightAt,
+    heightAt: exactHeightAt,
   });
   const pebbles = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebblePlacements.length);
   pebbles.name = 'Zone0_LateritePebbles';
@@ -728,10 +725,10 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
     })
   );
   const leafPlacements = generateSharedFallenLeafPlacements({
-    count: ctx.isLowSpec ? 18 : 35,
-    anchors: DEFAULT_BAF03_LEAF_ANCHORS,
+    count: ctx.isLowSpec ? 28 : 56,
+    anchors: VILLAGE_EXTRA_LEAF_ANCHORS,
     rng,
-    heightAt: livingVillageHeightAt,
+    heightAt: exactHeightAt,
   });
   const fallenLeaves = new THREE.InstancedMesh(leafGeo, leafMat, leafPlacements.length);
   fallenLeaves.name = 'Zone0_FallenBananaLeaves';
@@ -789,7 +786,7 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
   ): THREE.Object3D => {
     const clone = model.scene.clone(true);
     clone.name = opts.name;
-    clone.position.set(opts.x, livingVillageHeightAt(opts.x, opts.z) + (opts.yOffset ?? 0), opts.z);
+    clone.position.set(opts.x, exactHeightAt(opts.x, opts.z) + (opts.yOffset ?? 0), opts.z);
     if (opts.rotY !== undefined) clone.rotation.y = opts.rotY;
     if (opts.scale !== undefined) clone.scale.setScalar(opts.scale);
 
@@ -855,7 +852,7 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
       localMat.copy(src.matrixWorld);
       for (let i = 0; i < spots.length; i++) {
         const s = spots[i];
-        dummy.position.set(s.x, livingVillageHeightAt(s.x, s.z) - 0.04, s.z);
+        dummy.position.set(s.x, exactHeightAt(s.x, s.z) - 0.04, s.z);
         dummy.rotation.set(0, s.rotY, 0);
         dummy.scale.setScalar(s.scale);
         dummy.updateMatrix();
@@ -1025,7 +1022,7 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
         });
         animatedHens.push({
           obj: henObj,
-          baseY: livingVillageHeightAt(hx, hz),
+          baseY: exactHeightAt(hx, hz),
           baseYaw: hyaw,
           phase: i * 1.37,
         });
@@ -1073,22 +1070,8 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
       }
 
       // Natural living ficus/hibiscus compound hedges framing lanes & neighbor yards
-      const hedgeSpots: Array<[number, number, number]> = [
-        [-9.8, -7.4, Math.PI * 0.5],
-        [-9.8, -4.0, Math.PI * 0.5],
-        [-9.8, 2.2, Math.PI * 0.5],
-        [-9.8, 5.6, Math.PI * 0.5],
-        [23.2, 1.0, 0.2],
-        [26.2, 0.4, 0.1],
-        [17.6, -15.4, 0.6],
-        [19.8, -13.6, 0.5],
-        [-20.6, -0.6, -0.8],
-        [-19.8, -6.4, 1.2],
-        [9.8, 18.6, 0.3],
-        [15.4, 18.2, -0.4],
-      ];
-      for (let i = 0; i < hedgeSpots.length; i++) {
-        const [hx, hz, hr] = hedgeSpots[i];
+      for (let i = 0; i < ZONE1_HEDGE_SPOTS.length; i++) {
+        const [hx, hz, hr] = ZONE1_HEDGE_SPOTS[i];
         placeInstance(boundaryHedge, {
           name: `Zone1_LiveHedge_${i}`,
           x: hx,
@@ -1103,22 +1086,8 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
       // -------------------------------------------------------------------
       // LUSUKU BANANA GROVES, CASSAVA SHAMBAS & PAWPAW TREES
       // -------------------------------------------------------------------
-      const lusukuSpots: Array<[number, number, number, number]> = [
-        [-14.8, -11.6, 0.4, 1.06],
-        [-14.4, 9.6, -0.7, 1.04],
-        [4.8, 13.8, 1.2, 1.02],
-        [-17.2, -1.8, -1.8, 0.98],
-        [21.6, -8.2, 2.2, 1.06],
-        [29.8, -2.4, 0.9, 1.04],
-        [16.2, 11.4, -0.5, 1.02],
-        [25.2, -23.8, 1.6, 1.08],
-        [-28.8, -9.2, 0.3, 1.08],
-        [-10.4, -20.2, 2.4, 1.02],
-        [-6.2, 16.5, -1.2, 1.04],
-        [22.4, 14.2, 0.7, 1.05],
-      ];
-      for (let i = 0; i < lusukuSpots.length; i++) {
-        const [lx, lz, lrot, lsc] = lusukuSpots[i];
+      for (let i = 0; i < ZONE1_LUSUKU_SPOTS.length; i++) {
+        const [lx, lz, lrot, lsc] = ZONE1_LUSUKU_SPOTS[i];
         placeInstance(lusukuGrove, {
           name: `Zone1_LusukuGrove_${i}`,
           x: lx,
@@ -1131,16 +1100,8 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
         });
       }
 
-      const cassavaSpots: Array<[number, number, number]> = [
-        [-15.8, 4.4, 0.14],
-        [24.4, -5.6, -0.45],
-        [10.2, -13.6, 0.78],
-        [4.2, 19.2, -0.22],
-        [-22.2, 6.4, 0.55],
-        [-11.8, -16.8, -0.82],
-      ];
-      for (let i = 0; i < cassavaSpots.length; i++) {
-        const [cx, cz, crot] = cassavaSpots[i];
+      for (let i = 0; i < ZONE1_CASSAVA_SPOTS.length; i++) {
+        const [cx, cz, crot] = ZONE1_CASSAVA_SPOTS[i];
         placeInstance(cassavaShamba, {
           name: `Zone1_CassavaShamba_${i}`,
           x: cx,
@@ -1152,17 +1113,8 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
         });
       }
 
-      const pawpawSpots: Array<[number, number, number, number]> = [
-        [10.2, 5.2, 0.3, 1.0],
-        [19.2, 2.2, 1.8, 1.08],
-        [10.6, -7.8, -0.9, 0.96],
-        [-11.6, 7.2, 2.1, 1.05],
-        [23.2, -14.2, -1.4, 1.02],
-        [-18.8, -18.2, 0.7, 1.06],
-        [16.8, 18.8, 1.2, 0.98],
-      ];
-      for (let i = 0; i < pawpawSpots.length; i++) {
-        const [px, pz, prot, psc] = pawpawSpots[i];
+      for (let i = 0; i < ZONE1_PAWPAW_SPOTS.length; i++) {
+        const [px, pz, prot, psc] = ZONE1_PAWPAW_SPOTS[i];
         placeInstance(pawpawTree, {
           name: `Zone1_Pawpaw_${i}`,
           x: px,
@@ -1176,18 +1128,8 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
       }
 
       // Hero near-village spreading canopy shade trees (framing skyline cleanly)
-      const nearCanopySpots: Array<[number, number, number, number]> = [
-        [16.6, -8.8, 0.6, 1.08],
-        [21.6, 6.4, -1.1, 1.06],
-        [33.8, 9.8, -1.8, 1.22],
-        [-18.2, 14.8, 2.0, 1.15],
-        [-29.2, 2.4, 0.4, 1.24],
-        [15.8, -26.2, -0.5, 1.22],
-        [-9.2, -26.4, 1.3, 1.18],
-        [5.8, 28.4, 2.5, 1.20],
-      ];
-      for (let i = 0; i < nearCanopySpots.length; i++) {
-        const [tx, tz, trot, tsc] = nearCanopySpots[i];
+      for (let i = 0; i < ZONE1_CANOPY_B_SPOTS.length; i++) {
+        const [tx, tz, trot, tsc] = ZONE1_CANOPY_B_SPOTS[i];
         placeInstance(canopyB, {
           name: `Zone1_CanopyShadeB_${i}`,
           x: tx,
@@ -1201,11 +1143,15 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
       }
 
       // -------------------------------------------------------------------
-      // ZONE 2–3: FAR HILLSIDE INSTANCED FOREST & SHAMBAS (LOW DRAW CALLS!)
+      // ZONE 2–3: FAR HILLSIDE INSTANCED AGROFORESTRY GROVES (LOW DRAW CALLS!)
+      // Subtle per-instance scale, yaw & chlorophyll tint break silhouettes.
       // -------------------------------------------------------------------
       const farRng = createDeterministicMulberry32(9941);
+      const treeTints = ['#ffffff', '#eaf3de', '#d8ead2', '#f4efda', '#cfe3c8', '#e5f0d4'];
+      const lusukuTints = ['#ffffff', '#f0f6de', '#dcecd0', '#e9f2d2', '#f5f0dc'];
+
       const isClearForFarTree = (x: number, z: number): boolean => {
-        if (Math.hypot(x, z) < 31) return false;
+        if (Math.hypot(x, z) < 30.5) return false;
         if (minVillagePathDist(x, z) < 4.5) return false;
         for (const pad of VILLAGE_YARD_PADS) {
           if (Math.hypot(x - pad.x, z - pad.z) < pad.flatRadius + 4.8) return false;
@@ -1213,21 +1159,23 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
         return true;
       };
 
-      const farTreeCount = ctx.isLowSpec ? 42 : 84;
-      const farTreeSpots: Array<{ x: number; z: number; rotY: number; scale: number }> = [];
-      for (let attempt = 0; attempt < 900 && farTreeSpots.length < farTreeCount; attempt++) {
+      const farTreeCount = ctx.isLowSpec ? 48 : 96;
+      const farTreeSpots: Array<{ x: number; z: number; rotY: number; scale: number; tint: string }> = [];
+      for (let attempt = 0; attempt < 1100 && farTreeSpots.length < farTreeCount; attempt++) {
         const ang = farRng() * Math.PI * 2;
-        const dist = 32 + Math.pow(farRng(), 0.72) * 108;
+        const dist = 31 + Math.pow(farRng(), 0.72) * 112;
         const x = Math.cos(ang) * dist;
         const z = Math.sin(ang) * dist;
         if (!isClearForFarTree(x, z)) continue;
-        // Organic grove clustering using fbm mask (never uniform circular ring!)
-        if (terrainFbm2D(x * 0.035, z * 0.035, 2, 223) < 0.34 && farRng() > 0.25) continue;
+        // Organic grove clustering along Buganda hill ridges (natural groves + open clearings)
+        const groveMask = terrainFbm2D(x * 0.032 + 1.4, z * 0.032 - 0.9, 2, 223);
+        if (groveMask < 0.36 && farRng() > 0.22) continue;
         farTreeSpots.push({
           x,
           z,
           rotY: farRng() * Math.PI * 2,
-          scale: 1.05 + farRng() * 0.95,
+          scale: 0.92 + farRng() * 1.12,
+          tint: treeTints[Math.floor(farRng() * treeTints.length)],
         });
       }
       spawnModelInstanced(farCanopyLod2, 'FarHills_CanopyTree', farTreeSpots, {
@@ -1236,19 +1184,23 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
         windAmp: 0.0,
       });
 
-      const farLusukuCount = ctx.isLowSpec ? 20 : 40;
-      const farLusukuSpots: Array<{ x: number; z: number; rotY: number; scale: number }> = [];
-      for (let attempt = 0; attempt < 500 && farLusukuSpots.length < farLusukuCount; attempt++) {
+      const farLusukuCount = ctx.isLowSpec ? 24 : 48;
+      const farLusukuSpots: Array<{ x: number; z: number; rotY: number; scale: number; tint: string }> = [];
+      for (let attempt = 0; attempt < 650 && farLusukuSpots.length < farLusukuCount; attempt++) {
         const ang = farRng() * Math.PI * 2;
-        const dist = 28 + farRng() * 44;
+        const dist = 27 + farRng() * 48;
         const x = Math.cos(ang) * dist;
         const z = Math.sin(ang) * dist;
         if (!isClearForFarTree(x, z)) continue;
+        // Cluster lusuku near neighboring homesteads & gentle hillside pockets
+        const clusterBias = terrainFbm2D(x * 0.045 - 3.2, z * 0.045 + 2.7, 2, 577);
+        if (clusterBias < 0.34 && farRng() > 0.3) continue;
         farLusukuSpots.push({
           x,
           z,
           rotY: farRng() * Math.PI * 2,
-          scale: 0.95 + farRng() * 0.45,
+          scale: 0.88 + farRng() * 0.56,
+          tint: lusukuTints[Math.floor(farRng() * lusukuTints.length)],
         });
       }
       spawnModelInstanced(farLusukuLod2, 'FarHills_LusukuGrove', farLusukuSpots, {
@@ -1262,7 +1214,7 @@ roughnessFactor = mix(rVal, 0.42, uWetness * (0.25 + 0.75 * mW));`
   return {
     placeId: 'kampala_compound',
     group,
-    heightAt: livingVillageHeightAt,
+    heightAt: exactHeightAt,
     normalAt: livingVillageNormalAt,
     courtTransform: { ...DEFAULT_COURT_TRANSFORM },
     readyPromise,
